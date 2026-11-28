@@ -106,6 +106,15 @@ def validate_runtime(root: Path) -> str:
                 assert "image-rendering:auto" in rendered
                 assert "blur(.32mm)" in rendered
                 assert "await logo.decode()" in rendered
+            if (manifest.get("notes") or {}).get("hospitalization_materials_footer_removed"):
+                assert "Formato interno complementario" not in rendered
+                assert "Una hoja por paciente y por día" not in rendered
+                assert "<footer" not in rendered
+                assert "margin:20mm 7mm 0" in rendered
+                assert "break-inside:avoid;page-break-inside:avoid" in rendered
+                assert rendered.count("<div class='signatures'>") == 1
+                assert "Firma de enfermería / responsable" in rendered
+                assert ("Firma y sello del médico" if kind == "hospitalizacion" else "Firma del médico tratante") in rendered
         print("HOSPITAL_MATERIALS_WHITE_PRINT_OK")
 
     notes = manifest.get("notes") or {}

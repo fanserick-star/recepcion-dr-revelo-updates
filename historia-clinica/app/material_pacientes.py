@@ -429,17 +429,16 @@ table{{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.4pt}}t
 .lines>div{{height:var(--line-h);border-bottom:.2mm solid #9eacb8}}
 .status{{display:flex;justify-content:space-between;padding:2mm 1mm;border-bottom:.2mm solid #9eacb8;font-size:8pt}}
 .hint{{font-size:7pt;margin:1mm 0 0;color:#455969}}
-.signatures{{display:flex;gap:15mm;margin:5mm 7mm 0;text-align:center;font-size:8pt;font-weight:bold}}.signatures div{{flex:1;border-top:.2mm solid #8393a0;padding-top:1.2mm}}
-footer{{margin-top:2mm;text-align:right;font-size:6.5pt;color:#586979}}
+.signatures{{display:flex;gap:15mm;margin:20mm 7mm 0;text-align:center;font-size:8pt;font-weight:bold;break-inside:avoid;page-break-inside:avoid}}.signatures div{{flex:1;border-top:.2mm solid #8393a0;padding-top:1.2mm}}
 @page{{size:A4 portrait;margin:0;background:#fff}}
-@media print{{html,body{{width:210mm!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;background-image:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}.toolbar{{display:none!important}}.sheet{{width:210mm!important;max-width:none!important;min-height:0!important;margin:0!important;padding:10mm 10mm 8mm!important;background:#fff!important;background-image:none!important;box-shadow:none!important;border:0!important}}.paper-content,.fields,.field,td,.lines,.status,.signatures,footer{{background:transparent!important;box-shadow:none!important}}}}
+@media print{{html,body{{width:210mm!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;background-image:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}.toolbar{{display:none!important}}.sheet{{width:210mm!important;max-width:none!important;min-height:0!important;margin:0!important;padding:10mm 10mm 8mm!important;background:#fff!important;background-image:none!important;box-shadow:none!important;border:0!important}}.paper-content,.fields,.field,td,.lines,.status,.signatures{{background:transparent!important;box-shadow:none!important}}}}
 @media screen{{body{{background:#fff!important}}}}
 </style></head><body>
 <div class='toolbar'><button id='print-form' type='button'>Imprimir</button><a href='/material'>Volver a Material</a></div>
 <main class='sheet'><img id='doctor-watermark' class='watermark' src='/static/doctor_logo.png' alt=''>
 <div class='paper-content'><header><h1>{_e(title)}</h1><p>Consultorio Dr. Armando Revelo · Urología</p></header>
 {body}<div class='signatures'><div>{_e(signatures[0])}</div><div>{_e(signatures[1])}</div></div>
-<footer>Formato interno complementario · Una hoja por paciente y por día</footer></div></main>
+</div></main>
 <script>
 const logo=document.getElementById('doctor-watermark');
 let printing=false;

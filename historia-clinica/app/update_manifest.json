@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.109",
-  "app_version": "1.4.109",
-  "runtime_version": "1.4.109",
+  "version": "1.4.110",
+  "app_version": "1.4.110",
+  "runtime_version": "1.4.110",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Historia Clínica 1.4.109: impresión nativa de los dos formatos A4 de hospitalización y kárdex con el mismo motor de recetas, texto y tablas vectoriales, marca de agua original suavizada y sin fondos externos.",
-    "previous_version": "1.4.108",
+    "purpose": "Historia Clínica 1.4.110: ambos formatos de hospitalización y kárdex con 20 mm libres antes de las firmas y sin texto de pie de página. Conserva todas las secciones, el logo oficial y la impresión nativa A4.",
+    "previous_version": "1.4.109",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -659,6 +659,8 @@
     "hospitalization_materials_official_watermark": true,
     "hospitalization_materials_blank_a4": true,
     "hospitalization_materials_white_print_margins": true,
-    "hospitalization_materials_native_print": true
+    "hospitalization_materials_native_print": true,
+    "hospitalization_materials_signature_space_mm": 20,
+    "hospitalization_materials_footer_removed": true
   }
 }
