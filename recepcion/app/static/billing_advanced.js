@@ -189,7 +189,7 @@
     var list=document.getElementById('billingList');
     var pager=document.getElementById('v5024Pager');
     // Use measured list height; leave space for issued-history navigation and pager.
-    if(area && list && list.clientHeight>0){
+    if(area && list && list.clientHeight>100){
       var toolbar=list.querySelector('.issued-billing-toolbar');
       var rowHeight=all.find(r=>!r.hidden)?.getBoundingClientRect().height||55;
       pageSize=Math.max(1,Math.floor((list.clientHeight-(toolbar?toolbar.getBoundingClientRect().height+18:0)-6)/Math.max(55,rowHeight)));
@@ -208,16 +208,6 @@
     if(subset.size && !Array.from(subset).some(row=>row.dataset.key===selectedKey)){
       var first=Array.from(subset)[0];window.rpBillingSelect.apply(null,first.dataset.key.split('|'));
     }else if(!subset.size)blankDetail();
-  }
-  function oldFilterRows() {
-    var shown = 0;
-    document.querySelectorAll('#billingList .v4842-row').forEach(function (row) {
-      var visible = !query || String(row.dataset.search || '').indexOf(query) >= 0;
-      row.hidden = !visible;
-      if (visible) shown++;
-    });
-    var counter = document.querySelector('#v4842Visible');
-    if (counter) counter.textContent = shown + (shown === 1 ? ' resultado visible' : ' resultados visibles');
   }
   window.rpBillingExportVisible = function () {
     var rows = [['Paciente','Identificación','Fecha','Número de factura','Estado','Total']];
@@ -244,7 +234,7 @@
       var bar = document.createElement('div');bar.id='v4842Bar';bar.className='v4842-bar';
       bar.innerHTML = '<div class="v5024-heading"><small>RECEPCIÓN / FINANZAS</small><b>Facturación</b></div>' +
         '<div class="v4842-bar-actions"><label class="v4842-search"><span aria-hidden="true">⌕</span><input id="v4842Search" type="search" placeholder="Buscar en la lista visible" aria-label="Buscar facturas visibles"></label>' +
-        '<button type="button" id="v4842Reload">↻ Actualizar</button><button type="button" id="v4842Csv">Exportar vista CSV</button><button type="button" id="v5023Reconcile">Conciliar con AZUR</button><button type="button" id="v5023Diagnostics">Control fiscal</button><button type="button" id="v5024Report" aria-pressed="false">Cierre nocturno</button><button type="button" id="v5024Batch" class="v5024-primary">Emitir pendientes</button></div>';
+        '<button type="button" id="v4842Reload">↻ Actualizar</button><button type="button" id="v4842Csv">Exportar vista CSV</button><button type="button" id="v5023Reconcile">Conciliar con AZUR</button><button type="button" id="v5023Diagnostics">Control fiscal</button><button type="button" id="v5024Report" aria-pressed="false">Cierre nocturno</button><button type="button" id="v5024Azur">Abrir AZUR</button><button type="button" id="v5024Batch" class="v5024-primary">Emitir pendientes</button></div>';
       section.prepend(bar);
       document.getElementById('v5024Report').addEventListener('click',()=>{
         const open=section.dataset.billingView!=='report';
@@ -254,6 +244,7 @@
         if(open && typeof window.rpOpenBillingReport==='function')window.rpOpenBillingReport();
         else requestAnimationFrame(filterRows);
       });
+      document.getElementById('v5024Azur').addEventListener('click',()=>{const original=document.getElementById('v486OpenAzur');if(original)original.click();else if(typeof openAzurConfig==='function')openAzurConfig();});
       document.getElementById('v5024Batch').addEventListener('click',()=>window.emitAllPendingInvoices());
       document.getElementById('v4842Search').addEventListener('input',function (e) {query=norm(e.target.value);visiblePage=0;filterRows();});
       document.getElementById('v4842Reload').addEventListener('click',function () {window.loadBilling();});
