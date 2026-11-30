@@ -637,6 +637,8 @@ window.historiaDocumentAction=(function(){
   window.historiaEditorHasUnsaved=()=>editorDirty;
   window.historiaEditorConfirmDiscard=()=>{editorDirty=false;return true;};
   window.historiaDocumentClose=()=>{
+    if(window.parent!==window && typeof window.parent.historiaReturnToDocuments==='function')
+      return window.parent.historiaReturnToDocuments();
     if(window.parent!==window && typeof window.parent.historiaCloseClinicalOverlay==='function')
       return window.parent.historiaCloseClinicalOverlay();
     window.close();return true;
@@ -825,6 +827,38 @@ window.historiaEnsureSignatureReady=async function(){
 </script>
 """
 
+
+def _paginate_free_document(page_html: str, text: str) -> str:
+    """Repeat the original letterhead, footer and watermark on each A4 sheet."""
+    import textwrap
+    lines = []
+    for paragraph in text.split("\n"):
+        lines.extend(textwrap.wrap(paragraph.expandtabs(4), width=62, replace_whitespace=False,
+                                   drop_whitespace=False, break_long_words=True, break_on_hyphens=False) or [""])
+    chunks = [lines[i:i+19] for i in range(0,len(lines),19)] or [[]]
+    first = page_html.index("<main class='sheet'>")
+    last = page_html.index("</main>", first) + len("</main>")
+    template = page_html[first:last]
+    body_start = template.index("<div class='body'>") + len("<div class='body'>")
+    body_end = template.index("</div>", body_start)
+    sheets = []
+    for index, chunk in enumerate(chunks):
+        sheet = template[:body_start] + _e("\n".join(chunk)) + template[body_end:]
+        if index != len(chunks)-1:
+            sheet = sheet[:sheet.index("<div class='sign'>")] + sheet[sheet.index("<img class='watermark'"):]
+        sheet = sheet.replace("</main>",f"<span class='free-page-no'>{index+1} / {len(chunks)}</span></main>")
+        sheets.append(sheet)
+    page_html = page_html[:first] + "\n".join(sheets) + page_html[last:]
+    styles = """<style>
+.sheet{width:210mm!important;height:297mm!important;min-height:297mm!important;padding:8mm 14mm 19mm!important;overflow:hidden!important;margin:0 auto 10px!important}
+.cert-title{font-size:15pt!important;margin:5mm 0 0!important;overflow-wrap:anywhere}
+.issue-date{margin:4mm 1mm 0!important}.body{font-size:12pt!important;line-height:1.35!important;margin-top:6mm!important;text-align:left!important;overflow-wrap:anywhere}
+.sign{position:absolute!important;left:14mm!important;bottom:21mm!important;margin:0!important}.sign .atte{margin-bottom:7mm!important}
+.free-page-no{position:absolute;right:14mm;bottom:16mm;font-size:8pt;color:#64748b}
+@media print{.sheet{margin:0!important;break-after:page;page-break-after:always}.sheet:last-of-type{break-after:auto;page-break-after:auto}html,body{height:auto!important}}
+</style>"""
+    return page_html.replace("</head>",styles+"</head>",1)
+
 def install(app, context: dict) -> None:
     db_path = Path(context["DB_PATH"])
     base = context["base"]
@@ -900,6 +934,192 @@ def install(app, context: dict) -> None:
             )
         except sqlite3.OperationalError:
             pass
+
+
+    @app.get("/documentos/centro", response_class=HTMLResponse)
+    def patient_document_center(patient_id: str, encounter_id: str = "", queue_id: str = "",
+                                encounter_date: str = "", encounter_time: str = "", from_consultation: int = 0):
+        from urllib.parse import urlencode, quote
+        import patient_document_panel as panel
+        with _connect(db_path) as conn:
+            patient_id = _canonical_patient_id(conn, patient_id)
+            patient = _patient(conn, patient_id)
+            if not patient:
+                return HTMLResponse("Paciente no encontrado.", status_code=404)
+            if encounter_id:
+                enc = _encounter(conn, encounter_id)
+                if not enc or str(enc["patient_id"]) != patient_id:
+                    return HTMLResponse("La consulta no pertenece a este paciente.", status_code=409)
+            archive = panel.render_patient_documents(conn, patient_id)
+        qs = urlencode(dict(patient_id=patient_id, encounter_id=encounter_id, queue_id=queue_id,
+                            encounter_date=encounter_date, encounter_time=encounter_time,
+                            from_consultation=1 if from_consultation else 0))
+        back = "/paciente/" + quote(patient_id, safe="")
+        if from_consultation:
+            back += "/nueva?" + urlencode(dict(encounter_id=encounter_id, queue_id=queue_id))
+        cards = [
+            ("Rx", "Receta médica", "Medicamentos e indicaciones", "/recetas/nueva", ""),
+            ("✓", "Certificado médico", "Certificado de atención", "/certificados/nuevo", ""),
+            ("◷", "Certificado de reposo", "Reposo o aislamiento", "/certificados/reposo/nuevo", ""),
+            ("▤", "Informe de cistoscopia", "Hallazgos y conclusiones", "/informes/nuevo", "&tipo=cistoscopia"),
+            ("▥", "Informe de ecografía", "Estudio y resultados", "/informes/nuevo", "&tipo=ecografia"),
+            ("✎", "Documento libre", "Título y contenido personalizados", "/documentos/libre/nuevo", ""),
+            ("§", "Consentimiento informado", "Formulario para imprimir", "/consentimiento/nuevo", ""),
+        ]
+        tiles = "".join(
+            f"<a class='hub-card' href='{_e(route+'?'+qs+suffix)}'><span class='hub-icon'>{_e(icon)}</span><b>{_e(title)}</b><small>{_e(desc)}</small><span class='hub-arrow'>→</span></a>"
+            for icon,title,desc,route,suffix in cards
+        )
+        body = f"""<style>
+.hub{{max-width:1400px;margin:auto;color:#183d5c;padding:12px 0}}
+.hub-head{{display:flex;justify-content:space-between;align-items:center;gap:15px;background:white;border:1px solid #d6e5f1;border-radius:15px;padding:19px 24px;margin-bottom:14px}}
+.hub-head h1{{margin:4px 0;font-size:25px}}.hub-head small{{font-size:11px;letter-spacing:.08em;color:#6a8197;font-weight:800}}.hub-head p{{margin:4px 0;color:#566e85;font-size:14px}}
+.hub-head a{{border:1px solid #caddec;border-radius:9px;padding:10px 14px;background:#fff;color:#255c89;text-decoration:none;font-weight:800}}
+.hub-tabs{{display:flex;gap:8px;margin:0 0 14px}}.hub-tabs button{{flex:1;max-width:220px;padding:12px 18px;border:1px solid #cddfec;border-radius:9px;background:white;color:#355c7d;font-weight:800;cursor:pointer}}
+.hub-tabs button[aria-selected=true]{{background:#1d6095;color:white;border-color:#1d6095}}
+.hub-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
+.hub-card{{position:relative;display:grid;gap:7px;align-content:center;min-height:115px;padding:14px 16px;border:1px solid #d2e2ee;border-radius:13px;background:#fff;color:#183d5c;text-decoration:none;box-sizing:border-box}}
+.hub-card:hover,.hub-card:focus-visible{{border-color:#4383b7;background:#f1f8ff}}.hub-icon{{width:36px;height:36px;display:grid;place-items:center;background:#e9f3fb;color:#246699;border-radius:9px;font-weight:900;font-size:17px}}
+.hub-card b{{font-size:16px}}.hub-card small{{font-size:12px;color:#60758a}}.hub-arrow{{position:absolute;right:15px;top:17px;color:#7e9db8}}
+.hub-card:nth-child(6) .hub-icon{{background:#e3f5ea;color:#23764d}}
+.hub [hidden]{{display:none!important}}.hub-archive{{padding:0}}.hub .cp-patient-documents{{margin:0!important}}
+@media(max-width:850px){{.hub-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}@media(max-width:550px){{.hub-grid{{grid-template-columns:1fr}}}}
+</style><section class='hub' data-documents-center='1'><div class='hub-head'><div><small>ARCHIVO CLÍNICO · DOCUMENTOS</small><h1>{_e(_row_value(patient,'name'))}</h1><p>Crear, consultar e imprimir desde un único espacio.</p></div><a id='hc-hub-return' href='{_e(back)}'>← Volver a Historia</a></div>
+<div class='hub-tabs' role='tablist'><button type='button' id='hub-create-tab' role='tab' aria-selected='true' aria-controls='hub-create'>Crear documento</button><button type='button' id='hub-archive-tab' role='tab' aria-selected='false' aria-controls='hub-archive'>Historial de documentos</button></div>
+<div id='hub-create' role='tabpanel' class='hub-grid'>{tiles}</div>
+<div id='hub-archive' role='tabpanel' class='hub-archive' hidden>{archive}</div></section>
+<script>
+(()=>{{
+ const a=document.getElementById('hub-create-tab'),b=document.getElementById('hub-archive-tab');
+ function tab(history){{a.setAttribute('aria-selected',String(!history));b.setAttribute('aria-selected',String(history));document.getElementById('hub-create').hidden=history;document.getElementById('hub-archive').hidden=!history;}}
+ a.onclick=()=>tab(false);b.onclick=()=>tab(true);
+ document.getElementById('hc-hub-return').onclick=ev=>{{if(window.parent!==window&&window.parent.historiaCloseClinicalOverlay){{ev.preventDefault();window.parent.historiaCloseClinicalOverlay();}}}};
+}})();
+</script>"""
+        return HTMLResponse(_document_editor_shell(base, "Centro de documentos", body, "documentos"))
+
+    @app.get("/documentos/libre/nuevo", response_class=HTMLResponse)
+    def free_document_new(patient_id: str, encounter_id: str = "", queue_id: str = "", encounter_date: str = "", encounter_time: str = "", from_consultation: int = 0):
+        from urllib.parse import urlencode
+        with _connect(db_path) as conn:
+            patient_id = _canonical_patient_id(conn, patient_id)
+            patient = _patient(conn, patient_id)
+            if not patient:
+                return HTMLResponse("Paciente no encontrado.", status_code=404)
+            if encounter_id:
+                enc = _encounter(conn, encounter_id)
+                if not enc or str(enc["patient_id"]) != patient_id:
+                    return HTMLResponse("La consulta no pertenece a este paciente.", status_code=409)
+        ctx = dict(patient_id=patient_id, encounter_id=encounter_id, queue_id=queue_id, encounter_date=encounter_date, encounter_time=encounter_time, from_consultation=bool(from_consultation))
+        context_json = json.dumps(ctx, ensure_ascii=False).replace("<", "\\u003c")
+        back = "/documentos/centro?" + urlencode(ctx | {"from_consultation": int(bool(from_consultation))})
+        body = f"""{_styles()}<section class='docs-wrap' style='max-width:1250px;margin:auto'>
+<div class='docs-head'><div><span class='eyebrow'>DOCUMENTO LIBRE</span><h1>{_e(_row_value(patient,'name'))}</h1><p>Redacte con el membrete oficial del consultorio. No se generará ningún diagnóstico automáticamente.</p></div></div>
+<div class='docs-card'><div class='docs-fields'>
+<label class='full'>Título del documento<input id='free-title' maxlength='100' placeholder='Ej. Indicaciones médicas' required></label>
+<label>Fecha de emisión<input type='date' id='free-date' value='{date.today().isoformat()}'></label>
+<label>Paciente<input readonly value='{_e(_row_value(patient,"name"))}'></label>
+<label class='full'>Contenido<textarea id='free-body' rows='13' maxlength='30000' placeholder='Escriba aquí el contenido…' required></textarea></label>
+</div><small>El logo, membrete y pie se incorporan al imprimir. Los textos largos se distribuyen en varias hojas.</small></div>
+<div class='doc-actions'><button type='button' class='doc-primary' id='free-save'>Guardar</button><button type='button' class='doc-light' id='free-preview'>Vista previa</button><button type='button' class='doc-primary' id='free-print'>Guardar e imprimir</button><button type='button' class='doc-light' id='free-sign'>Firmar PDF</button><span id='free-state' class='doc-save-state'>Sin guardar</span><a class='doc-light' id='free-back' href='{_e(back)}'>← Documentos</a></div>
+</section>{_inline_signature_activation_dialog()}
+<script>
+(()=>{{
+const ctx={context_json};let saved=null, signed=false;
+const fields=['free-title','free-date','free-body'];
+const ids=['free-save','free-preview','free-print','free-sign'];
+const state=document.getElementById('free-state');
+const value=id=>document.getElementById(id).value;
+async function persist(){{
+ if(signed)return saved;
+ const revision=window.historiaEditorRevision?.();
+ const p={{...ctx,document_id:saved?.id||'',title:value('free-title'),issued_date:value('free-date'),body_text:value('free-body')}};
+ const r=await fetch('/api/documentos/libre',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(p)}});
+ const d=await r.json().catch(()=>({{}}));if(!r.ok||!d.ok)throw Error(d.error||d.detail||'No se pudo guardar');
+ saved=d;if(d.encounter_id)ctx.encounter_id=d.encounter_id;window.historiaEditorMarkSaved?.(revision);state.textContent='Guardado sin firma';
+ if(window.parent!==window)window.parent.postMessage({{type:'clinical-document-saved',encounter_id:d.encounter_id||''}},location.origin);
+ return d;
+}}
+async function sign(d){{
+ if(signed)return true;
+ const r=await fetch('/api/firma/documento/certificado/'+encodeURIComponent(d.id),{{cache:'no-store',headers:{{Accept:'application/pdf'}}}});
+ if(!r.ok){{const problem=await r.json().catch(()=>({{}}));throw Error(problem.error||problem.detail||'No se pudo firmar; queda guardado sin firma');}}
+ const pdf=await r.blob();if((await pdf.slice(0,5).text())!=='%PDF-')throw Error('La firma no devolvió PDF válido');
+ signed=true;fields.forEach(id=>document.getElementById(id).readOnly=true);state.textContent='Firmado electrónicamente';return true;
+}}
+async function act(mode){{
+ if(mode==='sign'&&!signed&&!(await window.historiaEnsureSignatureReady()))return false;
+ const d=await persist();
+ if(mode==='save')return true;
+ if(mode==='preview'){{location.assign(signed?'/api/firma/original/certificado/'+encodeURIComponent(d.id):d.preview_url);return true;}}
+ if(mode==='sign'){{await sign(d);location.assign('/api/firma/original/certificado/'+encodeURIComponent(d.id));return true;}}
+ if(mode==='print'){{
+   const r=await fetch('/api/firma/status',{{cache:'no-store'}});if(!r.ok)throw Error('No se pudo verificar el estado de firma.');
+   const info=await r.json();
+   if(info.configured&&info.unlocked)await sign(d);
+   else state.textContent='Guardado sin firma electrónica';
+   return await window.historiaNativePrint(signed?'/api/firma/original/certificado/'+encodeURIComponent(d.id):d.preview_url,'certificate');
+ }}
+}}
+for(const [id,mode] of [['free-save','save'],['free-preview','preview'],['free-print','print'],['free-sign','sign']])document.getElementById(id).onclick=()=>window.historiaDocumentAction(mode,ids,'free-state',()=>act(mode));
+document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&window.parent.historiaReturnToDocuments){{ev.preventDefault();window.parent.historiaReturnToDocuments();}}}};
+}})();
+</script>"""
+        return HTMLResponse(_document_editor_shell(base, "Documento libre", body, "documentos"))
+
+    @app.post("/api/documentos/libre")
+    async def free_document_save(request: Request):
+        firma._require_local(request)
+        p = await request.json()
+        title = str(p.get("title") or "").strip()
+        content = str(p.get("body_text") or "").replace("\r\n","\n").replace("\r","\n").strip()
+        issued = str(p.get("issued_date") or "")
+        if not title or len(title)>100 or not content or len(content)>30000:
+            return JSONResponse({"ok":False,"error":"Ingrese un título (hasta 100 caracteres) y contenido (hasta 30 000)."}, status_code=400)
+        try:
+            date.fromisoformat(issued)
+        except ValueError:
+            return JSONResponse({"ok":False,"error":"Fecha inválida."},status_code=400)
+        supplied_id = str(p.get("document_id") or "").strip()
+        if supplied_id and not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",supplied_id):
+            return JSONResponse({"ok":False,"error":"Identificador inválido."},status_code=400)
+        cid = supplied_id or _id()
+        stamp = _now()
+        with firma._FREE_DOCUMENT_LOCK, _connect(db_path) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            patient_id = _canonical_patient_id(conn, str(p.get("patient_id") or ""))
+            if not _patient(conn,patient_id):
+                return JSONResponse({"ok":False,"error":"Paciente no encontrado."},status_code=404)
+            enc_id = str(p.get("encounter_id") or "")
+            if enc_id:
+                enc = _encounter(conn,enc_id)
+                if not enc or str(enc["patient_id"]) != patient_id:
+                    return JSONResponse({"ok":False,"error":"La consulta no pertenece al paciente."},status_code=409)
+            existing = conn.execute("SELECT * FROM certificates WHERE id=?", (cid,)).fetchone()
+            if supplied_id and not existing:
+                return JSONResponse({"ok":False,"error":"Documento no encontrado."},status_code=404)
+            if existing:
+                if existing["deleted_at"] or existing["certificate_type"]!="document_free" or existing["patient_id"]!=patient_id or str(existing["encounter_id"] or "")!=enc_id:
+                    return JSONResponse({"ok":False,"error":"No se puede modificar este documento."},status_code=409)
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='electronic_signatures'").fetchone() and conn.execute("SELECT 1 FROM electronic_signatures WHERE document_type='certificado' AND document_id=? LIMIT 1",(cid,)).fetchone():
+                    return JSONResponse({"ok":False,"error":"Documento firmado: cree otro para corregirlo."},status_code=409)
+            if not existing and not enc_id and p.get("from_consultation"):
+                try:
+                    enc_id, qid = ensure_document_encounter(conn,patient_id,"",str(p.get("queue_id") or ""),str(p.get("encounter_date") or ""),str(p.get("encounter_time") or ""),True)
+                except ValueError as exc:
+                    return JSONResponse({"ok":False,"error":str(exc)},status_code=409)
+            issued_at=issued+"T"+datetime.now().strftime("%H:%M:%S")
+            details=json.dumps({"version":1,"document_type":"document_free","title":title},ensure_ascii=False)
+            if existing:
+                conn.execute("UPDATE certificates SET issued_at=?,procedure_text=?,body_text=?,extra_json=?,updated_at=? WHERE id=?",
+                             (issued_at,title,content,details,stamp,cid))
+            else:
+                conn.execute("""INSERT INTO certificates(id,patient_id,encounter_id,issued_at,diagnosis,cie10,additional_diagnosis,
+                  additional_cie10,procedure_text,rest_days,rest_from,rest_to,body_text,certificate_no,certificate_type,extra_json,created_at,updated_at,deleted_at)
+                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL)""",
+                  (cid,patient_id,enc_id or None,issued_at,"","","","",title,0,"","",content,"","document_free",details,stamp,stamp))
+            conn.commit()
+        return JSONResponse({"ok":True,"id":cid,"encounter_id":enc_id,"preview_url":f"/certificados/{cid}/vista"})
 
     @app.get("/recetas", response_class=HTMLResponse)
     def prescriptions_list(patient_id: str = ""):
@@ -1448,7 +1668,7 @@ footer{{
     def certificates_list(patient_id: str = ""):
         with _connect(db_path) as conn:
             args = []
-            where = "WHERE COALESCE(c.deleted_at,'')='' AND COALESCE(c.certificate_type,'medical') NOT IN ('report_cystoscopy','report_ultrasound')"
+            where = "WHERE COALESCE(c.deleted_at,'')='' AND COALESCE(c.certificate_type,'medical') NOT IN ('report_cystoscopy','report_ultrasound','document_free')"
             if patient_id:
                 patient_id = _canonical_patient_id(conn, patient_id)
                 where += " AND c.patient_id=?"
@@ -1845,7 +2065,7 @@ footer{{
             )
             current = conn.execute("SELECT id,patient_id,certificate_type FROM certificates WHERE id=? AND COALESCE(deleted_at,'')=''",(cid,)).fetchone()
             if current:
-                if str(current["certificate_type"] or "medical") in ("report_cystoscopy", "report_ultrasound"):
+                if str(current["certificate_type"] or "medical") in ("report_cystoscopy", "report_ultrasound", "document_free"):
                     return JSONResponse({"ok": False, "error": "Este documento es un informe, no un certificado."}, status_code=409)
                 if str(current["patient_id"] or "") != patient_id:
                     return JSONResponse({"ok": False, "error": "El certificado pertenece a otro paciente"}, status_code=409)
@@ -1878,6 +2098,9 @@ footer{{
         if not row or str(row["certificate_type"] or "medical") in ("report_cystoscopy", "report_ultrasound"):
             return HTMLResponse("Certificado no encontrado", status_code=404)
 
+        is_free = str(row["certificate_type"] or "") == "document_free"
+        if is_free and row["deleted_at"]:
+            return HTMLResponse("Documento no disponible.",status_code=404)
         body_text = str(row["body_text"] or "").strip()
         rest_days = max(0, int(row["rest_days"] or 0))
         rest_from = str(row["rest_from"] or "")
@@ -1896,18 +2119,19 @@ footer{{
 
         issue_date = _date_natural_es(str(row["issued_at"] or ""))
         national_id = str(row["national_id"] or "").strip()
-        body_html = _certificate_body_html(body_text, str(row["name"] or ""), national_id)
+        body_html = _e(body_text) if is_free else _certificate_body_html(body_text, str(row["name"] or ""), national_id)
+        document_title = str(row["procedure_text"] or "Documento libre") if is_free else "CERTIFICADO MÉDICO"
         confirmed_footer = (
             "Dirección: Quevedo, san Camilo Av. José Joaquín de Olmedo y Panamá a 2 cuadras parque Bocachico"
             "<br><b>Telf: 0968840690</b>"
         )
 
-        return HTMLResponse(f"""<!doctype html>
+        page_html = f"""<!doctype html>
 <html lang='es'>
 <head>
 <meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1'>
-<title>Certificado médico · {_e(row['name'])}</title>
+<title>{_e(document_title)} · {_e(row['name'])}</title>
 <style>
 :root{{--blue:#1595c6;--green:#45972f;--navy:#173b66;--ink:#172033;}}
 *{{box-sizing:border-box}}
@@ -1992,7 +2216,7 @@ footer{{
     <div></div>
   </div>
 
-  <div class='cert-title'>CERTIFICADO MÉDICO</div>
+  <div class='cert-title'>{_e(document_title)}</div>
   <div class='issue-date'>Quevedo, {_e(issue_date)}</div>
   {f"<div class='patient-id'>C.I. N.º {_e(national_id)}</div>" if national_id else ""}
 
@@ -2020,7 +2244,10 @@ footer{{
 </main>
 {"<script>(()=>{let fired=false;const go=()=>{if(fired)return;fired=true;try{window.focus()}catch(_e){};setTimeout(()=>{try{window.print()}catch(_e){}},450)};if(document.readyState==='complete')go();else window.addEventListener('load',go,{once:true});window.addEventListener('pageshow',go,{once:true});})();</script>" if print_now else ""}
 </body>
-</html>""")
+</html>"""
+        if is_free:
+            page_html = _paginate_free_document(page_html, body_text)
+        return HTMLResponse(page_html)
 
 
     @app.get("/certificados/reposo/nuevo", response_class=HTMLResponse)

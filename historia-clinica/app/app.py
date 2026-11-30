@@ -1231,6 +1231,7 @@ APP_DIALOG_HTML = r"""
       <div><span class="hc-clinical-document-eyebrow">HISTORIA CLÍNICA · DOCUMENTO</span>
         <strong id="hcClinicalDocumentTitle">Documento médico</strong>
       </div>
+      <button type="button" id="hcDocumentsBack" class="hc-clinical-document-close" hidden>← Volver a documentos</button>
       <button type="button" id="hcClinicalDocumentClose" class="hc-clinical-document-close"
               aria-label="Cerrar documento">✕ Cerrar</button>
     </header>
@@ -1266,6 +1267,10 @@ APP_DIALOG_HTML = r"""
   padding:8px 14px;cursor:pointer}
 .hc-clinical-document-close:hover{background:#e7f1fa}
 .hc-clinical-document-close:focus-visible{outline:3px solid #2d8cc5}
+#hcClinicalDocumentDialog.hc-documents-workspace{position:fixed;inset:0;margin:0;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;box-shadow:none;max-width:none;max-height:none}
+#hcDocumentsBack[hidden]{display:none!important}
+body.cp-remaster-app .legacy-remaster .cp-profile-actions .cp-patient-secondary-actions a:is(.cp-prescription,.cp-certificate,.cp-reports,.cp-consent),body.cp-remaster-app:has(#open-documents-hub) :is(#open-prescription,#open-certificate,#open-reports,#open-consent){display:none!important}
+#open-documents-hub{background:#e5f1fc!important;color:#194d76!important;border:1px solid #b6d3ea!important;font-weight:800!important}
 #hcClinicalDocumentFrame{display:block;width:100%;height:100%;
   border:0;background:#eef5fc}
 @media(max-width:700px){
@@ -1291,7 +1296,7 @@ APP_DIALOG_HTML = r"""
     if(url.origin!==location.origin)return null;
     const path=url.pathname;
     const isEditor=path==='/recetas/nueva'||path==='/certificados/nuevo'||
-      path==='/certificados/reposo/nuevo'||path==='/informes/nuevo';
+      path==='/certificados/reposo/nuevo'||path==='/informes/nuevo'||path==='/documentos/centro'||path==='/documentos/libre/nuevo';
     const isReports=path==='/informes'&&url.searchParams.has('patient_id');
     if(!isEditor&&!isReports)return null;
     // El identificador se conserva sólo en la URL interna del iframe.
@@ -1299,12 +1304,15 @@ APP_DIALOG_HTML = r"""
     return url;
   }
   function label(url){
+    if(url.pathname==='/documentos/centro')return 'Centro de documentos';
+    if(url.pathname==='/documentos/libre/nuevo')return 'Documento libre';
     if(url.pathname==='/recetas/nueva')return 'Receta médica';
     if(url.pathname.startsWith('/certificados/reposo/'))return 'Certificado de reposo';
     if(url.pathname.startsWith('/certificados/'))return 'Certificado médico';
     return 'Informes médicos';
   }
-  let previousFocus=null;
+  let previousFocus=null,hubUrl=null;
+  const hubBack=document.getElementById('hcDocumentsBack');
   function childWindow(){
     try{if(frame.contentWindow?.location?.origin===location.origin)return frame.contentWindow}
     catch(_){}
@@ -1318,6 +1326,7 @@ APP_DIALOG_HTML = r"""
     if(unsaved&&!window.confirm('Hay cambios sin guardar en este documento. ¿Cerrar y descartar esos cambios?'))return false;
     try{child?.historiaEditorConfirmDiscard?.()}catch(_){}
     dialog.close();
+    dialog.classList?.remove('hc-documents-workspace');hubUrl=null;if(hubBack)hubBack.hidden=true;
     frame.removeAttribute('src'); // Libera la instancia del editor al cerrar.
     document.body.classList.remove('hc-clinical-modal-open');
     try{previousFocus?.focus()}catch(_){}
@@ -1332,12 +1341,23 @@ APP_DIALOG_HTML = r"""
     if(dialog.open&&!close())return true;
     previousFocus=document.activeElement;
     title.textContent=label(url);
+    hubUrl=url.pathname==='/documentos/centro'?url.href:null;
+    dialog.classList?.toggle('hc-documents-workspace',Boolean(hubUrl));
+    if(hubBack)hubBack.hidden=true;
     frame.src=url.href;
     dialog.showModal();
     document.body.classList.add('hc-clinical-modal-open');
     closeButton.focus();
     return true;
   };
+  window.historiaReturnToDocuments=()=>{
+    if(!hubUrl)return close();
+    const child=childWindow();
+    if(child?.historiaEditorHasUnsaved?.()&&!window.confirm('Hay cambios sin guardar. ¿Volver al centro de documentos?'))return false;
+    child?.historiaEditorConfirmDiscard?.();frame.src=hubUrl;return true;
+  };
+  hubBack?.addEventListener('click',window.historiaReturnToDocuments);
+  frame.addEventListener?.('load',()=>{if(!hubUrl)return;const child=childWindow();if(!child)return;const atHub=child.location.pathname==='/documentos/centro';if(hubBack)hubBack.hidden=atHub;title.textContent=atHub?'Centro de documentos':'Editor de documentos';});
   closeButton.addEventListener('click',close);
   dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
   dialog.addEventListener('click',event=>{if(event.target===dialog)close()});
@@ -1355,6 +1375,7 @@ APP_DIALOG_HTML = r"""
     if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
     if(event.data?.type==='clinical-document-saved'){
       // Sólo aviso visual; el editor ya realiza la persistencia en el backend.
+      if(hubUrl&&event.data.encounter_id){const u=new URL(hubUrl);u.searchParams.set('encounter_id',String(event.data.encounter_id));hubUrl=u.href;}
       window.showAppToast?.('Documento guardado correctamente.','success');
     }
   });
@@ -3122,7 +3143,7 @@ def _v1370_encounter_documents(encounter_id: str) -> list[dict]:
                    WHERE encounter_id=? AND COALESCE(deleted_at,'')=''
                    UNION ALL
                    SELECT 'cert' AS kind,id,issued_at,COALESCE(certificate_no,'') AS ref,
-                          COALESCE(diagnosis,'') AS diagnosis,COALESCE(certificate_type,'medical') AS certificate_type
+                          CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END AS diagnosis,COALESCE(certificate_type,'medical') AS certificate_type
                    FROM certificates
                    WHERE encounter_id=? AND COALESCE(deleted_at,'')=''
                    ORDER BY issued_at DESC""",
@@ -3151,7 +3172,11 @@ def _v1370_render_encounter_documents(encounter_id: str, compact: bool = False) 
             url = f"/recetas/{e(doc_id)}/vista"
         else:
             cert_type = str(item.get("certificate_type") or "medical")
-            if cert_type in ("report_cystoscopy", "report_ultrasound"):
+            if cert_type == "document_free":
+                label = "Documento libre"
+                detail = diagnosis
+                url = f"/certificados/{e(doc_id)}/vista"
+            elif cert_type in ("report_cystoscopy", "report_ultrasound"):
                 label = "Informe de cistoscopia" if cert_type == "report_cystoscopy" else "Informe de ecografía"
                 detail = diagnosis
                 url = f"/informes/{e(doc_id)}/vista"
@@ -3506,7 +3531,7 @@ def patient(patient_id: str, histq: str = Query(default="", max_length=100)):
     <div class="cp-history-titlebar"><span>Historia Clínica:</span>
       <div class="cp-history-archive-actions">
         <button type="button" class="cp-history-documents-trigger" id="patient-docs-open"
-          aria-controls="patient-docs-dialog" aria-haspopup="dialog"
+          data-documents-hub="1" data-hub-url="/documentos/centro?patient_id={e(patient_id)}" aria-controls="hcClinicalDocumentDialog" aria-haspopup="dialog"
           aria-label="Abrir documentos del paciente: {document_count} documentos">
           📁 Documentos <strong>{document_count}</strong>
         </button>
@@ -3563,6 +3588,7 @@ def patient(patient_id: str, histq: str = Query(default="", max_length=100)):
     const open=document.getElementById('patient-'+kind+'-open');
     const close=document.getElementById('patient-'+kind+'-close');
     if(!dialog||!open||!close)return;
+    if(kind==='docs'&&open.dataset.hubUrl){open.addEventListener('click',()=>{if(!window.historiaOpenClinicalOverlay?.(open.dataset.hubUrl))location.assign(open.dataset.hubUrl);});return;}
     let previousFocus=null;
     open.addEventListener('click',()=>{
       if(dialog.open)return;
@@ -5276,6 +5302,7 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
             "<button id='open-prescription' class='secondary document-action' type='button'>Receta médica</button>"
             "<button id='open-certificate' class='secondary document-action' type='button'>Certificado médico</button>"
             "<button id='open-reports' class='secondary document-action' type='button'>Informes médicos</button>"
+            "<button id='open-documents-hub' data-documents-hub='1' class='secondary document-action' type='button'>📁 Documentos</button>"
         )
         if tools_marker in html:
             html = html.replace(tools_marker, tools_replacement, 1)
@@ -5286,6 +5313,7 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
                 "<button id='open-prescription' class='secondary document-action' type='button'>Receta médica</button>"
                 "<button id='open-certificate' class='secondary document-action' type='button'>Certificado médico</button>"
             "<button id='open-reports' class='secondary document-action' type='button'>Informes médicos</button>"
+            "<button id='open-documents-hub' data-documents-hub='1' class='secondary document-action' type='button'>📁 Documentos</button>"
             )
             if footer_marker in html:
                 html = html.replace(footer_marker, footer_replacement, 1)
@@ -5296,6 +5324,7 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
   const rx=document.getElementById('open-prescription');
   const cert=document.getElementById('open-certificate');
   const reports=document.getElementById('open-reports');
+  const hub=document.getElementById('open-documents-hub');
   async function openClinicalDocument(kind,button){
     const original=button.textContent;
     button.disabled=true;
@@ -5305,7 +5334,7 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
       if(typeof save==='function'){
         id=await save(true) || '';
       }
-      const route=kind==='rx'?'/recetas/nueva':(kind==='cert'?'/certificados/nuevo':'/informes');
+      const route=kind==='hub'?'/documentos/centro':(kind==='rx'?'/recetas/nueva':(kind==='cert'?'/certificados/nuevo':'/informes'));
       const qs=new URLSearchParams({patient_id:PATIENT_ID});
       if(id)qs.set('encounter_id',id);
       qs.set('from_consultation','1');
@@ -5314,7 +5343,7 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
       qs.set('encounter_time',document.getElementById('enc-time')?.value||'');
       const documentUrl=route+'?'+qs.toString();
       if(!(window.historiaOpenClinicalOverlay?.(documentUrl))){
-        window.open(documentUrl,'_blank');
+        if(kind==='hub')location.assign(documentUrl);else window.open(documentUrl,'_blank');
       }
       button.textContent=original;
       button.disabled=false;
@@ -5327,6 +5356,7 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
       );
     }
   }
+  if(hub)hub.addEventListener('click',()=>openClinicalDocument('hub',hub));
   if(rx)rx.addEventListener('click',()=>openClinicalDocument('rx',rx));
   if(cert)cert.addEventListener('click',()=>openClinicalDocument('cert',cert));
   if(reports)reports.addEventListener('click',()=>openClinicalDocument('report',reports));

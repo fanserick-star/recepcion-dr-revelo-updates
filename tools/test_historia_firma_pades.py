@@ -158,7 +158,10 @@ def main() -> None:
         Path(__file__).resolve().parents[1]
         / "historia-clinica" / "app" / "documentos_clinicos.py"
     ).read_text(encoding="utf-8")
-    assert clinical_source.count("{_inline_signature_activation_dialog()}") == 2
+    assert clinical_source.count("{_inline_signature_activation_dialog()}") == 3
+    free = clinical_source.split("async function act(mode)",1)[1][:550]
+    assert "historiaEnsureSignatureReady()" in free
+    assert free.index("historiaEnsureSignatureReady()") < free.index("await persist()")
     for action, explicit_save in (
         ("openCert", "saveCert"),
         ("openRest", "saveRest"),
