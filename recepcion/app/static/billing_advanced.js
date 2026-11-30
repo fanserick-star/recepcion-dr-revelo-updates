@@ -220,11 +220,7 @@
       document.getElementById('v4842Search').addEventListener('input',function (e) {query=norm(e.target.value);filterRows();});
       document.getElementById('v4842Reload').addEventListener('click',function () {window.loadBilling();});
       document.getElementById('v4842Csv').addEventListener('click',window.rpBillingExportVisible);
-      document.getElementById('v5023Reconcile').addEventListener('click',async function(){
-        this.disabled=true;
-        try{const d=await api('/api/billing/azur/check-all-status?limit=25',{method:'POST',body:'{}'});const c=d.counts||{};alert('Consulta AZUR (sin emisión): '+(c.authorized||0)+' autorizadas, '+(c.processing||0)+' en proceso, '+(c.rejected||0)+' rechazadas, '+(c.failed||0)+' incidencias. Máximo 25 por lote.');await window.loadBilling();}
-        catch(e){alert(e.message)}finally{this.disabled=false}
-      });
+      document.getElementById('v5023Reconcile').addEventListener('click',function(){window.rpBillingReconcile(this);});
       document.getElementById('v5023Diagnostics').addEventListener('click',async function(){
         this.disabled=true;
         try{const d=await api('/api/night-close/diagnostics');alert('Control fiscal · registros en Neon\nPendientes activas: '+d.active+'\nAtenciones canceladas (no emitir): '+d.cancelled+'\nComprobantes por conciliar: '+d.processing+'\nAutorizadas: '+d.authorized+'\nRevisión: '+d.review);}
