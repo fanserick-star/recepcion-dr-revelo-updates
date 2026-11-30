@@ -154,9 +154,15 @@ try:
         assert coords["actions"]["bottom"]<=height,coords
         assert coords["doc"]<=height+2 and coords["report"]=="none",coords
         assert len(coords["visible"])>=2 and max(coords["visible"])<=coords["list"]["bottom"]+1,coords
+        from playwright.sync_api import expect
+        expect(bpage.locator('#v5024Pager span')).to_contain_text("Página 1 de ")
+        initial_key=bpage.locator('#billingList .v4842-row:not([hidden])').first.get_attribute("data-key")
         bpage.locator('#v5024Pager [data-next]').click()
-        assert "Página 2" in bpage.locator('#v5024Pager span').inner_text()
+        expect(bpage.locator('#v5024Pager span')).to_contain_text("Página 2 de ")
+        assert bpage.locator('#billingList .v4842-row:not([hidden])').first.get_attribute("data-key")!=initial_key
         bpage.locator('#v5024Pager [data-prev]').click()
+        expect(bpage.locator('#v5024Pager span')).to_contain_text("Página 1 de ")
+        assert bpage.locator('#billingList .v4842-row:not([hidden])').first.get_attribute("data-key")==initial_key
     bpage.set_viewport_size({"width":1600,"height":900})
     bpage.screenshot(path=str(ROOT/"reports"/"reception-5024-billing-queue.png"))
     bpage.locator('#v5024Report').click()
