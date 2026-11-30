@@ -132,4 +132,33 @@ assert [x[0] for x in records] == ["saved", "sent", "saved"], records
 tick()
 assert [x[0] for x in records] == ["saved", "sent", "saved"], "No reattempt after restart/reentry"
 
+# 5.0.23: deferred with no fiscal POST can be retried after a cooldown.
+state["last_result"] = {"status": "deferred", "sent": 0, "uncertain": 0, "finished_epoch": time.time()}
+records.clear()
+tick()
+assert not records, "No immediate retry"
+state["last_result"]["finished_epoch"] = time.time() - 901
+tick()
+assert [x[0] for x in records] == ["saved", "sent", "saved"], records
+# A partial or ambiguous result must never be retried by the scheduler.
+for previous in ({"status":"deferred","sent":1,"uncertain":0},
+                 {"status":"needs_review","sent":0,"uncertain":1},
+                 {"status":"started"}):
+    state["last_result"] = previous
+    records.clear()
+    tick()
+    assert not records, previous
+# Batch reconciliation must use the query client, never the fiscal POST.
+section = core.split("def billing_azur_check_all_status(",1)[1].split("@app.get",1)[0]
+assert "azur_query_comprobante(" in section
+assert "azur_emit_invoice(" not in section
+assert "exact_only=True" in section
+assert "_azur_pack_response(" in section
+assert "b.emitted_at = b.emitted_at or record.created_at or now" in section
+assert ".limit(limit)" in section
+assert "Visit.estado == \"ACTIVA\"" in core.split("def billing_azur_batch_preview(",1)[1].split("@app.post",1)[0]
+assert "report_date" in new
+assert '"run_omissions"' in new
+assert "history_dates" in new
+assert "rpFinanceCsv" in frontend and "rpFinancePrint" in frontend
 print("RECEPTION_NIGHT_CLOSE_4888_NO_LIVE_ISSUE_OPT_IN_IDEMPOTENT_OK")
