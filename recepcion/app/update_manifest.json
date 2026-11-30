@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.23",
-  "app_version": "5.0.23",
-  "runtime_version": "5.0.23",
+  "version": "5.0.24",
+  "app_version": "5.0.24",
+  "runtime_version": "5.0.24",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -236,14 +236,14 @@
   ],
   "notes": {
     "purpose": "Recepción 5.0.22: habilitar los miércoles desde las 08:00 en Recepción, agenda web y autoagendamiento. Conserva almuerzo, cierre, solapamientos, citas y demás funciones.",
-    "previous_version": "5.0.22",
+    "previous_version": "5.0.23",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
     "database_schema_changes": false,
     "patient_data_changes": false,
     "patient_data_destructive_changes": false,
-    "billing_logic_changes": true,
+    "billing_logic_changes": false,
     "azur_logic_changes": false,
     "whatsapp_logic_changes": true,
     "whatsapp_send_schedule_changes": false,
@@ -891,7 +891,10 @@
     "night_close_safe_deferred_retry": true,
     "azur_reconcile_bounded": true,
     "azur_reconcile_never_reissues": true,
-    "billing_cancelled_not_issued": true
+    "billing_cancelled_not_issued": true,
+    "billing_fullscreen_5024": true,
+    "billing_report_separate_view": true,
+    "billing_list_screen_paging": true
   },
   "channel": "launcher-v1-stable"
 }

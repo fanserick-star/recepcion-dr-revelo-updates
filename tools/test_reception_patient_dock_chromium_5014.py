@@ -113,6 +113,68 @@ try:
     assert home["width"]<=1000 and home["height"]<=860,home
     assert home["documentWidth"]<=1602,home
     assert not errors,errors
+    # Facturación: actual production assets, isolated from every live API.
+    bpage=browser.new_page(viewport={"width":1600,"height":900},device_scale_factor=1)
+    bpage.route("**/api/**",lambda route: route.fulfill(status=200,content_type="application/json",body=json.dumps(
+        {"last_date":"2026-11-28","last_result":{"status":"complete"}} if "/night-close/status" in route.request.url else
+        {"available":True,"date":"2026-11-28","run_status":"complete","run_skipped":0,"run_uncertain":0,
+         "generated_at":"2026-11-30T15:00:00-05:00","financial":{
+         "manual":{"count":3,"authorized":2,"in_process":1,"needs_review":0,"authorized_value_cents":8000,"in_process_value_cents":4000,"unknown_amount":0},
+         "automatic":{"count":5,"authorized":5,"in_process":0,"needs_review":0,"authorized_value_cents":20000,"unknown_amount":0},
+         "total":{"count":8,"authorized":7,"in_process":1,"needs_review":0,"authorized_value_cents":28000,"unknown_amount":0}}}
+         if "/night-close/financial-report" in route.request.url else {})))
+    bpage.goto(url,wait_until="domcontentloaded")
+    bpage.wait_for_function("document.getElementById('v5024Report') && document.getElementById('rpNightFinancialReport')")
+    bpage.evaluate(r"""async () => {
+      document.querySelector('#app').classList.remove('hidden');
+      document.querySelector('#login')?.classList.add('hidden');
+      for(const section of document.querySelectorAll('#app>main>section'))section.classList.add('hidden');
+      document.querySelector('#facturacion').classList.remove('hidden');
+      document.querySelector('#bEstado').value='PENDIENTE';
+      const items=Array.from({length:24},(_,i)=>({patient:{id:i+1,nombre:'PACIENTE SINTÉTICO '+(i+1),cedula:'0000000000'},
+        visit:{id:i+1,fecha:'2026-11-28',valor:40,procedimiento:'Consulta médica',estado:'ACTIVA'},
+        billing:{estado:'PENDIENTE'},azur:null}));
+      window.api=async url=>String(url).startsWith('/api/billing?')?{items,counts:{PENDIENTE:24,APROBADA:0,EMITIDA:80}}:{};
+      await window.loadBilling();
+    }""")
+    bpage.wait_for_function("document.querySelectorAll('#billingList .v4842-row').length===24")
+    bpage.wait_for_timeout(100)
+    for width,height in ((1600,900),(1366,768)):
+        bpage.set_viewport_size({"width":width,"height":height})
+        bpage.wait_for_timeout(100)
+        coords=bpage.evaluate(r"""() => {
+          const r=s=>{let a=document.querySelector(s).getBoundingClientRect();return {top:a.top,bottom:a.bottom,left:a.left,right:a.right,height:a.height};};
+          return {viewport:innerHeight,doc:document.documentElement.scrollHeight,main:document.querySelector('#app>main').scrollHeight,
+            queue:r('#v4842Workspace'),pager:r('#v5024Pager'),actions:r('#v4842Detail .v4842-detail-actions'),
+            visible:[...document.querySelectorAll('#billingList .v4842-row:not([hidden])')].map(e=>e.getBoundingClientRect().bottom),
+            list:r('#billingList'),report:getComputedStyle(document.querySelector('#rpNightFinancialReport')).display};
+        }""")
+        print("BILLING_QUEUE_VIEWPORT",width,height,json.dumps(coords))
+        assert coords["queue"]["bottom"]<=height and coords["pager"]["bottom"]<=height,coords
+        assert coords["actions"]["bottom"]<=height,coords
+        assert coords["doc"]<=height+2 and coords["report"]=="none",coords
+        assert len(coords["visible"])>=2 and max(coords["visible"])<=coords["list"]["bottom"]+1,coords
+        from playwright.sync_api import expect
+        expect(bpage.locator('#v5024Pager span')).to_contain_text("Página 1 de ")
+        initial_key=bpage.locator('#billingList .v4842-row:not([hidden])').first.get_attribute("data-key")
+        bpage.locator('#v5024Pager [data-next]').click()
+        expect(bpage.locator('#v5024Pager span')).to_contain_text("Página 2 de ")
+        assert bpage.locator('#billingList .v4842-row:not([hidden])').first.get_attribute("data-key")!=initial_key
+        bpage.locator('#v5024Pager [data-prev]').click()
+        expect(bpage.locator('#v5024Pager span')).to_contain_text("Página 1 de ")
+        assert bpage.locator('#billingList .v4842-row:not([hidden])').first.get_attribute("data-key")==initial_key
+    bpage.set_viewport_size({"width":1600,"height":900})
+    bpage.screenshot(path=str(ROOT/"reports"/"reception-5024-billing-queue.png"))
+    bpage.locator('#v5024Report').click()
+    bpage.wait_for_function("document.querySelector('#rpFinanceSummary').textContent.includes('importe verificado')")
+    assert bpage.locator('#v4842Workspace').is_hidden()
+    assert bpage.locator('#rpNightFinancialReport').is_visible()
+    assert bpage.locator('#rpFinancePrint').bounding_box()["y"]+bpage.locator('#rpFinancePrint').bounding_box()["height"]<=900
+    bpage.screenshot(path=str(ROOT/"reports"/"reception-5024-billing-report.png"))
+    bpage.locator('#v5024Report').click()
+    assert bpage.locator('#v4842Workspace').is_visible()
+    assert bpage.locator('#rpNightFinancialReport').is_hidden()
+    bpage.close()
     browser.close()
 finally:
   server.shutdown()
