@@ -24,6 +24,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 
 _LOCK = threading.RLock()
+_FREE_DOCUMENT_LOCK = threading.RLock()
 _DEPENDENCY_LOCK = threading.Lock()
 _REMEMBER_LOCK = threading.RLock()
 _AUTOUNLOCK_DISABLED = False  # tras error o bloqueo manual; se restablece al reiniciar
@@ -1057,58 +1058,71 @@ def install(app, context: dict) -> None:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not _document_exists(db_path, kind, doc_id):
             raise HTTPException(status_code=404, detail="Documento no encontrado.")
-        if not _try_restore_remembered(root):
-            return JSONResponse(
-                {"ok": False, "error": "Firma electrónica bloqueada. Abra Configuración > Firma electrónica e ingrese la contraseña."},
-                status_code=423,
-            )
+        from contextlib import nullcontext
+        with sqlite3.connect(db_path, timeout=15) as conn:
+            is_free = kind == "certificado" and bool(conn.execute(
+                "SELECT 1 FROM certificates WHERE id=? AND certificate_type='document_free'", (doc_id,)
+            ).fetchone())
+        with (_FREE_DOCUMENT_LOCK if is_free else nullcontext()):
+            if is_free:
+                with sqlite3.connect(db_path, timeout=15) as conn:
+                    original = conn.execute("SELECT 1 FROM electronic_signatures WHERE document_type='certificado' AND document_id=? LIMIT 1",(doc_id,)).fetchone()
+                if original:
+                    return signed_original_readonly(request, kind, doc_id)
+                if not _document_exists(db_path, kind, doc_id):
+                    raise HTTPException(status_code=404, detail="Documento no disponible.")
+            if not _try_restore_remembered(root):
+                return JSONResponse(
+                    {"ok": False, "error": "Firma electrónica bloqueada. Abra Configuración > Firma electrónica e ingrese la contraseña."},
+                    status_code=423,
+                )
 
-        if kind == "receta":
-            # Reservar zona del sello sólo en el PDF PAdES: la impresión
-            # ordinaria y los PDF ya firmados no cambian.
-            preview_path = f"/recetas/{quote(doc_id)}/vista?signature_space=1"
-        elif kind == "reposo":
-            preview_path = f"/certificados/reposo/{quote(doc_id)}/vista"
-        elif kind == "informe":
-            preview_path = f"/informes/{quote(doc_id)}/vista"
-        else:
-            preview_path = f"/certificados/{quote(doc_id)}/vista"
-        base_url = str(request.base_url).rstrip("/")
-        preview_url = base_url + preview_path
-        now = datetime.now()
-        dest_dir = _paths(root)["signed_dir"] / now.strftime("%Y") / now.strftime("%m")
-        final_pdf = dest_dir / f"{kind}_{doc_id}_{now.strftime('%Y%m%d_%H%M%S_%f')}_firmado.pdf"
-        temp_fd, temp_name = tempfile.mkstemp(prefix="historia_unsigned_", suffix=".pdf")
-        os.close(temp_fd)
-        temp_pdf = Path(temp_name)
-        try:
-            if kind == "informe":
-                # Corrige el caso donde solo el pie se escapaba a otra hoja:
-                # Edge puede paginar diferente de la vista HTML de Windows.
-                _render_report_pdf_with_reflow(preview_url, temp_pdf)
+            if kind == "receta":
+                # Reservar zona del sello sólo en el PDF PAdES: la impresión
+                # ordinaria y los PDF ya firmados no cambian.
+                preview_path = f"/recetas/{quote(doc_id)}/vista?signature_space=1"
+            elif kind == "reposo":
+                preview_path = f"/certificados/reposo/{quote(doc_id)}/vista"
+            elif kind == "informe":
+                preview_path = f"/informes/{quote(doc_id)}/vista"
             else:
-                _render_pdf_from_url(preview_url, temp_pdf)
-            meta = _sign_pdf(root, temp_pdf, final_pdf, doctor_name, kind, doc_id)
-            _audit_signature(db_path, root, kind, doc_id, final_pdf, meta)
-        except PermissionError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=423)
-        except Exception as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
-        finally:
+                preview_path = f"/certificados/{quote(doc_id)}/vista"
+            base_url = str(request.base_url).rstrip("/")
+            preview_url = base_url + preview_path
+            now = datetime.now()
+            dest_dir = _paths(root)["signed_dir"] / now.strftime("%Y") / now.strftime("%m")
+            final_pdf = dest_dir / f"{kind}_{doc_id}_{now.strftime('%Y%m%d_%H%M%S_%f')}_firmado.pdf"
+            temp_fd, temp_name = tempfile.mkstemp(prefix="historia_unsigned_", suffix=".pdf")
+            os.close(temp_fd)
+            temp_pdf = Path(temp_name)
             try:
-                temp_pdf.unlink(missing_ok=True)
-            except Exception:
-                pass
+                if kind == "informe":
+                    # Corrige el caso donde solo el pie se escapaba a otra hoja:
+                    # Edge puede paginar diferente de la vista HTML de Windows.
+                    _render_report_pdf_with_reflow(preview_url, temp_pdf)
+                else:
+                    _render_pdf_from_url(preview_url, temp_pdf)
+                meta = _sign_pdf(root, temp_pdf, final_pdf, doctor_name, kind, doc_id)
+                _audit_signature(db_path, root, kind, doc_id, final_pdf, meta)
+            except PermissionError as exc:
+                return JSONResponse({"ok": False, "error": str(exc)}, status_code=423)
+            except Exception as exc:
+                return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+            finally:
+                try:
+                    temp_pdf.unlink(missing_ok=True)
+                except Exception:
+                    pass
 
-        filename = (
-            "Receta_firmada.pdf"
-            if kind == "receta"
-            else ("Informe_firmado.pdf" if kind == "informe" else ("Certificado_reposo_firmado.pdf" if kind == "reposo" else "Certificado_firmado.pdf"))
-        )
-        return FileResponse(
-            final_pdf,
-            media_type="application/pdf",
-            filename=filename,
-            headers={"Cache-Control": "no-store"},
-            content_disposition_type="inline",
-        )
+            filename = (
+                "Receta_firmada.pdf"
+                if kind == "receta"
+                else ("Informe_firmado.pdf" if kind == "informe" else ("Certificado_reposo_firmado.pdf" if kind == "reposo" else "Certificado_firmado.pdf"))
+            )
+            return FileResponse(
+                final_pdf,
+                media_type="application/pdf",
+                filename=filename,
+                headers={"Cache-Control": "no-store"},
+                content_disposition_type="inline",
+            )
