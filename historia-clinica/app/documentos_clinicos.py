@@ -972,19 +972,19 @@ def install(app, context: dict) -> None:
             for icon,title,desc,route,suffix in cards
         )
         body = f"""<style>
-.hub{{max-width:1400px;margin:auto;color:#183d5c;padding:12px 0}}
-.hub-head{{display:flex;justify-content:space-between;align-items:center;gap:15px;background:white;border:1px solid #d6e5f1;border-radius:15px;padding:19px 24px;margin-bottom:14px}}
-.hub-head h1{{margin:4px 0;font-size:25px}}.hub-head small{{font-size:11px;letter-spacing:.08em;color:#6a8197;font-weight:800}}.hub-head p{{margin:4px 0;color:#566e85;font-size:14px}}
+.hub{{max-width:1400px;margin:auto;color:#183d5c;padding:0}}
+.hub-head{{display:flex;justify-content:space-between;align-items:center;gap:15px;background:white;border:1px solid #d6e5f1;border-radius:15px;padding:10px 16px;margin-bottom:9px}}
+.hub-head h1{{margin:3px 0;font-size:20px}}.hub-head small{{font-size:11px;letter-spacing:.08em;color:#6a8197;font-weight:800}}.hub-head p{{margin:4px 0;color:#566e85;font-size:14px}}
 .hub-head a{{border:1px solid #caddec;border-radius:9px;padding:10px 14px;background:#fff;color:#255c89;text-decoration:none;font-weight:800}}
-.hub-tabs{{display:flex;gap:8px;margin:0 0 14px}}.hub-tabs button{{flex:1;max-width:220px;padding:12px 18px;border:1px solid #cddfec;border-radius:9px;background:white;color:#355c7d;font-weight:800;cursor:pointer}}
+.hub-tabs{{display:flex;gap:8px;margin:0 0 9px}}.hub-tabs button{{flex:1;max-width:220px;padding:9px 15px;border:1px solid #cddfec;border-radius:9px;background:white;color:#355c7d;font-weight:800;cursor:pointer}}
 .hub-tabs button[aria-selected=true]{{background:#1d6095;color:white;border-color:#1d6095}}
-.hub-grid{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
-.hub-card{{position:relative;display:grid;gap:7px;align-content:center;min-height:115px;padding:14px 16px;border:1px solid #d2e2ee;border-radius:13px;background:#fff;color:#183d5c;text-decoration:none;box-sizing:border-box}}
+.hub-grid{{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}}
+.hub-card{{position:relative;display:grid;gap:7px;align-content:center;min-height:105px;padding:11px 12px;border:1px solid #d2e2ee;border-radius:13px;background:#fff;color:#183d5c;text-decoration:none;box-sizing:border-box}}
 .hub-card:hover,.hub-card:focus-visible{{border-color:#4383b7;background:#f1f8ff}}.hub-icon{{width:36px;height:36px;display:grid;place-items:center;background:#e9f3fb;color:#246699;border-radius:9px;font-weight:900;font-size:17px}}
-.hub-card b{{font-size:16px}}.hub-card small{{font-size:12px;color:#60758a}}.hub-arrow{{position:absolute;right:15px;top:17px;color:#7e9db8}}
+.hub-card b{{font-size:14px}}.hub-card small{{font-size:12px;color:#60758a}}.hub-arrow{{position:absolute;right:15px;top:17px;color:#7e9db8}}
 .hub-card:nth-child(7) .hub-icon{{background:#e3f5ea;color:#23764d}}
 .hub [hidden]{{display:none!important}}.hub-archive{{padding:0}}.hub .cp-patient-documents{{margin:0!important}}
-@media(max-width:850px){{.hub-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}@media(max-width:550px){{.hub-grid{{grid-template-columns:1fr}}}}
+@media(max-width:900px){{.hub-grid{{grid-template-columns:repeat(3,minmax(0,1fr))}}}}@media(max-width:680px){{.hub-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}@media(max-width:550px){{.hub-grid{{grid-template-columns:1fr}}}}
 </style><section class='hub' data-documents-center='1'><div class='hub-head'><div><small>ARCHIVO CLÍNICO · DOCUMENTOS</small><h1>{_e(_row_value(patient,'name'))}</h1><p>Crear, consultar e imprimir desde un único espacio.</p></div><a id='hc-hub-return' href='{_e(back)}'>← Volver a Historia</a></div>
 <div class='hub-tabs' role='tablist'><button type='button' id='hub-create-tab' role='tab' aria-selected='true' aria-controls='hub-create'>Crear documento</button><button type='button' id='hub-archive-tab' role='tab' aria-selected='false' aria-controls='hub-archive'>Historial de documentos</button></div>
 <div id='hub-create' role='tabpanel' class='hub-grid'>{tiles}</div>
