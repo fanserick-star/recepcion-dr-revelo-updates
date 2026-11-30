@@ -200,3 +200,56 @@
 #facturacion .rp-night-finance-head input{max-width:150px;margin-right:6px}
 #facturacion .v4842-bar-actions>button{min-height:34px;padding:6px 9px}
 @media(max-width:1050px){#facturacion .v4842-workspace{grid-template-columns:minmax(0,1fr)}}
+
+/* 5.0.24 — Facturación: escritorio de una pantalla; informe independiente. */
+@media(min-width:1051px) and (min-height:620px){
+ body:has(#facturacion:not(.hidden)){overflow:hidden!important}
+ #app>main:has(>#facturacion:not(.hidden)){height:100vh!important;min-height:0!important;overflow:hidden!important;padding-bottom:10px!important;box-sizing:border-box}
+ body #facturacion.v4842-advanced-billing:not(.hidden){display:flex!important;flex-direction:column!important;height:calc(100vh - 82px)!important;min-height:0!important;gap:9px!important;overflow:hidden!important;padding:8px 0 0!important;box-sizing:border-box!important}
+ body #facturacion.v4842-advanced-billing .v4842-bar{flex:0 0 auto!important;order:0!important;margin:0!important;padding:10px 13px!important;border-radius:12px!important;box-shadow:none!important}
+ body #facturacion.v4842-advanced-billing .billing-title-row,body #facturacion.v4842-advanced-billing .billing-filters{display:none!important}
+ body #facturacion.v4842-advanced-billing #billingSummary{order:1!important;flex:0 0 auto!important;display:flex!important;gap:9px!important;margin:0!important;align-items:stretch!important}
+ body #facturacion.v4842-advanced-billing #billingSummary>button{flex:1!important;min-width:0!important;min-height:47px!important;height:47px!important;padding:6px 13px!important;border-radius:10px!important;display:flex!important;flex-direction:row-reverse!important;justify-content:space-between!important;align-items:center!important;gap:8px!important}
+ body #facturacion.v4842-advanced-billing #billingSummary>button b{font-size:20px!important}
+ body #facturacion.v4842-advanced-billing #billingSummary>button span{font-size:12px!important}
+ body #facturacion.v4842-advanced-billing #v4842Workspace{order:3!important;flex:1 1 0!important;min-height:0!important;display:grid!important;grid-template-columns:minmax(0,1.55fr) minmax(310px,1fr)!important;align-items:stretch!important;gap:12px!important}
+ body #facturacion.v4842-advanced-billing #v4842ListArea{display:flex!important;flex-direction:column!important;min-height:0!important;overflow:hidden!important}
+ body #facturacion.v4842-advanced-billing #billingList{flex:1 1 0!important;min-height:0!important;max-height:none!important;overflow:hidden!important}
+ body #facturacion.v4842-advanced-billing .v4842-row{padding:7px 12px!important;min-height:55px!important;gap:9px!important}
+ body #facturacion.v4842-advanced-billing .v4842-row-main>b{font-size:13px!important}
+ body #facturacion.v4842-advanced-billing .v4842-row-main small{font-size:10px!important}
+ body #facturacion.v4842-advanced-billing #v4842Detail{position:static!important;height:100%!important;max-height:none!important;min-height:0!important;overflow:auto!important;box-sizing:border-box!important;padding:14px!important;grid-auto-rows:max-content!important;align-content:start!important;gap:9px!important}
+ body #facturacion.v4842-advanced-billing #v4842Detail .v4842-detail-actions{grid-template-columns:1fr!important}
+ body #facturacion.v4842-advanced-billing #v4842Detail .v4842-detail-actions button{min-height:36px!important}
+ body #facturacion.v4842-advanced-billing .v4842-list-label{padding:10px 13px!important;flex:0 0 auto!important}
+ body #facturacion.v4842-advanced-billing .v487-azur-loading{order:2!important;flex:0 0 auto!important;margin:0!important;padding:6px 10px!important}
+}
+#facturacion .v5024-heading{display:grid!important;gap:1px!important}
+#facturacion .v5024-heading small{font-size:9px!important;letter-spacing:.08em;font-weight:800;color:#64748b}
+#facturacion .v5024-heading b{font-size:23px!important;letter-spacing:-.5px;color:#172c45!important}
+#facturacion .v4842-bar-actions{gap:6px!important}
+#facturacion .v4842-search input{min-width:125px!important;width:175px!important}
+#facturacion .v4842-bar-actions button{min-height:34px!important;font-size:11px!important;white-space:nowrap!important;padding:6px 9px!important}
+#facturacion .v4842-bar-actions .v5024-primary{background:#1464c9!important;color:white!important;border-color:#1464c9!important}
+#facturacion #v5024Report[aria-pressed="true"]{background:#eaf2ff!important;color:#1d4d90!important;border-color:#a6c6ef!important}
+#facturacion #v5024Pager{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-top:1px solid #dce5ef;flex:0 0 auto;color:#526780;font-size:11px}
+#facturacion #v5024Pager button{min-height:30px;padding:4px 10px;border-radius:7px;border:1px solid #d5e0ed;background:white;color:#285488;font-size:11px}
+#facturacion #v5024Pager button:disabled{opacity:.4}
+body #facturacion.v4842-advanced-billing:not([data-billing-view="report"]) #rpNightFinancialReport{display:none!important}
+body #facturacion.v4842-advanced-billing[data-billing-view="report"] #v4842Workspace,body #facturacion.v4842-advanced-billing[data-billing-view="report"] #billingSummary{display:none!important}
+body #facturacion.v4842-advanced-billing[data-billing-view="report"] #rpNightFinancialReport:not([hidden]){display:flex!important;flex-direction:column!important;order:3!important;flex:1 1 0!important;min-height:0!important;gap:13px!important;margin:0!important;padding:20px!important;border:1px solid #dce5ef!important;border-radius:14px!important;background:#fff!important;overflow:auto!important;color:#172c45!important}
+#facturacion #rpNightFinancialReport .rp-night-finance-head{display:flex!important;justify-content:space-between!important;align-items:center!important;gap:12px!important;flex-wrap:wrap}
+#facturacion #rpNightFinancialReport .rp-night-finance-head h3{display:block!important;margin:4px 0!important;font-size:22px!important}
+#facturacion #rpNightFinancialReport .rp-night-finance-head small{display:block!important;color:#63778f!important;font-weight:700!important;font-size:10px!important}
+#facturacion #rpNightFinancialReport .rp-night-finance-head>div:last-child{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#facturacion #rpNightFinancialReport .rp-night-finance-head button,#facturacion #rpNightFinancialReport input{border:1px solid #d3deec!important;border-radius:8px!important;min-height:34px!important;padding:6px 9px!important;font-size:11px!important;background:white!important;color:#254d7a!important}
+#facturacion #rpFinanceRows{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+#facturacion .rp-night-finance-row{display:grid!important;align-content:start!important;gap:9px!important;border:1px solid #dce5ef!important;border-radius:12px!important;padding:16px!important;background:#f7faff!important}
+#facturacion .rp-night-finance-row:nth-child(2){background:#f2faf5!important;border-color:#cce8d7!important}
+#facturacion .rp-night-finance-row>strong{font-size:14px!important}
+#facturacion .rp-night-finance-row>b{font-size:26px!important;color:#18588f!important}
+#facturacion .rp-night-finance-row:nth-child(2)>b{color:#16653e!important}
+#facturacion .rp-night-finance-row small,#facturacion #rpFinanceFoot{display:block!important;color:#536a83!important;line-height:1.5!important;font-size:12px!important}
+#facturacion #rpFinancePeriod{font-size:12px!important;line-height:1.5!important;margin:0!important;color:#536a83!important}
+#facturacion #rpFinanceSummary{padding:13px!important;border-radius:10px!important;background:#e9f2fe!important;font-size:15px!important;font-weight:800!important;margin:0!important}
+@media(max-width:1050px){#facturacion #rpFinanceRows{grid-template-columns:1fr!important}}
