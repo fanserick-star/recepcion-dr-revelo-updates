@@ -5299,9 +5299,9 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
         tools_replacement = (
             "<div class='consult-tools'>"
             "<button id='toggle-macros' class='secondary'>Frases rápidas</button>"
-            "<button id='open-prescription' class='secondary document-action' type='button' hidden>Receta médica</button>"
-            "<button id='open-certificate' class='secondary document-action' type='button' hidden>Certificado médico</button>"
-            "<button id='open-reports' class='secondary document-action' type='button' hidden>Informes médicos</button>"
+            "<button id='open-prescription' class='secondary document-action' type='button'>Receta médica</button>"
+            "<button id='open-certificate' class='secondary document-action' type='button'>Certificado médico</button>"
+            "<button id='open-reports' class='secondary document-action' type='button'>Informes médicos</button>"
             "<button id='open-documents-hub' data-documents-hub='1' class='secondary document-action' type='button'>📁 Documentos</button>"
         )
         if tools_marker in html:
@@ -5310,9 +5310,9 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
             footer_marker = "<div class='editor-actions'>"
             footer_replacement = (
                 "<div class='editor-actions'>"
-                "<button id='open-prescription' class='secondary document-action' type='button' hidden>Receta médica</button>"
-                "<button id='open-certificate' class='secondary document-action' type='button' hidden>Certificado médico</button>"
-            "<button id='open-reports' class='secondary document-action' type='button' hidden>Informes médicos</button>"
+                "<button id='open-prescription' class='secondary document-action' type='button'>Receta médica</button>"
+                "<button id='open-certificate' class='secondary document-action' type='button'>Certificado médico</button>"
+            "<button id='open-reports' class='secondary document-action' type='button'>Informes médicos</button>"
             "<button id='open-documents-hub' data-documents-hub='1' class='secondary document-action' type='button'>📁 Documentos</button>"
             )
             if footer_marker in html:
