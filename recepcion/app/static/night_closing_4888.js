@@ -106,6 +106,9 @@
       }
       if(!force&&financeDate===selected.value)return;
       financePanel._report=null;
+      financePanel.querySelector('#rpFinanceRows').replaceChildren();
+      financePanel.querySelector('#rpFinanceSummary').textContent='';
+      financePanel.querySelector('#rpFinanceFoot').textContent='';
       financePanel.hidden=false;
       financePanel.querySelector('#rpFinancePeriod').textContent='Verificando facturas del cierre…';
       const r=await req('/api/night-close/financial-report?report_date='+encodeURIComponent(selected.value));
