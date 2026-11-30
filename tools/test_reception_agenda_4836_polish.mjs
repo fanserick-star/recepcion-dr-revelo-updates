@@ -15,14 +15,15 @@ vm.runInNewContext(
  snippet("function agendaTime12(","function fmtDateTime(")
  +snippet("function agendaSlotOpenForDay(","function renderNativeAgenda(")
  +"globalThis.allowed=agendaSlotOpenForDay;globalThis.cell=nativeAgendaRowCell;",ctx);
-assert.equal(ctx.allowed("2026-10-14","08:00"),false);
-assert.equal(ctx.allowed("2026-10-14","09:40"),false);
+assert.equal(ctx.allowed("2026-10-14","08:00"),true);
+assert.equal(ctx.allowed("2026-10-14","09:40"),true);
 assert.equal(ctx.allowed("2026-10-14","10:00"),true);
 assert.equal(ctx.allowed("2026-10-15","08:00"),true);
 assert.equal(ctx.allowed("2026-10-15","12:20"),false);
 assert.equal(ctx.allowed("2026-10-15","14:00"),true);
 assert.equal(ctx.allowed("2026-10-15","17:00"),true);
-let closed=ctx.cell(null,"2026-10-14","08:00");
+let closed=ctx.cell(null,"2026-10-14","12:20");
+assert.match(ctx.cell(null,"2026-10-14","08:00"),/openAgendaSlotPicker/);
 assert.match(closed,/class="native-slot closed"/);assert.match(closed,/Cerrado/);
 assert.doesNotMatch(closed,/openAgendaSlotPicker|Disponible/);
 let open=ctx.cell(null,"2026-10-15","08:00");
