@@ -32,10 +32,10 @@ assert 'core.Audit.username == "robot_cierre_nocturno"' in source
 assert "reportado" not in ui.lower()  # no invented state on front-end
 assert "Cierre automático de las 19:00" in ui
 assert "Emitidas manualmente" in ui
-assert "TOTAL AUTORIZADO POR SRI:" in ui
+assert "TOTAL AUTORIZADO POR SRI (importe verificado):" in ui
 assert "rpNightFinancialReport" in ui
 assert "miércoles a sábado" in ui.lower()
-assert "if(!section.classList.contains('hidden'))refreshFinancial(false);" in ui
+assert "section.dataset.billingView==='report'" in ui
 assert "document.getElementById('facturacion')" in ui
 assert "r.financial.automatic" in ui and "r.financial.manual" in ui
 
