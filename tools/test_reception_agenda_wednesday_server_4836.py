@@ -15,11 +15,9 @@ def minutes(t): return int(t[:2])*60+int(t[3:5])
 scope={"re":re,"date":date,"HTTPException":HTTPException,"hhmm_to_minutes":minutes}
 exec(code,scope)
 check=scope["normalize_appointment_payload"]
+# Desde 2026-11-23 los miércoles también admiten 08:00–10:00.
 for date_,hour in [(date(2026,10,14),"08:00"),(date(2026,10,14),"09:40")]:
-    try: check({"fecha":date_,"hora":hour,"nota":""})
-    except HTTPException as e:
-        assert e.status_code==400 and "miércoles" in str(e).lower(),(date_,hour,str(e))
-    else: raise AssertionError(f"Accepted closed Wednesday slot {date_} {hour}")
+    assert check({"fecha":date_,"hora":hour,"nota":""})["hora"]==hour
 for date_,hour in [(date(2026,10,14),"10:00"),(date(2026,10,15),"08:00"),
                    (date(2026,10,14),"14:00"),(date(2026,10,15),"17:00")]:
     result=check({"fecha":date_,"hora":hour,"nota":""})
