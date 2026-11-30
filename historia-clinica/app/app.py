@@ -3138,12 +3138,12 @@ def _v1370_encounter_documents(encounter_id: str) -> list[dict]:
         with db() as conn:
             rows = conn.execute(
                 """SELECT 'rx' AS kind,id,issued_at,COALESCE(series_no,'') AS ref,
-                          COALESCE(diagnosis,'') AS diagnosis,'' AS certificate_type
+                          COALESCE(diagnosis,'') AS diagnosis,'' AS certificate_type,'' AS extra_json
                    FROM prescriptions
                    WHERE encounter_id=? AND COALESCE(deleted_at,'')=''
                    UNION ALL
                    SELECT 'cert' AS kind,id,issued_at,COALESCE(certificate_no,'') AS ref,
-                          CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END AS diagnosis,COALESCE(certificate_type,'medical') AS certificate_type
+                          CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END AS diagnosis,COALESCE(certificate_type,'medical') AS certificate_type,COALESCE(extra_json,'{}') AS extra_json
                    FROM certificates
                    WHERE encounter_id=? AND COALESCE(deleted_at,'')=''
                    ORDER BY issued_at DESC""",
@@ -3178,6 +3178,13 @@ def _v1370_render_encounter_documents(encounter_id: str, compact: bool = False) 
                 url = f"/certificados/{e(doc_id)}/vista"
             elif cert_type in ("report_cystoscopy", "report_ultrasound"):
                 label = "Informe de cistoscopia" if cert_type == "report_cystoscopy" else "Informe de ecografía"
+                if cert_type == "report_ultrasound":
+                    try:
+                        extra = json.loads(str(item.get("extra_json") or "{}"))
+                        if isinstance(extra, dict) and extra.get("report_type") == "ecografia_testicular":
+                            label = "Informe de ecografía testicular"
+                    except (ValueError, TypeError):
+                        pass
                 detail = diagnosis
                 url = f"/informes/{e(doc_id)}/vista"
             else:
