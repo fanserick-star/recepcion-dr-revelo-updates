@@ -42,7 +42,7 @@
     const row=document.createElement('div');row.className='rp-night-finance-row';
     const title=document.createElement('strong');title.textContent=name;
     const subtotal=document.createElement('b');
-    subtotal.textContent=fmtCents(data.authorized_value_cents);
+    subtotal.textContent=fmtCents(data.authorized_value_cents)+(data.unknown_amount?' verificados':'');
     const detail=document.createElement('small');
     detail.textContent=(data.count||0)+' comprobante(s) · '+(data.authorized||0)+
       ' autorizados SRI · '+(data.in_process||0)+' en proceso · '+
@@ -66,12 +66,12 @@
     financePanel=document.createElement('section');
     financePanel.id='rpNightFinancialReport';financePanel.className='rp-night-finance';
     financePanel.hidden=true;
+    window.rpOpenBillingReport=()=>{financePanel.hidden=false;refreshFinancial(true);};
     financePanel.innerHTML='<div class="rp-night-finance-head"><div><small>CIERRE FISCAL · MIÉRCOLES A SÁBADO · 19:00 ECUADOR</small><h3>Informe financiero diario</h3></div><div><input type="date" id="rpFinanceDate" aria-label="Fecha del informe"><button type="button" id="rpFinanceRefresh">↻ Actualizar cifras</button><button type="button" id="rpFinanceCsv">Exportar CSV</button><button type="button" id="rpFinancePrint">Imprimir / PDF</button></div></div>'+
       '<p id="rpFinancePeriod"></p><div id="rpFinanceRows" class="rp-night-finance-grid"></div>'+
       '<p id="rpFinanceSummary" class="rp-night-finance-total"></p>'+
       '<small id="rpFinanceFoot"></small>';
-    const anchor=document.getElementById('billingSummary');
-    section.insertBefore(financePanel,anchor||section.firstChild);
+    section.appendChild(financePanel);
     financePanel.querySelector('#rpFinanceRefresh').addEventListener('click',()=>refreshFinancial(true));
     financePanel.querySelector('#rpFinanceDate').addEventListener('change',()=>refreshFinancial(true));
     financePanel.querySelector('#rpFinancePrint').addEventListener('click',()=>{
@@ -89,10 +89,10 @@
       const a=document.createElement('a');a.href=url;a.download='cierre-'+r.date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
     new MutationObserver(()=>{
-      if(!section.classList.contains('hidden'))refreshFinancial(false);
+      if(!section.classList.contains('hidden') && section.dataset.billingView==='report')refreshFinancial(false);
     }).observe(section,{attributes:true,attributeFilter:['class']});
     // Abrir Inicio no debe despertar Neon solo por tener un reporte pendiente.
-    if(!section.classList.contains('hidden'))refreshFinancial(false);
+    if(!section.classList.contains('hidden') && section.dataset.billingView==='report')refreshFinancial(false);
   }
   async function refreshFinancial(force){
     if(financeBusy||!financePanel)return;
@@ -113,13 +113,13 @@
       financePanel._report=r;
       financeDate=r.date;
       financePanel.querySelector('#rpFinancePeriod').textContent=
-        'Facturas registradas el '+r.date+' (hora Ecuador). Cierre: '+r.run_status+' · omitidas: '+(r.run_skipped??'sin registro')+' · incidencias: '+(r.run_uncertain??'sin registro')+(r.run_reason?' · '+r.run_reason:'')+(r.run_omissions?.length?' · '+r.run_omissions.join(' / '):'');
+        'Facturas registradas el '+r.date+' (hora Ecuador). Cierre: '+({complete:'Completado',deferred:'Aplazado',needs_review:'Requiere revisión',reconstructed:'Histórico',started:'Iniciado'}[r.run_status]||r.run_status)+' · omitidas: '+(r.run_skipped??'sin registro')+' · incidencias: '+(r.run_uncertain??'sin registro')+(r.run_reason?' · '+r.run_reason:'')+(r.run_omissions?.length?' · '+r.run_omissions.join(' / '):'');
       const container=financePanel.querySelector('#rpFinanceRows');
       container.replaceChildren(financialRow('Emitidas manualmente',r.financial.manual),
                                 financialRow('Cierre automático de las 19:00',r.financial.automatic));
       const total=r.financial.total;
       financePanel.querySelector('#rpFinanceSummary').textContent=
-        'TOTAL AUTORIZADO POR SRI: '+fmtCents(total.authorized_value_cents)+
+        'TOTAL AUTORIZADO POR SRI (importe verificado): '+fmtCents(total.authorized_value_cents)+
         ' · '+total.authorized+' factura(s) · '+total.in_process+
         ' en proceso · '+total.needs_review+' requieren revisión.';
       financePanel.querySelector('#rpFinanceFoot').textContent=
@@ -201,7 +201,7 @@
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount,{once:true});
   else mount();
   setInterval(()=>{
-    if(financePanel&&!document.getElementById('facturacion')?.classList.contains('hidden'))refreshFinancial(false);
+    if(financePanel&&!document.getElementById('facturacion')?.classList.contains('hidden') && document.getElementById('facturacion').dataset.billingView==='report')refreshFinancial(false);
     if(panel&&document.getElementById('nightFiscalSettings')?.open
       &&!document.getElementById('config')?.classList.contains('hidden')
       &&!document.querySelector('[data-config-section="facturacion"]')?.classList.contains('hidden'))refresh();
