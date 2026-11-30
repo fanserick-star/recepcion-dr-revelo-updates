@@ -963,6 +963,7 @@ def install(app, context: dict) -> None:
             ("◷", "Certificado de reposo", "Reposo o aislamiento", "/certificados/reposo/nuevo", ""),
             ("▤", "Informe de cistoscopia", "Hallazgos y conclusiones", "/informes/nuevo", "&tipo=cistoscopia"),
             ("▥", "Informe de ecografía", "Estudio y resultados", "/informes/nuevo", "&tipo=ecografia"),
+            ("▤", "Ecografía testicular", "Testículos, epidídimos y Doppler", "/informes/nuevo", "&tipo=ecografia_testicular"),
             ("✎", "Documento libre", "Título y contenido personalizados", "/documentos/libre/nuevo", ""),
             ("§", "Consentimiento informado", "Formulario para imprimir", "/consentimiento/nuevo", ""),
         ]
@@ -981,7 +982,7 @@ def install(app, context: dict) -> None:
 .hub-card{{position:relative;display:grid;gap:7px;align-content:center;min-height:115px;padding:14px 16px;border:1px solid #d2e2ee;border-radius:13px;background:#fff;color:#183d5c;text-decoration:none;box-sizing:border-box}}
 .hub-card:hover,.hub-card:focus-visible{{border-color:#4383b7;background:#f1f8ff}}.hub-icon{{width:36px;height:36px;display:grid;place-items:center;background:#e9f3fb;color:#246699;border-radius:9px;font-weight:900;font-size:17px}}
 .hub-card b{{font-size:16px}}.hub-card small{{font-size:12px;color:#60758a}}.hub-arrow{{position:absolute;right:15px;top:17px;color:#7e9db8}}
-.hub-card:nth-child(6) .hub-icon{{background:#e3f5ea;color:#23764d}}
+.hub-card:nth-child(7) .hub-icon{{background:#e3f5ea;color:#23764d}}
 .hub [hidden]{{display:none!important}}.hub-archive{{padding:0}}.hub .cp-patient-documents{{margin:0!important}}
 @media(max-width:850px){{.hub-grid{{grid-template-columns:repeat(2,minmax(0,1fr))}}}}@media(max-width:550px){{.hub-grid{{grid-template-columns:1fr}}}}
 </style><section class='hub' data-documents-center='1'><div class='hub-head'><div><small>ARCHIVO CLÍNICO · DOCUMENTOS</small><h1>{_e(_row_value(patient,'name'))}</h1><p>Crear, consultar e imprimir desde un único espacio.</p></div><a id='hc-hub-return' href='{_e(back)}'>← Volver a Historia</a></div>
