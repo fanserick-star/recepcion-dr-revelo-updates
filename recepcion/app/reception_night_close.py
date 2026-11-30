@@ -97,6 +97,7 @@ def night_close_status(user=core.Depends(core.current_user)):
         "pending_local_sync": int(core.queue_count()),
         "last_date": str(cfg.get("last_date") or ""),
         "last_result": cfg.get("last_result") or {},
+        "history_dates": sorted((cfg.get("history") or {}).keys(), reverse=True),
         "requires_pc_on": True,
         "emits_only_current_day": True,
         "working_days": ["miércoles", "jueves", "viernes", "sábado"],
@@ -366,11 +367,10 @@ def _financial_summary(records, automatic_keys, known_visits):
 
 @app.get("/api/night-close/financial-report")
 def night_close_financial_report(report_date: str = "", user=core.Depends(core.current_user)):
-    """Private, on-demand SRI status snapshot for the last completed nightly run.
+    """Private, on-demand historical snapshot of SRI statuses recorded in Neon.
 
-    It never issues, retries, checks AZUR externally, or changes fiscal records.
-    The most recent 19:00 report stays available the following day until
-    the next completed run replaces last_date.
+    Does not issue, retry, query AZUR, or mutate fiscal records.
+    Historical run metadata is only available for locally archived runs.
     """
     cfg = _load()
     closing_date = str(report_date or cfg.get("last_date") or "")
@@ -381,7 +381,7 @@ def night_close_financial_report(report_date: str = "", user=core.Depends(core.c
         local_day = datetime.strptime(closing_date, "%Y-%m-%d").date()
     except ValueError:
         raise core.HTTPException(409, "La fecha del cierre nocturno no es válida")
-    # Disponible el día del cierre y el siguiente; nunca mostrar un informe obsoleto.
+    # Las fechas anteriores se reconstruyen con los estados registrados actualmente.
     today = _now().date()
     if local_day > today:
         return {"ok": True, "available": False}
@@ -543,6 +543,14 @@ def night_close_diagnostics(user=core.Depends(core.current_user)):
         return {"ok": True, **dict(result), **dict(fiscal)}
 
 
+def _local_has_pending_authorizations():
+    with core.LocalSessionLocal() as db:
+        return bool(db.scalar(core.select(core.AzurEmission.id).where(
+            core.AzurEmission.estado.in_(["EN_PROCESO", "CONSULTADA"]),
+            core.AzurEmission.clave_acceso.is_not(None),
+        ).limit(1)))
+
+
 def _watch():
     # El vigilante nocturno permanece dentro del proceso actual: nunca intenta
     # terminar procesos ni ventanas. Los usuarios los cierran manualmente.
@@ -556,12 +564,12 @@ def _watch():
                 last_reconcile = time.monotonic()
                 with core._state_lock:
                     idle = bool(core._state.get("client_idle"))
-                if idle and core.queue_count() == 0 and core.cloud_configured() and core.CloudSessionLocal and core.AZUR_BASE_URL and core.AZUR_API_KEY:
+                if idle and core.queue_count() == 0 and _local_has_pending_authorizations() and core.cloud_configured() and core.CloudSessionLocal and core.AZUR_BASE_URL and core.AZUR_API_KEY:
                     with core.CloudSessionLocal() as db:
                         core.billing_azur_check_all_status(db, "robot_conciliacion", limit=12)
         except Exception:
             pass
-        time.sleep(75)  # Solo reloj/local; no consultas periódicas a Neon.
+        time.sleep(75)  # Reloj local; consultas fiscales acotadas y solo si existen pendientes.
 
 
 def install():
