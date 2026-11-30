@@ -19,6 +19,17 @@
     if(!response.ok)throw Error(data.detail||'No se pudo consultar el cierre fiscal');
     return data;
   }
+  // Explicit button only: opening issued history does not wait for AZUR.
+  window.rpBillingReconcile=async function(button){
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      const d=await req('/api/billing/azur/check-all-status?limit=25',{method:'POST',body:'{}'});
+      const c=d.counts||{};
+      alert('Consulta AZUR (sin emisión): '+(c.authorized||0)+' autorizadas, '+(c.processing||0)+' en proceso, '+(c.rejected||0)+' rechazadas, '+(c.failed||0)+' incidencias. Máximo 25 por lote.');
+      await window.loadBilling();
+    }catch(e){alert(e.message)}finally{button.disabled=false}
+  };
   function setText(id,value){const target=panel?.querySelector('#'+id);if(target)target.textContent=String(value)}
   let financePanel=null,financeBusy=false,financeDate='';
   function fmtCents(cents){
