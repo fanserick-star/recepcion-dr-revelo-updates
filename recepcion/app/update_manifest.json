@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.22",
-  "app_version": "5.0.22",
-  "runtime_version": "5.0.22",
+  "version": "5.0.23",
+  "app_version": "5.0.23",
+  "runtime_version": "5.0.23",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -236,14 +236,14 @@
   ],
   "notes": {
     "purpose": "Recepción 5.0.22: habilitar los miércoles desde las 08:00 en Recepción, agenda web y autoagendamiento. Conserva almuerzo, cierre, solapamientos, citas y demás funciones.",
-    "previous_version": "5.0.21",
+    "previous_version": "5.0.22",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
     "database_schema_changes": false,
     "patient_data_changes": false,
     "patient_data_destructive_changes": false,
-    "billing_logic_changes": false,
+    "billing_logic_changes": true,
     "azur_logic_changes": false,
     "whatsapp_logic_changes": true,
     "whatsapp_send_schedule_changes": false,
@@ -716,7 +716,7 @@
     "agenda_native_light_theme": true,
     "tv_control_light_theme": true,
     "tv_physical_display_unchanged": true,
-    "clinical_and_billing_logic_unchanged": true,
+    "clinical_and_billing_logic_unchanged": false,
     "sidebar_status_hub": true,
     "sidebar_status_hub_four_rows": true,
     "sidebar_status_lan_pending_without_disconnection": true,
@@ -885,7 +885,13 @@
     "home_patient_modal_centered": true,
     "home_patient_modal_blurred_backdrop": true,
     "home_patient_card_not_docked": true,
-    "patient_profile_existing_clinical_link_preserved": true
+    "patient_profile_existing_clinical_link_preserved": true,
+    "billing_remaster_5023": true,
+    "night_close_historical_reports": true,
+    "night_close_safe_deferred_retry": true,
+    "azur_reconcile_bounded": true,
+    "azur_reconcile_never_reissues": true,
+    "billing_cancelled_not_issued": true
   },
   "channel": "launcher-v1-stable"
 }
