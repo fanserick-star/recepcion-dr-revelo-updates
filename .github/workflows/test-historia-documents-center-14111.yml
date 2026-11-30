@@ -21,6 +21,7 @@ jobs:
         run: |
           python -m py_compile historia-clinica/app/app.py historia-clinica/app/documentos_clinicos.py historia-clinica/app/firma_electronica.py historia-clinica/app/patient_document_panel.py historia-clinica/app/consentimiento_informado.py
           python tools/test_historia_documents_center_14111.py
+          python tools/test_historia_ecografia_testicular_14112.py
           python tools/test_historia_clinical_modal_14101.py
           python tools/test_historia_document_windows_14100.py
           python tools/test_historia_recetas_firma_informes_1443.py
