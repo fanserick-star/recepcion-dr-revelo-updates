@@ -19,6 +19,7 @@ def _kind(certificate_type: str) -> tuple[str, str]:
         "report_cystoscopy": ("informe", "Informe de cistoscopía"),
         "report_ultrasound": ("informe", "Informe de ecografía"),
         "rest_isolation": ("reposo", "Certificado de reposo"),
+        "document_free": ("certificado", "Documento libre"),
     }
     return kinds.get(certificate_type, ("certificado", "Certificado médico"))
 
@@ -61,7 +62,7 @@ def read_documents(conn: sqlite3.Connection, patient_id: str) -> list[dict]:
         } for r in rx)
     if _has_table(conn, "certificates"):
         certs = conn.execute(
-            """SELECT id,issued_at,COALESCE(diagnosis,'') AS diagnosis,
+            """SELECT id,issued_at,CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END AS diagnosis,
                       COALESCE(certificate_type,'medical') AS certificate_type
                FROM certificates WHERE patient_id=?
                  AND COALESCE(deleted_at,'')=''
@@ -72,7 +73,7 @@ def read_documents(conn: sqlite3.Connection, patient_id: str) -> list[dict]:
             documents.append({
                 "id": str(r["id"]), "issued_at": str(r["issued_at"] or ""),
                 "description": str(r["diagnosis"] or ""),
-                "kind": kind, "label": label,
+                "kind": kind, "label": label, "is_free": str(r["certificate_type"]) == "document_free",
             })
     if _has_table(conn, "electronic_signatures") and documents:
         # Sólo IDs que ya corresponden al paciente exacto. No cruza fichas.
@@ -103,13 +104,15 @@ def render_patient_documents(conn: sqlite3.Connection, patient_id: str, document
     docs = documents if documents is not None else read_documents(conn, patient_id)
     counts = {
         "informe": sum(x["kind"] == "informe" for x in docs),
-        "certificado": sum(x["kind"] in {"certificado", "reposo"} for x in docs),
+        "certificado": sum(x["kind"] in {"certificado", "reposo"} and not x.get("is_free") for x in docs),
+        "libre": sum(bool(x.get("is_free")) for x in docs),
         "receta": sum(x["kind"] == "receta" for x in docs),
     }
     chips = (
         f"<span class='cp-docs-chip cp-docs-info'>📄 <strong>{counts['informe']}</strong> Informes</span>"
         f"<span class='cp-docs-chip cp-docs-cert'>✓ <strong>{counts['certificado']}</strong> Certificados</span>"
         f"<span class='cp-docs-chip cp-docs-rx'>Rx <strong>{counts['receta']}</strong> Recetas</span>"
+        f"<span class='cp-docs-chip'>✎ <strong>{counts['libre']}</strong> Libres</span>"
     )
     rows = []
     for d in docs:
