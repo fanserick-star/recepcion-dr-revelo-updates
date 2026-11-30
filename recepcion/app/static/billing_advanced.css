@@ -187,3 +187,16 @@
 .v4851-azur-detail.v4854-azur-detail th:nth-child(3){width:27%;text-align:right}
 .v4854-azur-detail .v4854-azur-prices td{border:0;padding-top:0;padding-bottom:8px;color:#383838;font-size:10px;text-align:left}
 .v4854-azur-detail .v4854-azur-prices td[colspan]{text-align:left}
+
+/* 5.0.23 · Facturación compacta: lista y detalle con desplazamiento independiente. */
+#facturacion.v4842-advanced-billing .v4842-bar{margin:6px 0 8px;padding:9px 12px;border-radius:12px}
+#facturacion.v4842-advanced-billing .billing-summary{margin:0 0 8px!important;gap:8px!important}
+#facturacion .v4842-row{padding:9px 13px;gap:9px}
+#facturacion .v4842-row-main{gap:2px}
+#facturacion .v4842-list-label{padding:9px 12px}
+#facturacion .v4842-workspace{grid-template-columns:minmax(0,1.5fr) minmax(300px,.85fr);gap:10px}
+#facturacion #billingList{max-height:calc(100vh - 310px);overflow-y:auto}
+#facturacion .rp-night-finance{padding:10px 12px!important;margin:6px 0!important}
+#facturacion .rp-night-finance-head input{max-width:150px;margin-right:6px}
+#facturacion .v4842-bar-actions>button{min-height:34px;padding:6px 9px}
+@media(max-width:1050px){#facturacion .v4842-workspace{grid-template-columns:minmax(0,1fr)}}
