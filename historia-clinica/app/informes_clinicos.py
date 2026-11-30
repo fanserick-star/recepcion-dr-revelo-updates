@@ -54,8 +54,32 @@ REPORT_TYPES = {
             ("conclusion", "Impresión diagnóstica / conclusión", "Conclusión redactada por el médico"),
         ),
     },
+    "ecografia_testicular": {
+        # Subtipo explícito dentro de la familia de ecografías ya sincronizada.
+        "storage": "report_ultrasound",
+        "title": "INFORME DE ECOGRAFÍA TESTICULAR",
+        "description": "Evaluación bilateral de testículos, epidídimos, líquido escrotal y cordones espermáticos con Doppler cuando corresponda.",
+        "fields": (
+            ("testiculo_derecho", "Testículo derecho", "Ecogenicidad, parénquima, lesiones, dimensiones (mm), volumen (mL), epidídimo y líquido escrotal"),
+            ("testiculo_izquierdo", "Testículo izquierdo", "Ecogenicidad, parénquima, lesiones, dimensiones (mm), volumen (mL), epidídimo y líquido escrotal"),
+            ("cordones_doppler", "Cordones espermáticos / Doppler color", "Flujos, índices si se midieron, venas escrotales y hallazgos"),
+            ("conclusion", "Impresión diagnóstica (ID)", "Conclusión redactada por el médico"),
+        ),
+    },
 }
-TYPE_BY_STORAGE = {v["storage"]: k for k, v in REPORT_TYPES.items()}
+TYPE_BY_STORAGE = {v["storage"]: k for k, v in REPORT_TYPES.items() if k != "ecografia_testicular"}
+
+
+def _report_kind(row) -> str:
+    storage = str(row["certificate_type"])
+    if storage == "report_ultrasound":
+        try:
+            data = json.loads(str(row["extra_json"] or "{}"))
+            if isinstance(data, dict) and data.get("report_type") == "ecografia_testicular":
+                return "ecografia_testicular"
+        except (ValueError, TypeError, KeyError, IndexError):
+            pass
+    return TYPE_BY_STORAGE[storage]
 
 # Equipo habitual de cistoscopia: sugerido solo al crear un informe nuevo.
 # Permanece editable y nunca reemplaza el valor de informes ya guardados.
@@ -176,6 +200,7 @@ def _form(base, conn, patient, kind: str, row=None, encounter_id="", queue_id=""
         "encounter_id": encounter_id, "queue_id": queue_id,
         "from_consultation": bool(from_consultation),
     }, ensure_ascii=False)
+    testicular_class = " report-testicular" if kind == "ecografia_testicular" else ""
     body = f"""
 {_styles()}
 <style>
@@ -185,9 +210,15 @@ def _form(base, conn, patient, kind: str, row=None, encounter_id="", queue_id=""
 .report-card textarea.report-input{{min-height:85px}}
 .report-actions{{position:sticky;bottom:0;background:#f7fafddf;backdrop-filter:blur(7px);padding:14px;border:1px solid #dce5ed;border-radius:12px;z-index:4}}
 .report-state{{font-size:13px;color:#536779;align-self:center;font-weight:700}}
+/* Cuatro bloques simétricos, sin valores clínicos predeterminados. */
+body.clinical-document-editor .report-testicular .report-card .docs-fields{{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
+body.clinical-document-editor .report-testicular .report-card .docs-fields>label.full{{grid-column:auto}}
+.report-testicular .report-card textarea.report-input{{height:112px;min-height:90px}}
+.report-testicular .report-intro{{margin-bottom:8px}}
+@media(max-width:850px){{body.clinical-document-editor .report-testicular .report-card .docs-fields{{grid-template-columns:1fr}}}}
 @media(max-width:700px){{.report-actions{{position:static}}}}
 </style>
-<section class='docs-wrap'>
+<section class='docs-wrap{testicular_class}'>
  <div class='docs-head'><div><span class='eyebrow'>DOCUMENTOS / INFORMES</span>
  <h1>{_e(config["title"].title())}</h1>
  <p class='report-intro'>{_e(config["description"])}</p>
@@ -340,7 +371,7 @@ document.getElementById('report-sign').onclick=()=>window.historiaDocumentAction
 
 
 def _print_html(row, settings, print_now: bool, compact: bool = False) -> str:
-    kind = TYPE_BY_STORAGE[str(row["certificate_type"])]
+    kind = _report_kind(row)
     config = REPORT_TYPES[kind]
     fields = _report_fields(row, kind)
     # El contenido almacenado se muestra exactamente como lo redactó el médico.
@@ -520,7 +551,7 @@ def install(app, context: dict) -> None:
                 where += " AND c.patient_id=?"
                 args.append(patient_id)
             rows = conn.execute(
-                f"""SELECT c.id,c.issued_at,c.certificate_type,p.name
+                f"""SELECT c.id,c.issued_at,c.certificate_type,c.extra_json,p.name
                     FROM certificates c JOIN patients p ON p.id=c.patient_id
                     {where} ORDER BY c.issued_at DESC LIMIT 300""", args,
             ).fetchall()
@@ -539,7 +570,7 @@ def install(app, context: dict) -> None:
         table_rows = "".join(
             "<tr><td>"+_e(str(r["issued_at"] or "")[:10])+"</td>"
             "<td>"+_e(r["name"])+"</td>"
-            "<td>"+_e(REPORT_TYPES[TYPE_BY_STORAGE[str(r["certificate_type"])]]["title"].title())+"</td>"
+            "<td>"+_e(REPORT_TYPES[_report_kind(r)]["title"].title())+"</td>"
             "<td class='report-delete-actions'>"
             + ("<span class='report-signed-protected' title='Documento firmado con respaldo conservado'>🔒 Firmado</span>" if str(r["id"]) in signed_ids else "")
             + "<button type='button' class='report-delete-btn' data-report-id='" + _e(str(r["id"]))
@@ -556,6 +587,7 @@ def install(app, context: dict) -> None:
             "<div class='doc-actions'>"
             "<a class='doc-light' href='/informes/nuevo?patient_id="+quote(patient_id)+"&tipo=cistoscopia"+context+"'>+ Cistoscopia</a>"
             "<a class='doc-light' href='/informes/nuevo?patient_id="+quote(patient_id)+"&tipo=ecografia"+context+"'>+ Ecografía</a>"
+            "<a class='doc-light' href='/informes/nuevo?patient_id="+quote(patient_id)+"&tipo=ecografia_testicular"+context+"'>+ Ecografía testicular</a>"
             "</div>" if patient_id else ""
         )
         body = _styles() + "<section class='docs-wrap'><div class='docs-head'><div><span class='eyebrow'>DOCUMENTOS</span><h1>Informes médicos</h1><p>Ecografías y cistoscopias del paciente.</p>"+start+"</div></div><div class='docs-card report-list-card'><table class='list-table report-list-table'><thead><tr><th>Fecha</th><th>Paciente</th><th>Estudio</th><th>Acciones</th></tr></thead><tbody>"+table_rows+"</tbody></table></div></section>"
@@ -671,7 +703,7 @@ def install(app, context: dict) -> None:
             patient = _patient(conn, str(row["patient_id"]))
             if not patient:
                 return HTMLResponse("Paciente no encontrado.", status_code=404)
-            kind = TYPE_BY_STORAGE[str(row["certificate_type"])]
+            kind = _report_kind(row)
             return _form(base, conn, patient, kind, row=row)
 
     @app.post("/api/informes")
@@ -710,9 +742,9 @@ def install(app, context: dict) -> None:
                     return JSONResponse({"ok":False,"error":"La consulta no pertenece a este paciente."}, status_code=409)
             if payload.get("from_consultation") and not encounter_id:
                 return JSONResponse({"ok":False,"error":"Guarde primero la consulta antes de crear el informe."}, status_code=409)
-            current = conn.execute("SELECT patient_id,certificate_type,encounter_id FROM certificates WHERE id=? AND COALESCE(deleted_at,'')=''",(report_id,)).fetchone()
+            current = conn.execute("SELECT patient_id,certificate_type,encounter_id,extra_json FROM certificates WHERE id=? AND COALESCE(deleted_at,'')=''",(report_id,)).fetchone()
             storage = REPORT_TYPES[kind]["storage"]
-            if current and (str(current["patient_id"]) != patient_id or str(current["certificate_type"]) != storage):
+            if current and (str(current["patient_id"]) != patient_id or str(current["certificate_type"]) != storage or _report_kind(current) != kind):
                 return JSONResponse({"ok":False,"error":"El informe pertenece a otro paciente o tiene otro tipo."},status_code=409)
             # Un PDF ya firmado es un documento final e inmutable. Evitar que
             # editar un informe modifique el contenido visible de un PDF emitido.

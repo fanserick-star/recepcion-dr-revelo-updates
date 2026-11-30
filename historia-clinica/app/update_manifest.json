@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.111",
-  "app_version": "1.4.111",
-  "runtime_version": "1.4.111",
+  "version": "1.4.113",
+  "app_version": "1.4.113",
+  "runtime_version": "1.4.113",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Centro de documentos de pantalla completa con acceso unificado desde ficha y atención; documento libre con membrete de certificado A4.",
-    "previous_version": "1.4.110",
+    "purpose": "Historia 1.4.113: ecografía testicular y centro de documentos en ventana centrada con fondo desenfocado; Crear documentos junto a Nueva consulta.",
+    "previous_version": "1.4.111",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -662,11 +662,18 @@
     "hospitalization_materials_native_print": true,
     "hospitalization_materials_signature_space_mm": 20,
     "hospitalization_materials_footer_removed": true,
-    "documents_center_fullscreen": true,
+    "documents_center_fullscreen": false,
     "documents_single_patient_button": true,
     "documents_single_attention_button": true,
     "document_free_storage": "certificates.certificate_type=document_free",
     "document_free_signed_technical_kind": "certificado",
-    "document_free_a4_paginated": true
+    "document_free_a4_paginated": true,
+    "testicular_ultrasound_report": true,
+    "testicular_ultrasound_storage": "report_ultrasound + extra_json.report_type=ecografia_testicular",
+    "testicular_ultrasound_no_default_findings": true,
+    "testicular_ultrasound_same_signature_family": true,
+    "includes_unpublished_14112": true,
+    "documents_center_blurred_modal": true,
+    "documents_create_next_to_consultation": true
   }
 }

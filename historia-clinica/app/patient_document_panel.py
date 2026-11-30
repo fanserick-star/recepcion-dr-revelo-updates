@@ -6,6 +6,7 @@ tienen encounter_id. Los PDFs PAdES se sirven por la ruta segura de solo lectura
 from __future__ import annotations
 
 import html
+import json
 import sqlite3
 from urllib.parse import quote
 
@@ -63,8 +64,9 @@ def read_documents(conn: sqlite3.Connection, patient_id: str) -> list[dict]:
     if _has_table(conn, "certificates"):
         cols = {r[1] for r in conn.execute('PRAGMA table_info(certificates)')}
         description_sql = "CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END" if 'procedure_text' in cols else "COALESCE(diagnosis,'')"
+        subtype_sql = "extra_json" if "extra_json" in cols else "'{}'"
         certs = conn.execute(
-            f"""SELECT id,issued_at,{description_sql} AS diagnosis,
+            f"""SELECT id,issued_at,{description_sql} AS diagnosis,{subtype_sql} AS extra_json,
                       COALESCE(certificate_type,'medical') AS certificate_type
                FROM certificates WHERE patient_id=?
                  AND COALESCE(deleted_at,'')=''
@@ -72,6 +74,13 @@ def read_documents(conn: sqlite3.Connection, patient_id: str) -> list[dict]:
         ).fetchall()
         for r in certs:
             kind, label = _kind(str(r["certificate_type"]))
+            if str(r["certificate_type"]) == "report_ultrasound":
+                try:
+                    extra = json.loads(str(r["extra_json"] or "{}"))
+                    if isinstance(extra, dict) and extra.get("report_type") == "ecografia_testicular":
+                        label = "Informe de ecografía testicular"
+                except (ValueError, TypeError):
+                    pass
             documents.append({
                 "id": str(r["id"]), "issued_at": str(r["issued_at"] or ""),
                 "description": str(r["diagnosis"] or ""),

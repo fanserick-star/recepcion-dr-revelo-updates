@@ -1267,7 +1267,13 @@ APP_DIALOG_HTML = r"""
   padding:8px 14px;cursor:pointer}
 .hc-clinical-document-close:hover{background:#e7f1fa}
 .hc-clinical-document-close:focus-visible{outline:3px solid #2d8cc5}
-#hcClinicalDocumentDialog.hc-documents-workspace{position:fixed;inset:0;margin:0;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;box-shadow:none;max-width:none;max-height:none}
+/* 1.4.113: la ficha o consulta permanece visible alrededor de la ventana. */
+#hcClinicalDocumentDialog.hc-documents-workspace{position:fixed;inset:0;margin:auto;width:min(1120px,calc(100vw - 100px));height:min(660px,calc(100dvh - 100px));border:1px solid #c0d5e8;border-radius:16px;box-shadow:0 24px 90px rgba(4,22,48,.38);max-width:none;max-height:none}
+#hcClinicalDocumentDialog.hc-documents-workspace[data-doc-view="editor"]{width:min(1420px,calc(100vw - 84px));height:min(800px,calc(100dvh - 76px))}
+#hcClinicalDocumentDialog.hc-documents-workspace::backdrop{background:rgba(10,28,51,.35);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.cp-remaster-app .legacy-remaster .cp-profile-actions .cp-create-documents{display:inline-flex!important;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:10px 18px;border:1px solid #b6d3ea;border-radius:10px;background:#e5f1fc;color:#194d76;font:inherit;font-weight:800;cursor:pointer;white-space:nowrap}
+.cp-remaster-app .legacy-remaster .cp-profile-actions .cp-create-documents:hover{background:#d7eafb}
+@media(max-width:700px){#hcClinicalDocumentDialog.hc-documents-workspace,#hcClinicalDocumentDialog.hc-documents-workspace[data-doc-view="editor"]{width:calc(100vw - 24px);height:calc(100dvh - 32px);border-radius:12px}}
 #hcDocumentsBack[hidden]{display:none!important}
 body.cp-remaster-app .legacy-remaster .cp-profile-actions .cp-patient-secondary-actions a:is(.cp-prescription,.cp-certificate,.cp-reports,.cp-consent),body.cp-remaster-app:has(#open-documents-hub) :is(#open-prescription,#open-certificate,#open-reports,#open-consent){display:none!important}
 #open-documents-hub{background:#e5f1fc!important;color:#194d76!important;border:1px solid #b6d3ea!important;font-weight:800!important}
@@ -1343,6 +1349,7 @@ body.cp-remaster-app .legacy-remaster .cp-profile-actions .cp-patient-secondary-
     title.textContent=label(url);
     hubUrl=url.pathname==='/documentos/centro'?url.href:null;
     dialog.classList?.toggle('hc-documents-workspace',Boolean(hubUrl));
+    if(dialog.dataset)dialog.dataset.docView=hubUrl?'hub':'editor';
     if(hubBack)hubBack.hidden=true;
     frame.src=url.href;
     dialog.showModal();
@@ -1354,10 +1361,10 @@ body.cp-remaster-app .legacy-remaster .cp-profile-actions .cp-patient-secondary-
     if(!hubUrl)return close();
     const child=childWindow();
     if(child?.historiaEditorHasUnsaved?.()&&!window.confirm('Hay cambios sin guardar. ¿Volver al centro de documentos?'))return false;
-    child?.historiaEditorConfirmDiscard?.();frame.src=hubUrl;return true;
+    child?.historiaEditorConfirmDiscard?.();if(dialog.dataset)dialog.dataset.docView='hub';frame.src=hubUrl;return true;
   };
   hubBack?.addEventListener('click',window.historiaReturnToDocuments);
-  frame.addEventListener?.('load',()=>{if(!hubUrl)return;const child=childWindow();if(!child)return;const atHub=child.location.pathname==='/documentos/centro';if(hubBack)hubBack.hidden=atHub;title.textContent=atHub?'Centro de documentos':'Editor de documentos';});
+  frame.addEventListener?.('load',()=>{if(!hubUrl)return;const child=childWindow();if(!child)return;const atHub=child.location.pathname==='/documentos/centro';if(dialog.dataset)dialog.dataset.docView=atHub?'hub':'editor';if(hubBack)hubBack.hidden=atHub;title.textContent=atHub?'Centro de documentos':'Editor de documentos';});
   closeButton.addEventListener('click',close);
   dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
   dialog.addEventListener('click',event=>{if(event.target===dialog)close()});
@@ -3138,12 +3145,12 @@ def _v1370_encounter_documents(encounter_id: str) -> list[dict]:
         with db() as conn:
             rows = conn.execute(
                 """SELECT 'rx' AS kind,id,issued_at,COALESCE(series_no,'') AS ref,
-                          COALESCE(diagnosis,'') AS diagnosis,'' AS certificate_type
+                          COALESCE(diagnosis,'') AS diagnosis,'' AS certificate_type,'' AS extra_json
                    FROM prescriptions
                    WHERE encounter_id=? AND COALESCE(deleted_at,'')=''
                    UNION ALL
                    SELECT 'cert' AS kind,id,issued_at,COALESCE(certificate_no,'') AS ref,
-                          CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END AS diagnosis,COALESCE(certificate_type,'medical') AS certificate_type
+                          CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END AS diagnosis,COALESCE(certificate_type,'medical') AS certificate_type,COALESCE(extra_json,'{}') AS extra_json
                    FROM certificates
                    WHERE encounter_id=? AND COALESCE(deleted_at,'')=''
                    ORDER BY issued_at DESC""",
@@ -3178,6 +3185,13 @@ def _v1370_render_encounter_documents(encounter_id: str, compact: bool = False) 
                 url = f"/certificados/{e(doc_id)}/vista"
             elif cert_type in ("report_cystoscopy", "report_ultrasound"):
                 label = "Informe de cistoscopia" if cert_type == "report_cystoscopy" else "Informe de ecografía"
+                if cert_type == "report_ultrasound":
+                    try:
+                        extra = json.loads(str(item.get("extra_json") or "{}"))
+                        if isinstance(extra, dict) and extra.get("report_type") == "ecografia_testicular":
+                            label = "Informe de ecografía testicular"
+                    except (ValueError, TypeError):
+                        pass
                 detail = diagnosis
                 url = f"/informes/{e(doc_id)}/vista"
             else:
@@ -3523,6 +3537,9 @@ def patient(patient_id: str, histq: str = Query(default="", max_length=100)):
 </section>
 <div class="cp-profile-actions" aria-label="Acciones del paciente">
   <div class="cp-patient-action cp-patient-primary-action">{consult_action}</div>
+  <button type="button" class="cp-create-documents" id="patient-docs-open"
+    data-documents-hub="1" data-hub-url="/documentos/centro?patient_id={e(patient_id)}" aria-controls="hcClinicalDocumentDialog" aria-haspopup="dialog"
+    aria-label="Crear o consultar documentos del paciente: {document_count} documentos">📁 Crear documentos</button>
   {secondary_actions}
 </div>
 {alert_html}
@@ -3530,11 +3547,7 @@ def patient(patient_id: str, histq: str = Query(default="", max_length=100)):
   <div class="cp-history-window-head">
     <div class="cp-history-titlebar"><span>Historia Clínica:</span>
       <div class="cp-history-archive-actions">
-        <button type="button" class="cp-history-documents-trigger" id="patient-docs-open"
-          data-documents-hub="1" data-hub-url="/documentos/centro?patient_id={e(patient_id)}" aria-controls="hcClinicalDocumentDialog" aria-haspopup="dialog"
-          aria-label="Abrir documentos del paciente: {document_count} documentos">
-          📁 Documentos <strong>{document_count}</strong>
-        </button>
+
         <button type="button" class="cp-history-documents-trigger cp-history-videos-trigger" id="patient-videos-open"
           aria-controls="patient-videos-dialog" aria-haspopup="dialog"
           aria-label="Abrir videocistoscopías del paciente">🎥 Videocistoscopías</button>

@@ -25,6 +25,11 @@ assert 'id="hcDocumentsBack"' in app and "hc-documents-workspace" in app
 assert "kind==='hub'?'/documentos/centro'" in app
 assert 'data-hub-url="/documentos/centro?patient_id=' in app
 assert "data-documents-hub" in app and "historiaReturnToDocuments" in app
+assert "width:min(1120px,calc(100vw - 100px))" in app and "backdrop-filter:blur(5px)" in app
+assert app.count('id="patient-docs-open"') == 1
+start=app.index('<div class="cp-profile-actions" aria-label="Acciones del paciente">')
+end=app.index("{secondary_actions}",start)
+assert "Crear documentos" in app[start:end] and "{consult_action}" in app[start:end]
 assert "window.historiaOpenClinicalOverlay?.(documentUrl)" in app
 assert "document_free" in panel and "Documento libre" in panel
 assert "_FREE_DOCUMENT_LOCK" in sign and "return signed_original_readonly(request, kind, doc_id)" in sign
