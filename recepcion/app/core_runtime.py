@@ -8832,12 +8832,15 @@ def _azur_rows_from_record(db: Session, record: AzurEmission, exact_only: bool =
     except Exception:
         ids = []
     if ids:
-        return db.execute(
+        matched = db.execute(
             select(BillingRecord, Visit)
             .join(Visit, BillingRecord.visit_id == Visit.id)
-            .where(Visit.id.in_(ids))
+            .where(Visit.id.in_(ids), Visit.patient_id == int(record.patient_id), Visit.fecha == record.fecha)
             .order_by(Visit.id.asc())
         ).all()
+        if exact_only and ({int(v.id) for _b, v in matched} != set(ids) or any(b.numero_factura and b.numero_factura != record.numero_factura for b, _v in matched)):
+            return []
+        return matched
     if record.numero_factura:
         matched = db.execute(
             select(BillingRecord, Visit)
@@ -9100,7 +9103,7 @@ def billing_azur_check_status(data: BillingGroupIn, db: Session = Depends(get_db
             b.estado = "EMITIDA"
             if number:
                 b.numero_factura = number
-            b.emitted_at = now
+            b.emitted_at = b.emitted_at or record.created_at or now
             if not b.approved_at:
                 b.approved_at = now
         audit(db, user, "autorizar_factura_azur", f"Paciente {data.patient_id}, fecha {data.fecha}, grupo {record.group_key}")
@@ -9162,7 +9165,7 @@ def billing_azur_check_all_status(db: Session = Depends(get_db), user: User = De
                     b.estado = "EMITIDA"
                     if number:
                         b.numero_factura = number
-                    b.emitted_at = now
+                    b.emitted_at = b.emitted_at or record.created_at or now
                     if not b.approved_at:
                         b.approved_at = now
                 authorized += 1
@@ -9186,7 +9189,8 @@ def billing_azur_check_all_status(db: Session = Depends(get_db), user: User = De
             db.rollback()
             p = db.get(Patient, int(record.patient_id))
             failed.append({"patient_id": int(record.patient_id), "nombre": p.nombre if p else None, "fecha": record.fecha, "numero_factura": record.numero_factura, "reason": str(exc)[:300]})
-    audit(db, user, "actualizar_estados_azur_lote", f"Consultadas {len(checked)}, autorizadas {authorized}, rechazadas {rejected}, fallidas {len(failed)}")
+    if checked or failed:
+        audit(db, user, "actualizar_estados_azur_lote", f"Consultadas {len(checked)}, autorizadas {authorized}, rechazadas {rejected}, fallidas {len(failed)}")
     db.commit()
     return {
         "ok": True,
