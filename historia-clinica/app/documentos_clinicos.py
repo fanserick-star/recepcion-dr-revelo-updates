@@ -950,8 +950,6 @@ def install(app, context: dict) -> None:
                 enc = _encounter(conn, encounter_id)
                 if not enc or str(enc["patient_id"]) != patient_id:
                     return HTMLResponse("La consulta no pertenece a este paciente.", status_code=409)
-            elif from_consultation:
-                return HTMLResponse("Guarde primero la atención.", status_code=409)
             archive = panel.render_patient_documents(conn, patient_id)
         qs = urlencode(dict(patient_id=patient_id, encounter_id=encounter_id, queue_id=queue_id,
                             encounter_date=encounter_date, encounter_time=encounter_time,
@@ -1001,7 +999,7 @@ def install(app, context: dict) -> None:
         return HTMLResponse(_document_editor_shell(base, "Centro de documentos", body, "documentos"))
 
     @app.get("/documentos/libre/nuevo", response_class=HTMLResponse)
-    def free_document_new(patient_id: str, encounter_id: str = "", queue_id: str = "", from_consultation: int = 0):
+    def free_document_new(patient_id: str, encounter_id: str = "", queue_id: str = "", encounter_date: str = "", encounter_time: str = "", from_consultation: int = 0):
         from urllib.parse import urlencode
         with _connect(db_path) as conn:
             patient_id = _canonical_patient_id(conn, patient_id)
@@ -1012,9 +1010,7 @@ def install(app, context: dict) -> None:
                 enc = _encounter(conn, encounter_id)
                 if not enc or str(enc["patient_id"]) != patient_id:
                     return HTMLResponse("La consulta no pertenece a este paciente.", status_code=409)
-            elif from_consultation:
-                return HTMLResponse("Guarde primero la atención.", status_code=409)
-        ctx = dict(patient_id=patient_id, encounter_id=encounter_id, queue_id=queue_id, from_consultation=bool(from_consultation))
+        ctx = dict(patient_id=patient_id, encounter_id=encounter_id, queue_id=queue_id, encounter_date=encounter_date, encounter_time=encounter_time, from_consultation=bool(from_consultation))
         context_json = json.dumps(ctx, ensure_ascii=False).replace("<", "\\u003c")
         back = "/documentos/centro?" + urlencode(ctx | {"from_consultation": int(bool(from_consultation))})
         body = f"""{_styles()}<section class='docs-wrap' style='max-width:1250px;margin:auto'>
@@ -1040,7 +1036,7 @@ async function persist(){{
  const p={{...ctx,document_id:saved?.id||'',title:value('free-title'),issued_date:value('free-date'),body_text:value('free-body')}};
  const r=await fetch('/api/documentos/libre',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(p)}});
  const d=await r.json().catch(()=>({{}}));if(!r.ok||!d.ok)throw Error(d.error||d.detail||'No se pudo guardar');
- saved=d;window.historiaEditorMarkSaved?.(revision);state.textContent='Guardado sin firma';
+ saved=d;if(d.encounter_id)ctx.encounter_id=d.encounter_id;window.historiaEditorMarkSaved?.(revision);state.textContent='Guardado sin firma';
  if(window.parent!==window)window.parent.postMessage({{type:'clinical-document-saved',encounter_id:d.encounter_id||''}},location.origin);
  return d;
 }}
@@ -1099,8 +1095,6 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
                 enc = _encounter(conn,enc_id)
                 if not enc or str(enc["patient_id"]) != patient_id:
                     return JSONResponse({"ok":False,"error":"La consulta no pertenece al paciente."},status_code=409)
-            elif p.get("from_consultation"):
-                return JSONResponse({"ok":False,"error":"Guarde primero la atención."},status_code=409)
             existing = conn.execute("SELECT * FROM certificates WHERE id=?", (cid,)).fetchone()
             if supplied_id and not existing:
                 return JSONResponse({"ok":False,"error":"Documento no encontrado."},status_code=404)
@@ -1109,6 +1103,11 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
                     return JSONResponse({"ok":False,"error":"No se puede modificar este documento."},status_code=409)
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='electronic_signatures'").fetchone() and conn.execute("SELECT 1 FROM electronic_signatures WHERE document_type='certificado' AND document_id=? LIMIT 1",(cid,)).fetchone():
                     return JSONResponse({"ok":False,"error":"Documento firmado: cree otro para corregirlo."},status_code=409)
+            if not existing and not enc_id and p.get("from_consultation"):
+                try:
+                    enc_id, qid = ensure_document_encounter(conn,patient_id,"",str(p.get("queue_id") or ""),str(p.get("encounter_date") or ""),str(p.get("encounter_time") or ""),True)
+                except ValueError as exc:
+                    return JSONResponse({"ok":False,"error":str(exc)},status_code=409)
             issued_at=issued+"T"+datetime.now().strftime("%H:%M:%S")
             details=json.dumps({"version":1,"document_type":"document_free","title":title},ensure_ascii=False)
             if existing:
