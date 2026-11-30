@@ -17,7 +17,8 @@ const ctx={
 };ctx.window=ctx;
 vm.runInNewContext(status+cut(app,'function agendaTime12(','function fmtDateTime(')+js+mid,ctx);
 const row=(state="PENDIENTE",wa=false)=>({appointment:{id:1,estado:state,__wa:wa},patient:{id:5,nombre:"PACIENTE FICTICIO"}});
-const wed=ctx.nativeAgendaRowCell(null,'2026-10-14','08:00');
+assert.match(ctx.nativeAgendaRowCell(null,'2026-10-14','08:00'),/openAgendaSlotPicker/);
+const wed=ctx.nativeAgendaRowCell(null,'2026-10-14','12:20');
 assert.match(wed,/class="native-slot closed"/);assert.match(wed,/Cerrado/);
 assert.doesNotMatch(wed,/Disponible|openAgendaSlotPicker/);
 const th=ctx.nativeAgendaRowCell(null,'2026-10-15','08:00');
