@@ -235,7 +235,7 @@
       var bar = document.createElement('div');bar.id='v4842Bar';bar.className='v4842-bar';
       bar.innerHTML = '<div class="v5024-heading"><small>RECEPCIÓN / FINANZAS</small><b>Facturación</b></div>' +
         '<div class="v4842-bar-actions"><label class="v4842-search"><span aria-hidden="true">⌕</span><input id="v4842Search" type="search" placeholder="Buscar en la lista visible" aria-label="Buscar facturas visibles"></label>' +
-        '<button type="button" id="v4842Reload">↻ Actualizar</button><button type="button" id="v4842Csv">Exportar vista CSV</button><button type="button" id="v5023Reconcile">Conciliar con AZUR</button><button type="button" id="v5023Diagnostics">Control fiscal</button><button type="button" id="v5024Report" aria-pressed="false">Cierre nocturno</button><button type="button" id="v5024Azur">Abrir AZUR</button><button type="button" id="v5024Batch" class="v5024-primary">Emitir pendientes</button></div>';
+        '<button type="button" id="v4842Reload">↻ Actualizar</button><button type="button" id="v4842Csv">Exportar vista CSV</button><button type="button" id="v5023Reconcile">Conciliar con AZUR</button><button type="button" id="v5023Diagnostics">Control fiscal</button><button type="button" id="v5024Report" data-allow-rapid-clicks="true" aria-pressed="false">Cierre nocturno</button><button type="button" id="v5024Azur">Abrir AZUR</button><button type="button" id="v5024Batch" class="v5024-primary">Emitir pendientes</button></div>';
       section.prepend(bar);
       document.getElementById('v5024Report').addEventListener('click',()=>{
         const open=section.dataset.billingView!=='report';
@@ -262,7 +262,7 @@
       work.innerHTML='<div id="v4842ListArea" class="v4842-list-area"><div class="v4842-list-label"><b>Comprobantes</b><small id="v4842Visible">0 resultados visibles</small></div></div><aside id="v4842Detail" class="v4842-detail"></aside>';
       list.parentNode.insertBefore(work,list);
       work.querySelector('#v4842ListArea').appendChild(list);
-      const pager=document.createElement('div');pager.id='v5024Pager';pager.innerHTML='<button type="button" data-prev>‹ Anterior</button><span></span><button type="button" data-next>Siguiente ›</button>';work.querySelector('#v4842ListArea').appendChild(pager);
+      const pager=document.createElement('div');pager.id='v5024Pager';pager.innerHTML='<button type="button" data-prev data-allow-rapid-clicks="true">‹ Anterior</button><span></span><button type="button" data-next data-allow-rapid-clicks="true">Siguiente ›</button>';work.querySelector('#v4842ListArea').appendChild(pager);
       pager.querySelector('[data-prev]').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();visiblePage--;filterRows()});
       pager.querySelector('[data-next]').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();visiblePage++;filterRows()});
       window.addEventListener('resize',()=>requestAnimationFrame(filterRows));
