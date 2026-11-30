@@ -61,8 +61,10 @@ def read_documents(conn: sqlite3.Connection, patient_id: str) -> list[dict]:
             "kind": "receta", "label": "Receta médica",
         } for r in rx)
     if _has_table(conn, "certificates"):
+        cols = {r[1] for r in conn.execute('PRAGMA table_info(certificates)')}
+        description_sql = "CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END" if 'procedure_text' in cols else "COALESCE(diagnosis,'')"
         certs = conn.execute(
-            """SELECT id,issued_at,CASE WHEN certificate_type='document_free' THEN COALESCE(procedure_text,'') ELSE COALESCE(diagnosis,'') END AS diagnosis,
+            f"""SELECT id,issued_at,{description_sql} AS diagnosis,
                       COALESCE(certificate_type,'medical') AS certificate_type
                FROM certificates WHERE patient_id=?
                  AND COALESCE(deleted_at,'')=''
