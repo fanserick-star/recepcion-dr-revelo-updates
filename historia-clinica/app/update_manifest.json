@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.111",
-  "app_version": "1.4.111",
-  "runtime_version": "1.4.111",
+  "version": "1.4.112",
+  "app_version": "1.4.112",
+  "runtime_version": "1.4.112",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Centro de documentos de pantalla completa con acceso unificado desde ficha y atención; documento libre con membrete de certificado A4.",
-    "previous_version": "1.4.110",
+    "purpose": "Historia 1.4.112: informe independiente de ecografía testicular, cuatro bloques bilaterales y Doppler, con plantilla de informes existente.",
+    "previous_version": "1.4.111",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -667,6 +667,10 @@
     "documents_single_attention_button": true,
     "document_free_storage": "certificates.certificate_type=document_free",
     "document_free_signed_technical_kind": "certificado",
-    "document_free_a4_paginated": true
+    "document_free_a4_paginated": true,
+    "testicular_ultrasound_report": true,
+    "testicular_ultrasound_storage": "report_ultrasound + extra_json.report_type=ecografia_testicular",
+    "testicular_ultrasound_no_default_findings": true,
+    "testicular_ultrasound_same_signature_family": true
   }
 }
