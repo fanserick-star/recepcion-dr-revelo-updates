@@ -55,7 +55,7 @@
     financePanel=document.createElement('section');
     financePanel.id='rpNightFinancialReport';financePanel.className='rp-night-finance';
     financePanel.hidden=true;
-    financePanel.innerHTML='<div class="rp-night-finance-head"><div><small>CIERRE FISCAL · MIÉRCOLES A SÁBADO · 19:00 ECUADOR</small><h3>Informe financiero diario</h3></div><div><input type="date" id="rpFinanceDate" aria-label="Fecha del informe"><button type="button" id="rpFinanceRefresh">↻ Actualizar cifras</button><button type="button" id="rpFinanceCsv">Exportar CSV</button></div></div>'+
+    financePanel.innerHTML='<div class="rp-night-finance-head"><div><small>CIERRE FISCAL · MIÉRCOLES A SÁBADO · 19:00 ECUADOR</small><h3>Informe financiero diario</h3></div><div><input type="date" id="rpFinanceDate" aria-label="Fecha del informe"><button type="button" id="rpFinanceRefresh">↻ Actualizar cifras</button><button type="button" id="rpFinanceCsv">Exportar CSV</button><button type="button" id="rpFinancePrint">Imprimir / PDF</button></div></div>'+
       '<p id="rpFinancePeriod"></p><div id="rpFinanceRows" class="rp-night-finance-grid"></div>'+
       '<p id="rpFinanceSummary" class="rp-night-finance-total"></p>'+
       '<small id="rpFinanceFoot"></small>';
@@ -63,6 +63,11 @@
     section.insertBefore(financePanel,anchor||section.firstChild);
     financePanel.querySelector('#rpFinanceRefresh').addEventListener('click',()=>refreshFinancial(true));
     financePanel.querySelector('#rpFinanceDate').addEventListener('change',()=>refreshFinancial(true));
+    financePanel.querySelector('#rpFinancePrint').addEventListener('click',()=>{
+      if(!financePanel._report)return;
+      const style=document.createElement('style');style.textContent='@media print{body *{visibility:hidden!important} #rpNightFinancialReport,#rpNightFinancialReport *{visibility:visible!important} #rpNightFinancialReport{position:absolute!important;top:0!important;left:0!important;width:100%!important;color:#111!important;background:white!important} #rpNightFinancialReport button,#rpNightFinancialReport input{display:none!important}}';
+      document.head.appendChild(style);try{window.print()}finally{style.remove()}
+    });
     financePanel.querySelector('#rpFinanceCsv').addEventListener('click',()=>{
       const r=financePanel._report;if(!r)return;
       const rows=[['Fecha','Origen','Comprobantes','Autorizadas','En proceso','Revisión','Valor autorizado USD','Sin importe verificable']];
@@ -109,7 +114,7 @@
       financePanel.querySelector('#rpFinanceFoot').textContent=
         'Valores basados en atenciones vinculadas a facturas AZUR de Recepción; no reemplazan el XML tributario. '+
         'No incluye facturas creadas fuera de Recepción. Las pendientes no se cuentan como autorizadas. '+
-        'Estado consultado: '+r.generated_at+'.';
+        'Estados registrados en Neon al generar: '+r.generated_at+'.';
     }catch(err){
       financeDate='';
       financePanel.hidden=false;
