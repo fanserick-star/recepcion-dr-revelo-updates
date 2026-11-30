@@ -226,6 +226,8 @@ html,body{{margin:0;background:#f1f6fd;color:#111;font-family:Arial,Helvetica,sa
 
 
 def _inject_existing_html(text: str, request_path: str) -> str:
+    if 'data-documents-hub' in text:
+        return text
     # Botón dentro de una consulta activa. Mantiene el flujo actual y no finaliza la consulta.
     if request_path.startswith("/paciente/") and "/nueva" in request_path and "id='open-consent'" not in text and 'id="open-consent"' not in text:
         button = "<button id='open-consent' class='secondary document-action consent-action' type='button'>Consentimiento informado</button>"
