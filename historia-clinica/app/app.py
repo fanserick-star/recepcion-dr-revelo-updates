@@ -1326,7 +1326,7 @@ APP_DIALOG_HTML = r"""
     if(unsaved&&!window.confirm('Hay cambios sin guardar en este documento. ¿Cerrar y descartar esos cambios?'))return false;
     try{child?.historiaEditorConfirmDiscard?.()}catch(_){}
     dialog.close();
-    dialog.classList.remove('hc-documents-workspace');hubUrl=null;if(hubBack)hubBack.hidden=true;
+    dialog.classList?.remove('hc-documents-workspace');hubUrl=null;if(hubBack)hubBack.hidden=true;
     frame.removeAttribute('src'); // Libera la instancia del editor al cerrar.
     document.body.classList.remove('hc-clinical-modal-open');
     try{previousFocus?.focus()}catch(_){}
@@ -1342,7 +1342,7 @@ APP_DIALOG_HTML = r"""
     previousFocus=document.activeElement;
     title.textContent=label(url);
     hubUrl=url.pathname==='/documentos/centro'?url.href:null;
-    dialog.classList.toggle('hc-documents-workspace',Boolean(hubUrl));
+    dialog.classList?.toggle('hc-documents-workspace',Boolean(hubUrl));
     if(hubBack)hubBack.hidden=true;
     frame.src=url.href;
     dialog.showModal();
@@ -1357,7 +1357,7 @@ APP_DIALOG_HTML = r"""
     child?.historiaEditorConfirmDiscard?.();frame.src=hubUrl;return true;
   };
   hubBack?.addEventListener('click',window.historiaReturnToDocuments);
-  frame.addEventListener('load',()=>{if(!hubUrl)return;const child=childWindow();if(!child)return;const atHub=child.location.pathname==='/documentos/centro';if(hubBack)hubBack.hidden=atHub;title.textContent=atHub?'Centro de documentos':'Editor de documentos';});
+  frame.addEventListener?.('load',()=>{if(!hubUrl)return;const child=childWindow();if(!child)return;const atHub=child.location.pathname==='/documentos/centro';if(hubBack)hubBack.hidden=atHub;title.textContent=atHub?'Centro de documentos':'Editor de documentos';});
   closeButton.addEventListener('click',close);
   dialog.addEventListener('cancel',event=>{event.preventDefault();close()});
   dialog.addEventListener('click',event=>{if(event.target===dialog)close()});
@@ -3530,7 +3530,7 @@ def patient(patient_id: str, histq: str = Query(default="", max_length=100)):
     <div class="cp-history-titlebar"><span>Historia Clínica:</span>
       <div class="cp-history-archive-actions">
         <button type="button" class="cp-history-documents-trigger" id="patient-docs-open"
-          data-documents-hub="1" data-hub-url="/documentos/centro?patient_id={e(patient_id)}" aria-controls="patient-docs-dialog" aria-haspopup="dialog"
+          data-documents-hub="1" data-hub-url="/documentos/centro?patient_id={e(patient_id)}" aria-controls="hcClinicalDocumentDialog" aria-haspopup="dialog"
           aria-label="Abrir documentos del paciente: {document_count} documentos">
           📁 Documentos <strong>{document_count}</strong>
         </button>
