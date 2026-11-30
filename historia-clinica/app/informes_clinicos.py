@@ -211,11 +211,11 @@ def _form(base, conn, patient, kind: str, row=None, encounter_id="", queue_id=""
 .report-actions{{position:sticky;bottom:0;background:#f7fafddf;backdrop-filter:blur(7px);padding:14px;border:1px solid #dce5ed;border-radius:12px;z-index:4}}
 .report-state{{font-size:13px;color:#536779;align-self:center;font-weight:700}}
 /* Cuatro bloques simétricos, sin valores clínicos predeterminados. */
-.report-testicular .report-card .docs-fields{{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
-.report-testicular .report-card .docs-fields>label.full{{grid-column:auto}}
+body.clinical-document-editor .report-testicular .report-card .docs-fields{{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
+body.clinical-document-editor .report-testicular .report-card .docs-fields>label.full{{grid-column:auto}}
 .report-testicular .report-card textarea.report-input{{height:112px;min-height:90px}}
 .report-testicular .report-intro{{margin-bottom:8px}}
-@media(max-width:850px){{.report-testicular .report-card .docs-fields{{grid-template-columns:1fr}}}}
+@media(max-width:850px){{body.clinical-document-editor .report-testicular .report-card .docs-fields{{grid-template-columns:1fr}}}}
 @media(max-width:700px){{.report-actions{{position:static}}}}
 </style>
 <section class='docs-wrap{testicular_class}'>
