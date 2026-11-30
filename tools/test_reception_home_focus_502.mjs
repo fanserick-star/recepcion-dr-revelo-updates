@@ -35,7 +35,13 @@ assert.match(shell,/heading\.textContent='Atenciones del día'/);
 assert.match(shell,/redundantRail\.hidden=true/);
 assert.doesNotMatch(shell.slice(shell.indexOf('function boot(){')),/watchHomeAgenda\(\)/,'hidden rail must not request duplicated week data');
 new vm.Script(shell);
-for(const flag of ['database_schema_changes','patient_data_changes','history_logic_changes','billing_logic_changes','tv_turn_logic_changes']){
+for(const flag of ['database_schema_changes','patient_data_changes','history_logic_changes','tv_turn_logic_changes']){
  assert.equal(manifest.notes[flag],false,flag);
 }
+// The home/attention contract still rejects unrelated fiscal changes; only the separately tested 5.0.23 remaster is explicitly declared.
+if (manifest.notes.billing_logic_changes === true) {
+ assert.equal(manifest.notes.billing_remaster_5023,true);
+ assert.equal(manifest.notes.azur_reconcile_never_reissues,true);
+ assert.equal(manifest.notes.billing_cancelled_not_issued,true);
+} else assert.equal(manifest.notes.billing_logic_changes,false);
 console.log('RECEPTION_502_ALL_DAY_PATIENTS_VISIBLE_ALERTS_SAFE_OK');

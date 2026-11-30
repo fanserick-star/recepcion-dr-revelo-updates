@@ -66,6 +66,12 @@ assert.match(css,/grid-template-columns:minmax\(0,1\.55fr\) minmax\(390px,\.95fr
 assert.match(css,/#atencion\.r507-new-attention/);
 assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length);
 new vm.Script(ui,{filename:'reception_new_attention_507.js'});
-for(const key of ['patient_data_changes','database_schema_changes','history_logic_changes','billing_logic_changes','tv_turn_logic_changes'])
+for(const key of ['patient_data_changes','database_schema_changes','history_logic_changes','tv_turn_logic_changes'])
  assert.equal(m.notes[key],false,key);
+// The home/attention contract still rejects unrelated fiscal changes; only the separately tested 5.0.23 remaster is explicitly declared.
+if (m.notes.billing_logic_changes === true) {
+ assert.equal(m.notes.billing_remaster_5023,true);
+ assert.equal(m.notes.azur_reconcile_never_reissues,true);
+ assert.equal(m.notes.billing_cancelled_not_issued,true);
+} else assert.equal(m.notes.billing_logic_changes,false);
 console.log('RECEPTION_507_NATIVE_NEW_ATTENTION_CLINICAL_CONTRACT_OK');

@@ -19,6 +19,17 @@
     if(!response.ok)throw Error(data.detail||'No se pudo consultar el cierre fiscal');
     return data;
   }
+  // Explicit button only: opening issued history does not wait for AZUR.
+  window.rpBillingReconcile=async function(button){
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      const d=await req('/api/billing/azur/check-all-status?limit=25',{method:'POST',body:'{}'});
+      const c=d.counts||{};
+      alert('Consulta AZUR (sin emisión): '+(c.authorized||0)+' autorizadas, '+(c.processing||0)+' en proceso, '+(c.rejected||0)+' rechazadas, '+(c.failed||0)+' incidencias. Máximo 25 por lote.');
+      await window.loadBilling();
+    }catch(e){alert(e.message)}finally{button.disabled=false}
+  };
   function setText(id,value){const target=panel?.querySelector('#'+id);if(target)target.textContent=String(value)}
   let financePanel=null,financeBusy=false,financeDate='';
   function fmtCents(cents){
@@ -55,13 +66,28 @@
     financePanel=document.createElement('section');
     financePanel.id='rpNightFinancialReport';financePanel.className='rp-night-finance';
     financePanel.hidden=true;
-    financePanel.innerHTML='<div class="rp-night-finance-head"><div><small>CIERRE FISCAL · MIÉRCOLES A SÁBADO · 19:00 ECUADOR</small><h3>Informe financiero diario</h3></div><button type="button" id="rpFinanceRefresh">↻ Actualizar cifras</button></div>'+
+    financePanel.innerHTML='<div class="rp-night-finance-head"><div><small>CIERRE FISCAL · MIÉRCOLES A SÁBADO · 19:00 ECUADOR</small><h3>Informe financiero diario</h3></div><div><input type="date" id="rpFinanceDate" aria-label="Fecha del informe"><button type="button" id="rpFinanceRefresh">↻ Actualizar cifras</button><button type="button" id="rpFinanceCsv">Exportar CSV</button><button type="button" id="rpFinancePrint">Imprimir / PDF</button></div></div>'+
       '<p id="rpFinancePeriod"></p><div id="rpFinanceRows" class="rp-night-finance-grid"></div>'+
       '<p id="rpFinanceSummary" class="rp-night-finance-total"></p>'+
       '<small id="rpFinanceFoot"></small>';
     const anchor=document.getElementById('billingSummary');
     section.insertBefore(financePanel,anchor||section.firstChild);
     financePanel.querySelector('#rpFinanceRefresh').addEventListener('click',()=>refreshFinancial(true));
+    financePanel.querySelector('#rpFinanceDate').addEventListener('change',()=>refreshFinancial(true));
+    financePanel.querySelector('#rpFinancePrint').addEventListener('click',()=>{
+      if(!financePanel._report)return;
+      const style=document.createElement('style');style.textContent='@media print{body *{visibility:hidden!important} #rpNightFinancialReport,#rpNightFinancialReport *{visibility:visible!important} #rpNightFinancialReport{position:absolute!important;top:0!important;left:0!important;width:100%!important;color:#111!important;background:white!important} #rpNightFinancialReport button,#rpNightFinancialReport input{display:none!important}}';
+      document.head.appendChild(style);try{window.print()}finally{style.remove()}
+    });
+    financePanel.querySelector('#rpFinanceCsv').addEventListener('click',()=>{
+      const r=financePanel._report;if(!r)return;
+      const rows=[['Fecha','Origen','Comprobantes','Autorizadas','En proceso','Revisión','Valor autorizado USD','Sin importe verificable']];
+      for(const [key,label] of [['manual','Manual'],['automatic','Automática'],['total','Total']]){
+        const d=r.financial[key];rows.push([r.date,label,d.count,d.authorized,d.in_process,d.needs_review,(d.authorized_value_cents/100).toFixed(2),d.unknown_amount]);
+      }
+      const url=URL.createObjectURL(new Blob(['\ufeff'+rows.map(x=>x.join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='cierre-'+r.date+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
     new MutationObserver(()=>{
       if(!section.classList.contains('hidden'))refreshFinancial(false);
     }).observe(section,{attributes:true,attributeFilter:['class']});
@@ -73,17 +99,21 @@
     financeBusy=true;
     try{
       const state=await req('/api/night-close/status');
-      if(!state.last_date||state.last_result?.status==='started'){
-        financePanel.hidden=true;financeDate='';return;
+      const selected=financePanel.querySelector('#rpFinanceDate');
+      if(!selected.value && state.last_date)selected.value=state.last_date;
+      if(!selected.value){
+        financePanel.hidden=false;financeDate='';financePanel.querySelector('#rpFinancePeriod').textContent='Selecciona una fecha para consultar los comprobantes históricos.';return;
       }
-      if(!force&&financeDate===state.last_date)return;
+      if(!force&&financeDate===selected.value)return;
+      financePanel._report=null;
       financePanel.hidden=false;
       financePanel.querySelector('#rpFinancePeriod').textContent='Verificando facturas del cierre…';
-      const r=await req('/api/night-close/financial-report');
-      if(!r.available){financePanel.hidden=true;financeDate='';return;}
+      const r=await req('/api/night-close/financial-report?report_date='+encodeURIComponent(selected.value));
+      if(!r.available){financePanel.hidden=false;financeDate='';financePanel.querySelector('#rpFinancePeriod').textContent='Informe no disponible para la fecha seleccionada.';financePanel.querySelector('#rpFinanceRows').replaceChildren();financePanel.querySelector('#rpFinanceSummary').textContent='';return;}
+      financePanel._report=r;
       financeDate=r.date;
       financePanel.querySelector('#rpFinancePeriod').textContent=
-        'Facturas registradas el '+r.date+' (hora de Ecuador). Disponible durante el cierre y el día siguiente, aunque sea domingo.';
+        'Facturas registradas el '+r.date+' (hora Ecuador). Cierre: '+r.run_status+' · omitidas: '+(r.run_skipped??'sin registro')+' · incidencias: '+(r.run_uncertain??'sin registro')+(r.run_reason?' · '+r.run_reason:'')+(r.run_omissions?.length?' · '+r.run_omissions.join(' / '):'');
       const container=financePanel.querySelector('#rpFinanceRows');
       container.replaceChildren(financialRow('Emitidas manualmente',r.financial.manual),
                                 financialRow('Cierre automático de las 19:00',r.financial.automatic));
@@ -95,7 +125,7 @@
       financePanel.querySelector('#rpFinanceFoot').textContent=
         'Valores basados en atenciones vinculadas a facturas AZUR de Recepción; no reemplazan el XML tributario. '+
         'No incluye facturas creadas fuera de Recepción. Las pendientes no se cuentan como autorizadas. '+
-        'Estado consultado: '+r.generated_at+'.';
+        'Estados registrados en Neon al generar: '+r.generated_at+'.';
     }catch(err){
       financeDate='';
       financePanel.hidden=false;

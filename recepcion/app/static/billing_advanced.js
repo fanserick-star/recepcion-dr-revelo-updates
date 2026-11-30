@@ -30,6 +30,7 @@
   function status(g) {
     var emission = azur(g), state = norm(emission && emission.estado).toUpperCase();
     if (state === 'AUTORIZADA') return {name:'Autorizada por SRI',tone:'ok'};
+    if (state === 'AUTO_RESERVADA' || state === 'AUTO_INCIERTA') return {name:'Intento incierto · no reenviar',tone:'bad'};
     if (state === 'RECHAZADA' || state === 'DEVUELTA') return {name:'Requiere revisión',tone:'bad'};
     if (state === 'EN_PROCESO' || state === 'CONSULTADA') return {name:'En proceso SRI',tone:'wait'};
     var states = (g.items || []).map(function (item) {return String((item.billing || {}).estado || '').toUpperCase();});
@@ -76,7 +77,7 @@
       var v = x.visit || {};
       return '<div class="v4842-line"><span>' + esc(v.procedimiento || 'Consulta médica') + '</span><b>' + esc(typeof money === 'function' ? money(v.valor) : '$' + Number(v.valor || 0).toFixed(2)) + '</b></div>';
     }).join('');
-    var canEmit = pending(g) && !(a && a.has_clave_acceso);
+    var canEmit = pending(g) && !(a && (a.has_clave_acceso || ['AUTO_RESERVADA','AUTO_INCIERTA'].includes(String(a.estado||'').toUpperCase())));
     var actions = '';
     if (canEmit) {
       actions = '<button type="button" class="primary v4842-primary" onclick="rpBillingReview()">Revisar antes de emitir →</button>' +
@@ -214,11 +215,17 @@
       var bar = document.createElement('div');bar.id='v4842Bar';bar.className='v4842-bar';
       bar.innerHTML = '<div><b>Centro de facturación</b><small>Revisa, emite y consulta comprobantes sin salir de Recepción</small></div>' +
         '<div class="v4842-bar-actions"><label class="v4842-search"><span aria-hidden="true">⌕</span><input id="v4842Search" type="search" placeholder="Buscar en la lista visible" aria-label="Buscar facturas visibles"></label>' +
-        '<button type="button" id="v4842Reload">↻ Actualizar</button><button type="button" id="v4842Csv">Exportar vista CSV</button></div>';
+        '<button type="button" id="v4842Reload">↻ Actualizar</button><button type="button" id="v4842Csv">Exportar vista CSV</button><button type="button" id="v5023Reconcile">Conciliar con AZUR</button><button type="button" id="v5023Diagnostics">Control fiscal</button></div>';
       section.insertBefore(bar,document.getElementById('billingSummary'));
       document.getElementById('v4842Search').addEventListener('input',function (e) {query=norm(e.target.value);filterRows();});
       document.getElementById('v4842Reload').addEventListener('click',function () {window.loadBilling();});
       document.getElementById('v4842Csv').addEventListener('click',window.rpBillingExportVisible);
+      document.getElementById('v5023Reconcile').addEventListener('click',function(){window.rpBillingReconcile(this);});
+      document.getElementById('v5023Diagnostics').addEventListener('click',async function(){
+        this.disabled=true;
+        try{const d=await api('/api/night-close/diagnostics');alert('Control fiscal · registros en Neon\nPendientes activas: '+d.active+'\nAtenciones canceladas (no emitir): '+d.cancelled+'\nComprobantes por conciliar: '+d.processing+'\nAutorizadas: '+d.authorized+'\nRevisión: '+d.review);}
+        catch(e){alert(e.message)}finally{this.disabled=false}
+      });
     }
     if (!document.getElementById('v4842Workspace')) {
       var work = document.createElement('div');work.id='v4842Workspace';work.className='v4842-workspace';

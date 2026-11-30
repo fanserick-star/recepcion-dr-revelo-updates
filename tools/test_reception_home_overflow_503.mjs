@@ -24,6 +24,12 @@ assert.match(fixed,/overflow-y:visible!important/);
 assert.match(home,/tbody td\{\s*height:auto!important;min-height:0!important;\s*padding:6px 10px!important/);
 assert.match(home,/\.patient-name-button\{\s*font-size:12px!important/);
 assert.match(home,/\.home-delete-visit\{\s*min-height:25px!important/);
-for(const f of ['patient_data_changes','database_schema_changes','billing_logic_changes','history_logic_changes','tv_turn_logic_changes'])assert.equal(manifest.notes[f],false);
+for(const f of ['patient_data_changes','database_schema_changes','history_logic_changes','tv_turn_logic_changes'])assert.equal(manifest.notes[f],false);
 for(const f of ['static/home_remaster_4886.css','static/reception_home_focus_502.css'])assert.ok(manifest.copy.includes(f));
+// The home/attention contract still rejects unrelated fiscal changes; only the separately tested 5.0.23 remaster is explicitly declared.
+if (manifest.notes.billing_logic_changes === true) {
+ assert.equal(manifest.notes.billing_remaster_5023,true);
+ assert.equal(manifest.notes.azur_reconcile_never_reissues,true);
+ assert.equal(manifest.notes.billing_cancelled_not_issued,true);
+} else assert.equal(manifest.notes.billing_logic_changes,false);
 console.log('RECEPTION_503_LEGACY_59VH_SCROLL_FIXED_COMPACT_ROWS_OK');
