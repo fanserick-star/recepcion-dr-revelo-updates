@@ -11,6 +11,7 @@
   var bulkBusy = false;
   var visiblePage=0;
   var pageSize=7;
+  var lastListMode='';
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (x) {
       return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x];
@@ -191,7 +192,7 @@
     // Use measured list height; leave space for issued-history navigation and pager.
     if(area && list && list.clientHeight>100){
       var toolbar=list.querySelector('.issued-billing-toolbar');
-      var rowHeight=all.find(r=>!r.hidden)?.getBoundingClientRect().height||55;
+      var rowHeight=all.find(r=>!r.hidden)?.getBoundingClientRect().height||60;
       pageSize=Math.max(1,Math.floor((list.clientHeight-(toolbar?toolbar.getBoundingClientRect().height+18:0)-6)/Math.max(55,rowHeight)));
     }
     var pages=Math.max(1,Math.ceil(matching.length/pageSize));
@@ -262,8 +263,8 @@
       list.parentNode.insertBefore(work,list);
       work.querySelector('#v4842ListArea').appendChild(list);
       const pager=document.createElement('div');pager.id='v5024Pager';pager.innerHTML='<button type="button" data-prev>‹ Anterior</button><span></span><button type="button" data-next>Siguiente ›</button>';work.querySelector('#v4842ListArea').appendChild(pager);
-      pager.querySelector('[data-prev]').addEventListener('click',()=>{visiblePage--;filterRows()});
-      pager.querySelector('[data-next]').addEventListener('click',()=>{visiblePage++;filterRows()});
+      pager.querySelector('[data-prev]').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();visiblePage--;filterRows()});
+      pager.querySelector('[data-next]').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();visiblePage++;filterRows()});
       window.addEventListener('resize',()=>requestAnimationFrame(filterRows));
       blankDetail();
     }
@@ -284,7 +285,9 @@
     var search = document.getElementById('v4842Search');if(search && search.value !== query)search.value=query;
     var hint = document.getElementById('v4842Bar');
     if(hint)hint.dataset.mode = active();
-    visiblePage=0;filterRows();
+    var mode=active();
+    if(mode!==lastListMode){visiblePage=0;lastListMode=mode;}
+    filterRows();
     if(typeof requestAnimationFrame==='function')requestAnimationFrame(filterRows);
   }
   window.rpBillingReview = async function () {
