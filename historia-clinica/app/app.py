@@ -1269,7 +1269,7 @@ APP_DIALOG_HTML = r"""
 .hc-clinical-document-close:focus-visible{outline:3px solid #2d8cc5}
 #hcClinicalDocumentDialog.hc-documents-workspace{position:fixed;inset:0;margin:0;width:100vw;height:100vh;height:100dvh;border:0;border-radius:0;box-shadow:none;max-width:none;max-height:none}
 #hcDocumentsBack[hidden]{display:none!important}
-.cp-patient-secondary-actions .cp-prescription,.cp-patient-secondary-actions .cp-certificate,.cp-patient-secondary-actions .cp-reports,.cp-patient-secondary-actions .cp-consent,body:has(#open-documents-hub) #open-prescription,body:has(#open-documents-hub) #open-certificate,body:has(#open-documents-hub) #open-reports,body:has(#open-documents-hub) #open-consent{display:none!important}
+body.cp-remaster-app .legacy-remaster .cp-profile-actions .cp-patient-secondary-actions a:is(.cp-prescription,.cp-certificate,.cp-reports,.cp-consent),body.cp-remaster-app:has(#open-documents-hub) :is(#open-prescription,#open-certificate,#open-reports,#open-consent){display:none!important}
 #open-documents-hub{background:#e5f1fc!important;color:#194d76!important;border:1px solid #b6d3ea!important;font-weight:800!important}
 #hcClinicalDocumentFrame{display:block;width:100%;height:100%;
   border:0;background:#eef5fc}
@@ -1375,6 +1375,7 @@ APP_DIALOG_HTML = r"""
     if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
     if(event.data?.type==='clinical-document-saved'){
       // Sólo aviso visual; el editor ya realiza la persistencia en el backend.
+      if(hubUrl&&event.data.encounter_id){const u=new URL(hubUrl);u.searchParams.set('encounter_id',String(event.data.encounter_id));hubUrl=u.href;}
       window.showAppToast?.('Documento guardado correctamente.','success');
     }
   });
@@ -5298,9 +5299,9 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
         tools_replacement = (
             "<div class='consult-tools'>"
             "<button id='toggle-macros' class='secondary'>Frases rápidas</button>"
-            "<button id='open-prescription' class='secondary document-action' type='button'>Receta médica</button>"
-            "<button id='open-certificate' class='secondary document-action' type='button'>Certificado médico</button>"
-            "<button id='open-reports' class='secondary document-action' type='button'>Informes médicos</button>"
+            "<button id='open-prescription' class='secondary document-action' type='button' hidden>Receta médica</button>"
+            "<button id='open-certificate' class='secondary document-action' type='button' hidden>Certificado médico</button>"
+            "<button id='open-reports' class='secondary document-action' type='button' hidden>Informes médicos</button>"
             "<button id='open-documents-hub' data-documents-hub='1' class='secondary document-action' type='button'>📁 Documentos</button>"
         )
         if tools_marker in html:
@@ -5309,9 +5310,9 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
             footer_marker = "<div class='editor-actions'>"
             footer_replacement = (
                 "<div class='editor-actions'>"
-                "<button id='open-prescription' class='secondary document-action' type='button'>Receta médica</button>"
-                "<button id='open-certificate' class='secondary document-action' type='button'>Certificado médico</button>"
-            "<button id='open-reports' class='secondary document-action' type='button'>Informes médicos</button>"
+                "<button id='open-prescription' class='secondary document-action' type='button' hidden>Receta médica</button>"
+                "<button id='open-certificate' class='secondary document-action' type='button' hidden>Certificado médico</button>"
+            "<button id='open-reports' class='secondary document-action' type='button' hidden>Informes médicos</button>"
             "<button id='open-documents-hub' data-documents-hub='1' class='secondary document-action' type='button'>📁 Documentos</button>"
             )
             if footer_marker in html:
@@ -5333,7 +5334,6 @@ def new_consultation_v135(patient_id: str, encounter_id: str = "", queue_id: str
       if(typeof save==='function'){
         id=await save(true) || '';
       }
-      if(kind==='hub'&&!id)throw new Error('Guarde primero la atención antes de abrir los documentos.');
       const route=kind==='hub'?'/documentos/centro':(kind==='rx'?'/recetas/nueva':(kind==='cert'?'/certificados/nuevo':'/informes'));
       const qs=new URLSearchParams({patient_id:PATIENT_ID});
       if(id)qs.set('encounter_id',id);
