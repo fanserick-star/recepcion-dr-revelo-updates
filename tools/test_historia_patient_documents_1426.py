@@ -149,7 +149,9 @@ def main():
         assert "documents=patient_documents" in code
         assert "{alert_html}\n<section class=\"cp-history-window\">" in code
         assert "id=\"patient-docs-open\"" in code
-        assert "📁 Documentos <strong>{document_count}</strong>" in code
+        assert "📁 Crear documentos</button>" in code
+        assert code.index("{consult_action}</div>") < code.index('id="patient-docs-open"') < code.index("{secondary_actions}")
+        assert 'aria-controls="hcClinicalDocumentDialog"' in code
         assert "id=\"patient-docs-dialog\"" in code
         assert 'aria-modal="true"' in code
         assert "{documents_html}\n  </div>\n</dialog>" in code
