@@ -1089,7 +1089,7 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
             return JSONResponse({"ok":False,"error":"Identificador inválido."},status_code=400)
         cid = supplied_id or _id()
         stamp = _now()
-        with _connect(db_path) as conn:
+        with firma._FREE_DOCUMENT_LOCK, _connect(db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
             patient_id = _canonical_patient_id(conn, str(p.get("patient_id") or ""))
             if not _patient(conn,patient_id):
@@ -1107,7 +1107,7 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
             if existing:
                 if existing["deleted_at"] or existing["certificate_type"]!="document_free" or existing["patient_id"]!=patient_id or str(existing["encounter_id"] or "")!=enc_id:
                     return JSONResponse({"ok":False,"error":"No se puede modificar este documento."},status_code=409)
-                if conn.execute("SELECT 1 FROM electronic_signatures WHERE document_type='certificado' AND document_id=? LIMIT 1",(cid,)).fetchone():
+                if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='electronic_signatures'").fetchone() and conn.execute("SELECT 1 FROM electronic_signatures WHERE document_type='certificado' AND document_id=? LIMIT 1",(cid,)).fetchone():
                     return JSONResponse({"ok":False,"error":"Documento firmado: cree otro para corregirlo."},status_code=409)
             issued_at=issued+"T"+datetime.now().strftime("%H:%M:%S")
             details=json.dumps({"version":1,"document_type":"document_free","title":title},ensure_ascii=False)
