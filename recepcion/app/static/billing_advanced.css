@@ -253,3 +253,11 @@ body #facturacion.v4842-advanced-billing[data-billing-view="report"] #rpNightFin
 #facturacion #rpFinancePeriod{font-size:12px!important;line-height:1.5!important;margin:0!important;color:#536a83!important}
 #facturacion #rpFinanceSummary{padding:13px!important;border-radius:10px!important;background:#e9f2fe!important;font-size:15px!important;font-weight:800!important;margin:0!important}
 @media(max-width:1050px){#facturacion #rpFinanceRows{grid-template-columns:1fr!important}}
+
+/* Fixed row rhythm: more invoices per page, independent of legacy button dimensions. */
+@media(min-width:1051px) and (min-height:620px){
+ body #facturacion.v4842-advanced-billing #billingList button.v4842-row{height:62px!important;min-height:62px!important;max-height:62px!important;box-sizing:border-box!important;margin:0!important;padding:5px 12px!important;overflow:hidden!important}
+ body #facturacion.v4842-advanced-billing #billingList .v4842-row-main{gap:1px!important;min-height:0!important}
+ body #facturacion.v4842-advanced-billing #billingList .v4842-row-main>b,body #facturacion.v4842-advanced-billing #billingList .v4842-row-main small{white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}
+ body #facturacion.v4842-advanced-billing #billingList .v4842-row-end{gap:3px!important}
+}
