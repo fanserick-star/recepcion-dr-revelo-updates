@@ -39,7 +39,7 @@ def _now():
 
 
 def _load():
-    defaults = {"enabled": False, "hour": 19, "last_date": "", "last_result": {}}
+    defaults = {"enabled": False, "hour": 19, "last_date": "", "last_result": {}, "history": {}}
     try:
         obj = json.loads(SETTINGS_PATH.read_text(encoding="utf-8"))
         if isinstance(obj, dict):
@@ -51,6 +51,10 @@ def _load():
 
 
 def _save(obj):
+    # Conservar cierres nuevos sin reemplazar el historial previo.
+    history = obj.setdefault("history", {})
+    if obj.get("last_date") and obj.get("last_result"):
+        history[obj["last_date"]] = dict(obj["last_result"])
     SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS_PATH.with_suffix(".tmp")
     try:
@@ -361,7 +365,7 @@ def _financial_summary(records, automatic_keys, known_visits):
 
 
 @app.get("/api/night-close/financial-report")
-def night_close_financial_report(user=core.Depends(core.current_user)):
+def night_close_financial_report(report_date: str = "", user=core.Depends(core.current_user)):
     """Private, on-demand SRI status snapshot for the last completed nightly run.
 
     It never issues, retries, checks AZUR externally, or changes fiscal records.
@@ -369,8 +373,9 @@ def night_close_financial_report(user=core.Depends(core.current_user)):
     the next completed run replaces last_date.
     """
     cfg = _load()
-    closing_date = str(cfg.get("last_date") or "")
-    if not closing_date or (cfg.get("last_result") or {}).get("status") == "started":
+    closing_date = str(report_date or cfg.get("last_date") or "")
+    selected_run = (cfg.get("history") or {}).get(closing_date) or (cfg.get("last_result") if closing_date == cfg.get("last_date") else {}) or {}
+    if not closing_date or selected_run.get("status") == "started":
         return {"ok": True, "available": False}
     try:
         local_day = datetime.strptime(closing_date, "%Y-%m-%d").date()
@@ -378,7 +383,7 @@ def night_close_financial_report(user=core.Depends(core.current_user)):
         raise core.HTTPException(409, "La fecha del cierre nocturno no es válida")
     # Disponible el día del cierre y el siguiente; nunca mostrar un informe obsoleto.
     today = _now().date()
-    if local_day > today or (today - local_day).days > 1:
+    if local_day > today:
         return {"ok": True, "available": False}
     local_start = datetime.combine(local_day, datetime.min.time(), tzinfo=ECUADOR)
     utc_start = local_start.astimezone(timezone.utc).replace(tzinfo=None)
@@ -418,6 +423,10 @@ def night_close_financial_report(user=core.Depends(core.current_user)):
                     ids = payload.get("_billing_visit_ids") if isinstance(payload, dict) else None
                 except (ValueError, TypeError):
                     ids = None
+                if not ids and row.numero_factura:
+                    # Recuperar únicamente vínculos exactos ya registrados con el mismo número.
+                    exact = db.execute(core.select(core.Visit.id).join(core.BillingRecord, core.BillingRecord.visit_id == core.Visit.id).where(core.Visit.patient_id == row.patient_id, core.Visit.fecha == row.fecha, core.BillingRecord.numero_factura == row.numero_factura)).all()
+                    ids = sorted({int(v[0]) for v in exact}) or None
                 if isinstance(ids, list):
                     all_ids.update(int(v) for v in ids if str(v).isdigit())
                 records.append({
@@ -437,7 +446,7 @@ def night_close_financial_report(user=core.Depends(core.current_user)):
             summary = _financial_summary(records, automatic_keys, known_visits)
             # The night robot counted real sends; an incomplete audit cannot
             # silently mislabel its invoices as manual.
-            reported_sent = int((cfg.get("last_result") or {}).get("sent") or 0)
+            reported_sent = int(selected_run.get("sent") or 0)
             if reported_sent and summary["automatic"]["count"] < reported_sent:
                 raise RuntimeError("No se pudo identificar la procedencia de todas las facturas automáticas")
             db.rollback()
@@ -445,7 +454,10 @@ def night_close_financial_report(user=core.Depends(core.current_user)):
             "ok": True, "available": True, "date": closing_date,
             "local_cutoff": "19:00", "time_zone": "America/Guayaquil",
             "generated_at": _now().isoformat(timespec="minutes"),
-            "run_status": str((cfg.get("last_result") or {}).get("status") or ""),
+            "run_status": str(selected_run.get("status") or "reconstructed"),
+            "run_skipped": selected_run.get("skipped"), "run_uncertain": selected_run.get("uncertain"),
+            "run_reason": selected_run.get("reason", ""),
+            "run_omissions": [str(x.get("reason") or "") for x in selected_run.get("details", []) if x.get("status") != "sent"],
             "run_sent": reported_sent, "financial": summary,
             "next_day_visible": True,
             "scope": "Comprobantes emitidos desde Recepción en AZUR, por hora local de creación. No incluye facturas creadas externamente.",
@@ -467,8 +479,15 @@ def _tick():
         return
     with LOCK:
         cfg = _load()
-        if not cfg["enabled"] or cfg.get("last_date") == today_local.date().isoformat():
+        if not cfg["enabled"]:
             return
+        # Reanudar solo aplazamientos seguros del mismo día; nunca resultados inciertos.
+        if cfg.get("last_date") == today_local.date().isoformat():
+            last = cfg.get("last_result") or {}
+            if last.get("status") != "deferred" or last.get("sent", 0) or last.get("uncertain", 0):
+                return
+            if time.time() - float(last.get("finished_epoch") or 0) < 900:
+                return
         # No emitir mientras Recepción se usa activamente. Evitar procesar
         # formularios o cobrar pacientes a mitad de jornada.
         with core._state_lock:
@@ -497,16 +516,49 @@ def _tick():
                 pass
     with LOCK:
         cfg = _load()
+        result["finished_epoch"] = time.time()
         cfg["last_result"] = result
         _save(cfg)
+
+
+@app.get("/api/night-close/diagnostics")
+def night_close_diagnostics(user=core.Depends(core.current_user)):
+    if not core.cloud_configured() or core.CloudSessionLocal is None:
+        raise core.HTTPException(503, "Neon no disponible")
+    with core.CloudSessionLocal() as db:
+        from sqlalchemy import text as sql_text
+        db.execute(sql_text("SET TRANSACTION READ ONLY"))
+        result = db.execute(sql_text("""
+            SELECT count(*) FILTER (WHERE v.estado='ACTIVA' AND v.cancelled_at IS NULL) AS active,
+                   count(*) FILTER (WHERE v.estado='CANCELADA' OR v.cancelled_at IS NOT NULL) AS cancelled
+            FROM public.billing_records b JOIN public.visits v ON v.id=b.visit_id
+            WHERE b.estado IN ('PENDIENTE','APROBADA')
+        """)).mappings().one()
+        fiscal = db.execute(sql_text("""
+            SELECT count(*) FILTER (WHERE estado IN ('EN_PROCESO','CONSULTADA')) AS processing,
+                   count(*) FILTER (WHERE estado='AUTORIZADA') AS authorized,
+                   count(*) FILTER (WHERE estado IN ('AUTO_INCIERTA','AUTO_RESERVADA','RECHAZADA','DEVUELTA')) AS review
+            FROM public.azur_emissions
+        """)).mappings().one()
+        return {"ok": True, **dict(result), **dict(fiscal)}
 
 
 def _watch():
     # El vigilante nocturno permanece dentro del proceso actual: nunca intenta
     # terminar procesos ni ventanas. Los usuarios los cierran manualmente.
+    last_reconcile = 0.0
     while True:
         try:
             _tick()
+            # Consulta limitada, sin POST de emisión, únicamente con el proceso en reposo.
+            now = _now()
+            if now.weekday() in WORKING_WEEKDAYS and 19 <= now.hour <= 23 and time.monotonic() - last_reconcile >= 900:
+                last_reconcile = time.monotonic()
+                with core._state_lock:
+                    idle = bool(core._state.get("client_idle"))
+                if idle and core.queue_count() == 0 and core.cloud_configured() and core.CloudSessionLocal and core.AZUR_BASE_URL and core.AZUR_API_KEY:
+                    with core.CloudSessionLocal() as db:
+                        core.billing_azur_check_all_status(db, "robot_conciliacion", limit=12)
         except Exception:
             pass
         time.sleep(75)  # Solo reloj/local; no consultas periódicas a Neon.
