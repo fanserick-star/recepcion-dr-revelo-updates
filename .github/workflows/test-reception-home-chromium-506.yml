@@ -42,4 +42,6 @@ jobs:
           path: |
             reports/reception-506-1600x900.png
             reports/reception-514-patients-dossier-1600x900.png
+            reports/reception-5024-billing-queue.png
+            reports/reception-5024-billing-report.png
           if-no-files-found: ignore
