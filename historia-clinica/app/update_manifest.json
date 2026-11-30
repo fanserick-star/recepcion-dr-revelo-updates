@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.110",
-  "app_version": "1.4.110",
-  "runtime_version": "1.4.110",
+  "version": "1.4.111",
+  "app_version": "1.4.111",
+  "runtime_version": "1.4.111",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Historia Clínica 1.4.110: ambos formatos de hospitalización y kárdex con 20 mm libres antes de las firmas y sin texto de pie de página. Conserva todas las secciones, el logo oficial y la impresión nativa A4.",
-    "previous_version": "1.4.109",
+    "purpose": "Centro de documentos de pantalla completa con acceso unificado desde ficha y atención; documento libre con membrete de certificado A4.",
+    "previous_version": "1.4.110",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -118,7 +118,7 @@
     "tv_turn_state_patient_data_exposed": false,
     "tv_procedures_excluded": true,
     "clinical_data_changes": false,
-    "cloud_logic_changes": true,
+    "cloud_logic_changes": false,
     "cloud_sync_data_logic_changes": false,
     "cloud_status_write_resilience": true,
     "cloud_status_unique_temp_files": true,
@@ -622,10 +622,10 @@
     "patient_profile_actions_below_with_svg_icons": true,
     "patient_profile_quick_sex_local_audited_sync": true,
     "doctor_turn_call_preserved": true,
-    "consentimiento_patient_button_preserved": true,
+    "consentimiento_patient_button_preserved": false,
     "consultation_toolbar_icons_svg": true,
     "consultation_toolbar_approved_profile_style": true,
-    "consultation_toolbar_six_actions_preserved": true,
+    "consultation_toolbar_six_actions_preserved": false,
     "cystoscopy_default_equipment": "STORTZ GOKART 9601F",
     "cystoscopy_default_editable": true,
     "cystoscopy_default_new_reports_only": true,
@@ -661,6 +661,12 @@
     "hospitalization_materials_white_print_margins": true,
     "hospitalization_materials_native_print": true,
     "hospitalization_materials_signature_space_mm": 20,
-    "hospitalization_materials_footer_removed": true
+    "hospitalization_materials_footer_removed": true,
+    "documents_center_fullscreen": true,
+    "documents_single_patient_button": true,
+    "documents_single_attention_button": true,
+    "document_free_storage": "certificates.certificate_type=document_free",
+    "document_free_signed_technical_kind": "certificado",
+    "document_free_a4_paginated": true
   }
 }
