@@ -8823,7 +8823,7 @@ def _azur_pack_response(payload: object, rows: Optional[list[tuple[BillingRecord
     return json.dumps(data, ensure_ascii=False)[:10000]
 
 
-def _azur_rows_from_record(db: Session, record: AzurEmission) -> list[tuple[BillingRecord, Visit]]:
+def _azur_rows_from_record(db: Session, record: AzurEmission, exact_only: bool = False) -> list[tuple[BillingRecord, Visit]]:
     ids = []
     try:
         stored = json.loads(record.response_json or "{}")
@@ -8847,6 +8847,8 @@ def _azur_rows_from_record(db: Session, record: AzurEmission) -> list[tuple[Bill
         ).all()
         if matched:
             return matched
+    if exact_only:
+        return []
     # Compatibilidad con emisiones antiguas que no guardaban los ids de líneas.
     # Congelamos por el momento en que nació la emisión: una atención creada
     # después jamás puede entrar retroactivamente en ese comprobante.
@@ -8951,6 +8953,8 @@ def _azur_payload_for_group(data: BillingGroupIn, p: Patient, rows: list[tuple[B
     items = []
     total = 0.0
     for _, v in rows:
+        if str(getattr(v, "estado", "ACTIVA") or "ACTIVA").upper() != "ACTIVA" or getattr(v, "cancelled_at", None) is not None:
+            raise HTTPException(409, "La atención está cancelada; no se emitirá una factura")
         value = round(float(v.valor or 0), 2)
         if value <= 0:
             raise HTTPException(400, "Todas las atenciones de la factura deben tener un valor mayor a cero")
@@ -9089,7 +9093,7 @@ def billing_azur_check_status(data: BillingGroupIn, db: Session = Depends(get_db
         record.numero_factura = number
     record.updated_at = datetime.utcnow()
     record.response_json = _azur_pack_response(result.get("data") or {}, None, record.response_json)
-    rows = _azur_rows_from_record(db, record)
+    rows = _azur_rows_from_record(db, record, exact_only=True)
     if state == "AUTORIZADA":
         now = datetime.utcnow()
         for b, _v in rows:
@@ -9118,7 +9122,7 @@ def billing_azur_check_status(data: BillingGroupIn, db: Session = Depends(get_db
 
 
 @app.post("/api/billing/azur/check-all-status")
-def billing_azur_check_all_status(db: Session = Depends(get_db), user: User = Depends(current_user)):
+def billing_azur_check_all_status(db: Session = Depends(get_db), user: User = Depends(current_user), limit: int = 25):
     """Actualiza en lote los comprobantes enviados recientemente y cualquiera que siga pendiente.
 
     No reenvía facturas. Solo consulta por la clave de acceso ya registrada en AZUR.
@@ -9127,14 +9131,14 @@ def billing_azur_check_all_status(db: Session = Depends(get_db), user: User = De
         raise HTTPException(503, "Consultar AZUR requiere conexión a Internet")
     if not AZUR_BASE_URL or not AZUR_API_KEY:
         raise HTTPException(400, "AZUR todavía no está configurado")
-    history_from = date.today() - timedelta(days=6)
+    limit = max(1, min(int(limit), 25))
     records = list(db.scalars(
         select(AzurEmission)
         .where(
             AzurEmission.clave_acceso.is_not(None),
             AzurEmission.estado.in_(["EN_PROCESO", "CONSULTADA"])
         )
-        .order_by(AzurEmission.fecha.desc(), AzurEmission.id.desc())
+        .order_by(AzurEmission.updated_at.asc(), AzurEmission.id.asc()).limit(limit)
     ))
     checked=[]; failed=[]; authorized=processing=rejected=0
     for record in records:
@@ -9147,10 +9151,11 @@ def billing_azur_check_all_status(db: Session = Depends(get_db), user: User = De
                 record.numero_factura = number
             record.updated_at = datetime.utcnow()
             try:
-                record.response_json = json.dumps(result.get("data") or {}, ensure_ascii=False)[:10000]
+                record.response_json = _azur_pack_response(result.get("data") or {}, None, record.response_json)
             except Exception:
                 pass
-            rows = _azur_rows_from_record(db, record)
+            # No usar una asociación por fecha si faltan las líneas exactas.
+            rows = _azur_rows_from_record(db, record, exact_only=True)
             if state == "AUTORIZADA":
                 now = datetime.utcnow()
                 for b, _v in rows:
@@ -9161,6 +9166,8 @@ def billing_azur_check_all_status(db: Session = Depends(get_db), user: User = De
                     if not b.approved_at:
                         b.approved_at = now
                 authorized += 1
+                if not rows:
+                    failed.append({"fecha": record.fecha, "numero_factura": number, "reason": "Autorización confirmada; asociación de atenciones requiere revisión"})
             elif state == "RECHAZADA":
                 rejected += 1
             else:
@@ -9200,7 +9207,7 @@ def billing_azur_batch_preview(db: Session = Depends(get_db), user: User = Depen
     grouped = db.execute(
         select(Visit.patient_id, Visit.fecha, func.min(Visit.id))
         .join(BillingRecord, BillingRecord.visit_id == Visit.id)
-        .where(Visit.fecha >= BILLING_QUEUE_START_DATE, BillingRecord.estado.in_(["PENDIENTE", "APROBADA"]))
+        .where(Visit.fecha >= BILLING_QUEUE_START_DATE, Visit.estado == "ACTIVA", Visit.cancelled_at.is_(None), BillingRecord.estado.in_(["PENDIENTE", "APROBADA"]))
         .group_by(Visit.patient_id, Visit.fecha)
         .order_by(Visit.fecha.asc(), func.min(Visit.id).asc())
     ).all()
@@ -9240,7 +9247,7 @@ def billing_azur_emit_all_pending(db: Session = Depends(get_db), user: User = De
     grouped = db.execute(
         select(Visit.patient_id, Visit.fecha, func.min(Visit.id))
         .join(BillingRecord, BillingRecord.visit_id == Visit.id)
-        .where(Visit.fecha >= BILLING_QUEUE_START_DATE, BillingRecord.estado.in_(["PENDIENTE", "APROBADA"]))
+        .where(Visit.fecha >= BILLING_QUEUE_START_DATE, Visit.estado == "ACTIVA", Visit.cancelled_at.is_(None), BillingRecord.estado.in_(["PENDIENTE", "APROBADA"]))
         .group_by(Visit.patient_id, Visit.fecha)
         .order_by(Visit.fecha.asc(), func.min(Visit.id).asc())
     ).all()
@@ -9438,7 +9445,7 @@ def billing_next(db: Session = Depends(get_db), user: User = Depends(current_use
     target = db.execute(
         select(Visit.patient_id, Visit.fecha, func.min(Visit.id).label("first_visit"))
         .join(BillingRecord, BillingRecord.visit_id == Visit.id)
-        .where(Visit.fecha >= BILLING_QUEUE_START_DATE, BillingRecord.estado == "PENDIENTE")
+        .where(Visit.fecha >= BILLING_QUEUE_START_DATE, Visit.estado == "ACTIVA", Visit.cancelled_at.is_(None), BillingRecord.estado == "PENDIENTE")
         .group_by(Visit.patient_id, Visit.fecha)
         .order_by(Visit.fecha.asc(), func.min(Visit.id).asc())
         .limit(1)
