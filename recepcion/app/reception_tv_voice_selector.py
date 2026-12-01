@@ -26,8 +26,35 @@ DISPLAY_VOICE_SCRIPT = r"""
   function cleanVoice(v){
     return {voiceURI:String(v.voiceURI||v.name||'').slice(0,240),name:String(v.name||'').slice(0,180),lang:String(v.lang||'').slice(0,40),default:!!v.default,localService:!!v.localService};
   }
+
+  // Capability probes are read-only; do not invoke TTS, media playback or settings.
+  function tvCapabilities(){
+    function safe(fn,fallback){try{return fn()}catch(_){return fallback}}
+    function get(name){return safe(()=>{const api=window.fully;return api&&typeof api[name]==='function'?String(api[name]()||'').slice(0,80):''},'')}
+    function has(name){return safe(()=>!!window.fully&&typeof window.fully[name]==='function',false)}
+    const ua=String(navigator.userAgent||'');
+    const match=(pattern)=>{const m=ua.match(pattern);return m?m[1]:''};
+    const video=document.createElement('video');
+    const media=(mime)=>safe(()=>video.canPlayType(mime)||'', '');
+    return {
+      android:get('getAndroidVersion')||match(/Android\s+([\d.]+)/i),
+      webview:get('getWebviewVersion')||match(/Chrome\/([\d.]+)/i),
+      fully_version:get('getFullyVersion'),
+      native_bridge:!!safe(()=>window.fully,null),
+      native_tts:has('textToSpeech'),
+      native_volume:has('setAudioVolume'),
+      native_brightness:has('setScreenBrightness'),
+      browser_tts:('speechSynthesis' in window)&&typeof window.SpeechSynthesisUtterance==='function',
+      h264:media('video/mp4; codecs="avc1.42E01E"'),
+      vp9:media('video/webm; codecs="vp9"'),
+      av1:media('video/mp4; codecs="av01.0.05M.08"'),
+      width:Math.round(Number(screen.width)||0),height:Math.round(Number(screen.height)||0),
+      pixel_ratio:Math.round((Number(window.devicePixelRatio)||1)*100)/100,
+      viewport_width:Math.round(Number(window.innerWidth)||0),viewport_height:Math.round(Number(window.innerHeight)||0)
+    };
+  }
   function reportVoices(){
-    const list=voices().slice(0,64).map(cleanVoice),payload={supported:('speechSynthesis' in window)&&list.length>0,voices:list};
+    const list=voices().slice(0,64).map(cleanVoice),payload={supported:('speechSynthesis' in window)&&list.length>0,voices:list,capabilities:tvCapabilities()};
     const signature=JSON.stringify(payload);
     if(signature===lastReport)return;
     lastReport=signature;
@@ -152,6 +179,27 @@ CONTROL_VOICE_UI = r"""
    el('voiceTest').onclick=()=>save('number');
    el('voiceSampleTest').onclick=()=>save('sample');
  }
+
+ function diagnostics(){
+   if(el('tvCompatibilityCard'))return;
+   const c=document.createElement('div');c.className='card';c.id='tvCompatibilityCard';
+   c.innerHTML='<h2 style="margin-top:0">Diagnóstico · Google TV</h2><p class="muted">Capacidades informadas por el televisor en la red local. No cambia la voz, los turnos ni la configuración. Las API detectadas no equivalen a permisos o licencia confirmados.</p><div id="tvCompatStatus" role="status" class="voicestatus">Esperando informe…</div><div id="tvCompatGrid" class="grid" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div><div class="buttons"><button type="button" id="tvCompatRefresh">Actualizar diagnóstico</button></div><p class="help">Para obtener versiones exactas y probar la interfaz nativa puede ser necesario habilitar JavaScript Interface (PLUS) en Fully Kiosk. Los códecs son declarados por el navegador, no una prueba de reproducción ni de aceleración. La resolución informada corresponde a CSS, no necesariamente al panel físico.</p>';
+   (document.querySelector('.wrap')||document.body).appendChild(c);
+   el('tvCompatRefresh').onclick=loadDiagnostics;
+   loadDiagnostics();
+ }
+ function loadDiagnostics(){
+   request('/api/tv/capabilities').then(d=>{
+     const status=el('tvCompatStatus'),grid=el('tvCompatGrid');grid.textContent='';
+     if(!d||!d.capabilities){status.textContent='Sin informe de la TV. Abre o recarga Fully Kiosk y vuelve a actualizar.';return}
+     const x=d.capabilities;
+     status.textContent=(d.fresh?'Informe reciente':'Informe antiguo; puede estar desconectada')+' · hace '+d.age_seconds+' s · '+(d.remote_ip||'red local');
+     const yes=v=>v===true?'Detectada':'No detectada';
+     const codec=v=>v==='probably'?'Probable':v==='maybe'?'Posible':'No declarado';
+     const rows=[['Android',x.android||'No identificado'],['WebView / Chromium',x.webview||'No identificado'],['Fully Kiosk',x.fully_version||'No identificado'],['Interfaz nativa',yes(x.native_bridge)],['TTS de Fully',yes(x.native_tts)],['TTS del navegador',yes(x.browser_tts)],['Voces del navegador',String(d.voice_count||0)+' · español: '+String(d.spanish_voice_count||0)],['API de volumen',yes(x.native_volume)],['API de brillo',yes(x.native_brightness)],['Pantalla CSS',x.width&&x.height?x.width+' × '+x.height:'No identificada'],['Área visible CSS',x.viewport_width&&x.viewport_height?x.viewport_width+' × '+x.viewport_height:'No identificada'],['Densidad de píxeles',String(x.pixel_ratio||'—')],['H.264',codec(x.h264)],['VP9',codec(x.vp9)],['AV1',codec(x.av1)]];
+     rows.forEach(pair=>{const box=document.createElement('div');box.className='stat';const label=document.createElement('span'),value=document.createElement('b');label.textContent=pair[0];value.textContent=pair[1];value.style.fontSize='15px';value.style.overflowWrap='anywhere';box.appendChild(label);box.appendChild(value);grid.appendChild(box)});
+   }).catch(()=>{el('tvCompatStatus').textContent='No se pudo leer el diagnóstico local.'});
+ }
  function render(d){
    card();const sel=el('voiceSelect'),current=String((d.config||{}).voice_uri||'');
    const all=Array.isArray(d.voices)?d.voices:[],spanish=all.filter(v=>String(v.lang||'').toLowerCase().startsWith('es')),list=spanish.length?spanish:all;
@@ -176,7 +224,7 @@ CONTROL_VOICE_UI = r"""
    const payload={voice_uri:el('voiceSelect').value,windows_voice_name:el('windowsVoiceSelect').value,announce_surnames:el('voiceAnnounceSurnames').checked,rate:Number(el('voiceRate').value)/100,pitch:Number(el('voicePitch').value)/100};
    request('/api/voice/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(d=>{render(d);if(testing)return request('/api/voice/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:6,sample:sample})})}).then(x=>{if(testing&&x&&x.ok){el('voiceStatus').className='voicestatus ok';el('voiceStatus').textContent=sample?'Prueba de apellidos ficticios enviada: “Turno número seis, '+selectedLabel+', por favor pasar a consulta.”':'Prueba enviada a la TV: “Turno número seis, por favor pasar a consulta.”'}}).catch(e=>alert(String(e)));
  }
- card();load();
+ card();diagnostics();load();
 })();
 </script>
 """
