@@ -1,4 +1,4 @@
-source_sha=d1a43cc069e7a95e8971805ed6ccd7db281f7aaf
+source_sha=70006147daeff6f45c3ab7a88ab226048c224e59
 workflow=reception
-failed_command=node tools/test_reception_billing_compact_4844.mjs
+failed_command=python tools/test_reception_azur_readonly_4846.py
 
