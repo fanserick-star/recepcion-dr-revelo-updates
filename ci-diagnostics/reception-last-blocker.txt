@@ -1,4 +1,4 @@
-source_sha=aab793aa092c7a49c7fb097e9571bbc2c63ee5c1
+source_sha=cf20e757a399a8a2c9969e58a95cbbc2b5d5924e
 workflow=reception
-failed_command=node tools/test_reception_agenda_4836_polish.mjs
+failed_command=python tools/test_reception_sidebar_fiscal_settings_4895.py
 
