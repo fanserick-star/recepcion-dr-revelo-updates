@@ -22,6 +22,32 @@ from reception_tv_voice_selector import inject_control, inject_display
 from reception_tv_speech import turn_voice_wav, surnames_for_queue, VOICE_TEST_SAMPLES
 
 
+
+def _tv_capability_report(data: dict, remote_ip: str) -> dict | None:
+    """Bounded, allow-listed diagnostic only. No patient or turn data."""
+    source = data.get("capabilities")
+    if not isinstance(source, dict):
+        return None
+    caps = {}
+    for key in ("android", "webview", "fully_version"):
+        value = source.get(key)
+        caps[key] = value[:80] if isinstance(value, str) else ""
+    for key in ("native_bridge", "native_tts", "native_volume", "native_brightness", "browser_tts"):
+        caps[key] = source.get(key) is True
+    for key in ("h264", "vp9", "av1"):
+        value = source.get(key)
+        caps[key] = value if value in ("maybe", "probably") else ""
+    for key in ("width", "height", "viewport_width", "viewport_height", "pixel_ratio"):
+        value = source.get(key)
+        limit = 10 if key == "pixel_ratio" else 16384
+        caps[key] = value if type(value) in (int, float) and 0 < value <= limit else 0
+    voices = data.get("voices")
+    voices = [v for v in voices[:64] if isinstance(v, dict)] if isinstance(voices, list) else []
+    return {"capabilities": caps, "remote_ip": remote_ip,
+            "voice_count": len(voices),
+            "spanish_voice_count": sum(isinstance(v.get("lang"), str) and v["lang"].lower().startswith("es") for v in voices)}
+
+
 def build_handler(service):
     class Handler(BaseHTTPRequestHandler):
         server_version = "DrReveloTV/1.2"
@@ -93,6 +119,15 @@ def build_handler(service):
                 return self._send_json(200, service.live_snapshot())
             if path == "/api/test-state":
                 return self._send_json(200, service.test_snapshot())
+            if path == "/api/tv/capabilities":
+                if not self._require_control():
+                    return
+                with service.lock:
+                    report = getattr(service, "_tv_compatibility_report", None)
+                if not report:
+                    return self._send_json(200, {"capabilities": None, "fresh": False})
+                age = max(0, int(time.monotonic() - report[0]))
+                return self._send_json(200, {**report[1], "age_seconds": age, "fresh": age <= 35})
             if path == "/api/voice-settings":
                 if not self._require_control():
                     return
@@ -217,7 +252,15 @@ def build_handler(service):
             # No modifica turnos, pacientes ni estados clínicos.
             if path == "/api/tv/voices":
                 try:
-                    return self._send_json(200, service.report_tv_voices(self._json_body()))
+                    data = self._json_body()
+                    # Reuse existing LAN heartbeat; never modify call or voice settings.
+                    # Ignore control-PC browser diagnostics so it cannot replace the TV report.
+                    if not _is_loopback(self._remote_ip()):
+                        report = _tv_capability_report(data, self._remote_ip())
+                        if report is not None:
+                            with service.lock:
+                                service._tv_compatibility_report = (time.monotonic(), report)
+                    return self._send_json(200, service.report_tv_voices(data))
                 except Exception as exc:
                     return self._send_json(400, {"ok": False, "error": str(exc)[:180]})
 
