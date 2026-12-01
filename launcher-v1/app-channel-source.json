@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV: diagnóstico local de Android, WebView, voces, resolución y códecs; incluye logo nítido y retirada de leyenda inferior de 5.0.25. Sin cambios de lógica de llamados."
+  "notes": "TV: diagnóstico local de Android, WebView, voces, resolución y códecs; incluye logo nítido y retirada de leyenda inferior de 5.0.25. Sin cambios de lógica de llamados. Validación de recursos vinculada a la versión canónica."
 }
