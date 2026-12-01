@@ -182,6 +182,8 @@ def build_handler(service):
                 if _is_loopback(self._remote_ip()):
                     return self._send_text(403, "Abre esta página solo en el televisor")
                 with service.lock:
+                    if service.live.get("mode") != "idle" or service.live.get("waiting_count"):
+                        return self._send_text(409, "Pruebas solo con sala sin turnos activos")
                     token = secrets.token_hex(24)
                     service._native_lab = {"token": token, "ip": self._remote_ip(),
                         "expires": time.monotonic() + 600, "seen": 0, "voices": [],
@@ -346,7 +348,8 @@ def build_handler(service):
                     lab = getattr(service, "_native_lab", {})
                     token = data.get("token")
                     valid = bool(lab and now < lab["expires"] and lab["ip"] == self._remote_ip()
-                                 and isinstance(token, str) and secrets.compare_digest(token, lab["token"]))
+                                 and isinstance(token, str) and re.fullmatch(r"[0-9a-f]{48}", token)
+                                 and secrets.compare_digest(token, lab["token"]))
                     if valid:
                         raw = data.get("voices")
                         lab["voices"] = [v for v in raw[:64] if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.-]{2,100}", v)] if isinstance(raw, list) else []
