@@ -1,4 +1,4 @@
-source_sha=cf20e757a399a8a2c9969e58a95cbbc2b5d5924e
+source_sha=d1a43cc069e7a95e8971805ed6ccd7db281f7aaf
 workflow=reception
-failed_command=python tools/test_reception_sidebar_fiscal_settings_4895.py
+failed_command=node tools/test_reception_billing_compact_4844.mjs
 
