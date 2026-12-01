@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.24",
-  "app_version": "5.0.24",
-  "runtime_version": "5.0.24",
+  "version": "5.0.25",
+  "app_version": "5.0.25",
+  "runtime_version": "5.0.25",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
