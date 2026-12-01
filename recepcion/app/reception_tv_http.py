@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import re
+import secrets
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler
@@ -48,6 +50,71 @@ def _tv_capability_report(data: dict, remote_ip: str) -> dict | None:
             "spanish_voice_count": sum(isinstance(v.get("lang"), str) and v["lang"].lower().startswith("es") for v in voices)}
 
 
+
+NATIVE_LAB_PAGE = r"""<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prueba nativa Google TV</title><style>body{background:#f4f8fb;color:#163b53;font:24px Arial;text-align:center;padding:8vh 5vw}h1{font-size:42px}p{line-height:1.5}</style><h1>Google TV · Pruebas nativas</h1><p>Modo de prueba, sin llamados reales ni publicidad.</p><p id="status">Conectando…</p><p>Al finalizar, desactiva la interfaz PLUS y regresa a /TV.</p><script>
+(()=> {
+ const token="__SESSION__", status=document.getElementById('status');
+ let voices=[], message='Interfaz no disponible', busy=false, originalVolume=null;
+ const api=()=>window.fully;
+ function has(name){try{return !!api()&&typeof api()[name]==='function'}catch(_){return false}}
+ function show(text){message=text;status.textContent=text}
+ function clean(v){return typeof v==='string'&&/^[A-Za-z0-9_.-]{2,100}$/.test(v)?v:''}
+ window.nativeInfo=function(raw){
+   try{
+     const info=typeof raw==='string'?JSON.parse(raw):raw, out=new Set();
+     function walk(node,depth,inVoices){
+       if(depth>6||out.size>=64||!node)return;
+       if(typeof node==='string'){if(inVoices&&clean(node))out.add(node);return}
+       if(Array.isArray(node)){node.slice(0,128).forEach(x=>walk(x,depth+1,inVoices));return}
+       if(typeof node==='object'){
+         if(inVoices&&clean(node.name))out.add(node.name);
+         Object.keys(node).slice(0,128).forEach(k=>{if(/voices/i.test(k))walk(node[k],depth+1,true);else if(typeof node[k]==='object')walk(node[k],depth+1,inVoices)});
+       }
+     }
+     walk(info,0,false);voices=[...out];show('Motor inicializado · '+voices.length+' voces enumeradas');
+   }catch(_){show('Motor responde; formato de inventario no reconocido')}
+ };
+ window.nativeSpeechDone=()=>show('Motor notificó fin de la prueba; confirma que se escuchó');
+ window.nativeSpeechError=()=>show('Motor informó un error de síntesis');
+ try{
+   if(has('getAudioVolume'))originalVolume=api().getAudioVolume(3);
+   if(has('bind')){
+     api().bind('ttsInitSuccess','window.nativeInfo("$info");');
+     api().bind('ttsUtteranceDone','window.nativeSpeechDone();');
+     api().bind('ttsUtteranceError','window.nativeSpeechError();');
+   }
+   if(has('initTts')){show('Inicializando motor de voz…');api().initTts()}
+   else if(has('textToSpeech'))show('Interfaz de voz detectada; lista no disponible');
+ }catch(_){show('No se pudo inicializar la interfaz nativa')}
+ function execute(cmd){
+   try{
+     if(cmd.action==='speak'&&has('textToSpeech')){
+       show('Prueba de voz solicitada; escucha la TV');
+       api().textToSpeech('Esta es una prueba de voz del consultorio. Bienvenidos.',cmd.value);
+     }else if(cmd.action==='volume'&&has('setAudioVolume')&&originalVolume!==null){
+       api().setAudioVolume(cmd.value,3);show('Volumen solicitado: '+cmd.value+' %; verifica en la TV');
+     }else if(cmd.action==='brightness'&&has('setScreenBrightness')){
+       api().setScreenBrightness(Math.round(cmd.value*255/100));show('Brillo solicitado: '+cmd.value+' %; verifica en la TV');
+     }else if(cmd.action==='restore'){
+       if(has('setAudioVolume')&&originalVolume!==null)api().setAudioVolume(originalVolume,3);
+       if(has('setScreenBrightness'))api().setScreenBrightness(-1);
+       show('Restauración solicitada: volumen inicial y brillo predeterminado');
+     }else show('La función no está disponible o no se pudo leer el volumen inicial');
+   }catch(_){show('La interfaz rechazó la operación; revisa permisos')}
+ }
+ async function poll(){
+   if(busy)return;busy=true;
+   try{
+     const r=await fetch('/api/tv/native/poll',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,voices,message,bridge:has('textToSpeech')})});
+     if(!r.ok){show('Sesión terminada. Desactiva PLUS y vuelve a /TV.');clearInterval(timer);return}
+     const d=await r.json();if(d.command)execute(d.command);
+   }catch(_){status.textContent='Sin conexión local; reconectando…'}finally{busy=false}
+ }
+ const timer=setInterval(poll,1500);poll();
+})();
+</script></html>"""
+
+
 def build_handler(service):
     class Handler(BaseHTTPRequestHandler):
         server_version = "DrReveloTV/1.2"
@@ -74,6 +141,8 @@ def build_handler(service):
             self.send_response(status)
             self.send_header("Content-Type", ctype)
             self.send_header("Cache-Control", cache)
+            if urllib.parse.urlsplit(self.path).path == "/TV-NATIVA":
+                self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             try:
@@ -109,6 +178,28 @@ def build_handler(service):
                 if not CONTROL_PATH.is_file():
                     return self._send_text(503, "Panel TV no instalado")
                 return self._send(200, inject_control(CONTROL_PATH.read_bytes()), "text/html; charset=utf-8")
+            if path == "/TV-NATIVA":
+                if _is_loopback(self._remote_ip()):
+                    return self._send_text(403, "Abre esta página solo en el televisor")
+                with service.lock:
+                    if service.live.get("mode") != "idle" or service.live.get("waiting_count"):
+                        return self._send_text(409, "Pruebas solo con sala sin turnos activos")
+                    token = secrets.token_hex(24)
+                    service._native_lab = {"token": token, "ip": self._remote_ip(),
+                        "expires": time.monotonic() + 600, "seen": 0, "voices": [],
+                        "message": "Esperando TV", "bridge": False, "pending": None}
+                return self._send(200, NATIVE_LAB_PAGE.replace("__SESSION__", token).encode("utf-8"), "text/html; charset=utf-8")
+            if path == "/api/tv/native/status":
+                if not self._require_control():
+                    return
+                now = time.monotonic()
+                with service.lock:
+                    lab = getattr(service, "_native_lab", {})
+                    active = bool(lab and now < lab["expires"] and now - lab["seen"] < 8)
+                    result = {"active": active, "message": lab.get("message", "") if active else "",
+                              "voices": list(lab.get("voices", [])) if active else [],
+                              "voice_count": len(lab.get("voices", [])) if active else 0}
+                return self._send_json(200, result)
             if path in {"/TV", "/TV-PRUEBAS"}:
                 if not DISPLAY_PATH.is_file():
                     return self._send_text(503, "Pantalla TV no instalada")
@@ -248,7 +339,33 @@ def build_handler(service):
             path = parts.path
             query = urllib.parse.parse_qs(parts.query)
 
-            # Única escritura permitida desde la TV: informar las voces que su navegador ofrece.
+            if path == "/api/tv/native/poll":
+                if not self.headers.get("Content-Type", "").startswith("application/json"):
+                    return self._send_json(415, {"ok": False})
+                data = self._json_body()
+                now = time.monotonic()
+                with service.lock:
+                    lab = getattr(service, "_native_lab", {})
+                    token = data.get("token")
+                    valid = bool(lab and now < lab["expires"] and lab["ip"] == self._remote_ip()
+                                 and isinstance(token, str) and re.fullmatch(r"[0-9a-f]{48}", token)
+                                 and secrets.compare_digest(token, lab["token"]))
+                    if valid:
+                        raw = data.get("voices")
+                        lab["voices"] = [v for v in raw[:64] if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.-]{2,100}", v)] if isinstance(raw, list) else []
+                        lab["seen"] = now
+                        lab["bridge"] = data.get("bridge") is True
+                        lab["message"] = str(data.get("message") or "")[:180]
+                        command = lab.pop("pending", None)
+                        if command and now >= command["expires"]:
+                            command = None
+                        if not lab["bridge"]:
+                            command = None
+                if not valid:
+                    return self._send_json(403, {"ok": False})
+                return self._send_json(200, {"command": command})
+
+            # Informe de voces desde la TV, sin modificar estados clínicos.
             # No modifica turnos, pacientes ni estados clínicos.
             if path == "/api/tv/voices":
                 try:
@@ -267,6 +384,33 @@ def build_handler(service):
             if not self._require_control():
                 return
             try:
+                if path == "/api/tv/native/command":
+                    if not self.headers.get("Content-Type", "").startswith("application/json"):
+                        return self._send_json(415, {"ok": False, "error": "JSON requerido"})
+                    data = self._json_body()
+                    action, value = data.get("action"), data.get("value")
+                    now = time.monotonic()
+                    with service.lock:
+                        lab = getattr(service, "_native_lab", {})
+                        if not lab or now >= lab["expires"] or now - lab["seen"] >= 8 or not lab["bridge"]:
+                            raise ValueError("Abre la sesión de prueba nativa con PLUS activo")
+                        if action == "speak":
+                            if not isinstance(value, str) or value not in ["es_EC", "es_US", "es_MX", "es_ES", *lab["voices"]]:
+                                raise ValueError("Voz no enumerada")
+                        elif action == "volume":
+                            if type(value) is not int or not 10 <= value <= 80:
+                                raise ValueError("Volumen permitido: 10–80")
+                        elif action == "brightness":
+                            if type(value) is not int or not 25 <= value <= 100:
+                                raise ValueError("Brillo permitido: 25–100")
+                        elif action == "restore":
+                            value = 0
+                        else:
+                            raise ValueError("Operación no permitida")
+                        if lab.get("pending") and now < lab["pending"]["expires"]:
+                            raise ValueError("Hay una orden pendiente")
+                        lab["pending"] = {"action": action, "value": value, "expires": now + 6}
+                    return self._send_json(200, {"ok": True})
                 if path == "/api/display-mode":
                     data = self._json_body()
                     return self._send_json(200, service.set_display_mode(data.get("mode")))

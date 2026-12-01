@@ -180,6 +180,33 @@ CONTROL_VOICE_UI = r"""
    el('voiceSampleTest').onclick=()=>save('sample');
  }
 
+
+ function nativeLab(){
+   const c=document.createElement('div');c.className='card';c.id='tvNativeLab';
+   c.innerHTML='<h2>Google TV · Laboratorio de voz y controles</h2><p>Pruebas aisladas, solo fuera del horario de atención. Cierra otras pestañas de Fully y abre en la TV la ruta /TV-NATIVA del mismo servidor. Habilita temporalmente la interfaz PLUS y limita la navegación a este servidor local. Al terminar, desactiva PLUS y vuelve a /TV.</p><p id="tvNativeState" role="status">Sin sesión de prueba.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><label>Idioma / voz<select id="tvNativeVoice"><option value="es_EC">Español Ecuador</option><option value="es_US">Español EE. UU.</option><option value="es_MX">Español México</option><option value="es_ES">Español España</option></select></label><label>Volumen multimedia (10–80 %)<input type="number" min="10" max="80" value="50" id="tvNativeVolume"></label><label>Brillo de ventana (25–100 %)<input type="number" min="25" max="100" value="75" id="tvNativeBrightness"></label></div><div class="buttons"><button id="tvNativeRefresh">Consultar voces / estado</button><button id="tvNativeSpeak" class="green">Probar voz nativa</button><button id="tvNativeSetVolume">Aplicar volumen</button><button id="tvNativeSetBrightness">Probar brillo</button><button id="tvNativeRestore">Restaurar controles</button></div><p class="help">Solo se pronuncia una frase ficticia. La voz de los turnos reales no se cambia. Los controles requieren licencia/permisos y confirmación física; el brillo de ventana puede no afectar al panel de la TV.</p>';
+   (document.querySelector('.wrap')||document.body).appendChild(c);
+   let busy=false;
+   function status(){return request('/api/tv/native/status').then(d=>{
+     el('tvNativeState').textContent=d.active?('Sesión de prueba activa · '+(d.message||'Conectada')+' · '+(d.voice_count||0)+' voces detectadas'):'Sin sesión activa. Abre /TV-NATIVA en la TV.';
+     const sel=el('tvNativeVoice'),prior=sel.value;
+     [...sel.options].filter(o=>o.dataset.native==='1').forEach(o=>o.remove());
+     (d.voices||[]).forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;o.dataset.native='1';sel.appendChild(o)});
+     if([...sel.options].some(o=>o.value===prior))sel.value=prior;
+   })}
+   function send(action,value){
+     if(busy)return;busy=true;
+     request('/api/tv/native/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})}).then(d=>{
+       el('tvNativeState').textContent=d.ok?'Orden enviada; confirma el resultado en la TV.':(d.error||'No disponible');
+       if(d.ok)setTimeout(()=>status().catch(()=>{}),1800);
+     }).catch(()=>{el('tvNativeState').textContent='No se pudo enviar la orden local.'}).finally(()=>{busy=false});
+   }
+   el('tvNativeRefresh').onclick=()=>status().catch(()=>{});
+   el('tvNativeSpeak').onclick=()=>send('speak',el('tvNativeVoice').value);
+   el('tvNativeSetVolume').onclick=()=>send('volume',Number(el('tvNativeVolume').value));
+   el('tvNativeSetBrightness').onclick=()=>send('brightness',Number(el('tvNativeBrightness').value));
+   el('tvNativeRestore').onclick=()=>send('restore',0);
+   status().catch(()=>{});
+ }
  function diagnostics(){
    if(el('tvCompatibilityCard'))return;
    const c=document.createElement('div');c.className='card';c.id='tvCompatibilityCard';
@@ -224,7 +251,7 @@ CONTROL_VOICE_UI = r"""
    const payload={voice_uri:el('voiceSelect').value,windows_voice_name:el('windowsVoiceSelect').value,announce_surnames:el('voiceAnnounceSurnames').checked,rate:Number(el('voiceRate').value)/100,pitch:Number(el('voicePitch').value)/100};
    request('/api/voice/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(d=>{render(d);if(testing)return request('/api/voice/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:6,sample:sample})})}).then(x=>{if(testing&&x&&x.ok){el('voiceStatus').className='voicestatus ok';el('voiceStatus').textContent=sample?'Prueba de apellidos ficticios enviada: “Turno número seis, '+selectedLabel+', por favor pasar a consulta.”':'Prueba enviada a la TV: “Turno número seis, por favor pasar a consulta.”'}}).catch(e=>alert(String(e)));
  }
- card();diagnostics();load();
+ card();diagnostics();nativeLab();load();
 })();
 </script>
 """
