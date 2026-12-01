@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.24",
-  "app_version": "5.0.24",
-  "runtime_version": "5.0.24",
+  "version": "5.0.25",
+  "app_version": "5.0.25",
+  "runtime_version": "5.0.25",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -235,8 +235,8 @@
     "static/reception_new_attention_507.js"
   ],
   "notes": {
-    "purpose": "Recepción 5.0.22: habilitar los miércoles desde las 08:00 en Recepción, agenda web y autoagendamiento. Conserva almuerzo, cierre, solapamientos, citas y demás funciones.",
-    "previous_version": "5.0.23",
+    "purpose": "Recepción 5.0.25: mejora visual exclusiva de la TV; isotipo vectorial y retirada de leyenda inferior.",
+    "previous_version": "5.0.24",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
