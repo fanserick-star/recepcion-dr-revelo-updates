@@ -157,10 +157,11 @@ CONTROL_VOICE_UI = r"""
  function card(){
    const host=el('test')||document.querySelector('.wrap')||document.body;if(el('voiceCard'))return;
    const c=document.createElement('div');c.className='card';c.id='voiceCard';
-   c.innerHTML='<h2 style="margin-top:0">🗣️ Voz de llamado en el televisor</h2><p class="muted">Para Fully Kiosk se utiliza una voz instalada en Windows (Recepción); Chrome puede usar voces del navegador. Los cambios se guardan sin alterar los pacientes ni los turnos.</p><div class="voicegrid"><label>Voz del navegador (Chrome)<select id="voiceSelect"><option value="">Automática · mejor voz en español disponible</option></select></label><label>Velocidad <span id="voiceRateLabel">90%</span><input id="voiceRate" type="range" min="60" max="130" step="5" value="90"></label><label>Tono <span id="voicePitchLabel">100%</span><input id="voicePitch" type="range" min="70" max="130" step="5" value="100"></label></div><div class="buttons"><button class="primary" id="voiceSave">💾 Guardar voz</button><button class="green" id="voiceTest">🔊 Probar voz en TV</button><button id="voiceRefresh">↻ Actualizar voces</button></div><div class="voicestatus" id="voiceStatus">Esperando información del televisor…</div><div class="help">Puedes probar la voz con un número o con apellidos ficticios sin crear pacientes. En la TV se conserva el número visible: los apellidos solo se oyen. Esta prueba no cambia los turnos ni la configuración de privacidad de pacientes reales.</div>';
-   host.appendChild(c);
+   c.innerHTML='<h2 style="margin-top:0">🗣️ Voz de llamado en el televisor</h2><p class="muted">La APK utiliza la voz de Windows (Recepción) para los llamados con apellidos. Ajusta velocidad, tono y voz.</p><div class="voicegrid"><label>Voz del navegador (Chrome)<select id="voiceSelect"><option value="">Automática · mejor voz en español disponible</option></select></label><label>Velocidad <span id="voiceRateLabel">90%</span><input id="voiceRate" type="range" min="60" max="130" step="5" value="90"></label><label>Tono <span id="voicePitchLabel">100%</span><input id="voicePitch" type="range" min="70" max="130" step="5" value="100"></label></div><div class="buttons"><button class="primary" id="voiceSave">💾 Guardar voz</button><button class="green" id="voiceTest">🔊 Probar voz en TV</button><button id="voiceRefresh">↻ Actualizar voces</button></div><div class="voicestatus" id="voiceStatus">Esperando información del televisor…</div><div class="help">Para estas pruebas de voz específicas usa el modo publicidad. Para comprobar la ventana y el audio sobre Zapping usa Llamar turno en Ajustes y pruebas. En la TV se conserva el número visible: los apellidos solo se oyen. Esta prueba no cambia los turnos ni la configuración de privacidad de pacientes reales.</div>';
+   const details=document.createElement('details');details.className='card advanced';const summary=document.createElement('summary');summary.textContent='Configuración de voz y apellidos';details.appendChild(summary);details.appendChild(c);c.style.cssText='border:0!important;box-shadow:none!important;padding:4px!important;margin:0';host.appendChild(details);
    const fallbackLabel=document.createElement('label');
-   fallbackLabel.innerHTML='<b>Voz de Windows (Fully Kiosk)</b><select id="windowsVoiceSelect"><option value="">Automática · voz disponible en Recepción</option></select>';
+   fallbackLabel.innerHTML='<b>Voz de Recepción (Windows)</b><select id="windowsVoiceSelect"><option value="">Automática · voz disponible en Recepción</option></select>';
+   el('voiceSelect').parentElement.style.display='none';
    const grid=c.querySelector('.voicegrid');
    if(grid)grid.insertBefore(fallbackLabel,grid.firstChild);
    const privacy=document.createElement('label');
@@ -239,7 +240,7 @@ CONTROL_VOICE_UI = r"""
    el('voiceRate').value=Math.round(Number((d.config||{}).rate||.9)*100);el('voiceRateLabel').textContent=el('voiceRate').value+'%';
    el('voicePitch').value=Math.round(Number((d.config||{}).pitch||1)*100);el('voicePitchLabel').textContent=el('voicePitch').value+'%';
    const st=el('voiceStatus');
-   if(!d.tv_voice_supported){st.className='voicestatus'+(windowsItems.length?' ok':'');st.textContent=windowsItems.length?'Fully Kiosk usa una voz de Windows en Recepción · '+windowsItems.length+' voz(es) detectada(s). Velocidad y tono ajustables.':'No se enumeraron voces de Windows. El sonido actual conserva la voz automática; si instalas otras voces en Windows, reinicia Recepción.'}
+   if(!d.tv_voice_supported){st.className='voicestatus'+(windowsItems.length?' ok':'');st.textContent=windowsItems.length?'Dr. Revelo TV utiliza la voz de Recepción · '+windowsItems.length+' voz(es) detectada(s). Velocidad y tono ajustables.':'No se enumeraron voces de Windows. El sonido actual conserva la voz automática; si instalas otras voces en Windows, reinicia Recepción.'}
    else{st.className='voicestatus ok';st.textContent='TV detectada · '+all.length+' voz(es), '+spanish.length+' en español.'}
  }
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -251,7 +252,7 @@ CONTROL_VOICE_UI = r"""
    const payload={voice_uri:el('voiceSelect').value,windows_voice_name:el('windowsVoiceSelect').value,announce_surnames:el('voiceAnnounceSurnames').checked,rate:Number(el('voiceRate').value)/100,pitch:Number(el('voicePitch').value)/100};
    request('/api/voice/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).then(d=>{render(d);if(testing)return request('/api/voice/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({turn:6,sample:sample})})}).then(x=>{if(testing&&x&&x.ok){el('voiceStatus').className='voicestatus ok';el('voiceStatus').textContent=sample?'Prueba de apellidos ficticios enviada: “Turno número seis, '+selectedLabel+', por favor pasar a consulta.”':'Prueba enviada a la TV: “Turno número seis, por favor pasar a consulta.”'}}).catch(e=>alert(String(e)));
  }
- card();diagnostics();nativeLab();load();
+ card();load();
 })();
 </script>
 """

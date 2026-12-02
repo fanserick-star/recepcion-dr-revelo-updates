@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
     private boolean allowed(Uri uri){return uri!=null && (origin+"/TV").equals(uri.toString());}
     private void screen(){
         activeOrigin=origin;destroyWeb();web=new WebView(this);web.setBackgroundColor(Color.WHITE);
-        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.0");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.1");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){return r.isForMainFrame()&&!allowed(r.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return !allowed(Uri.parse(url));}
@@ -140,7 +140,7 @@ public final class MainActivity extends Activity {
         if(!Settings.canDrawOverlays(this)){
             new AlertDialog.Builder(this).setTitle("Permiso para mostrar turnos").setMessage("Activa el permiso de superposición de Dr. Revelo TV, si Google TV lo permite. Vuelve y elige Televisión de nuevo. Si no existe el permiso, usa publicidad y turnos.").setPositiveButton("Abrir ajustes",(d,w)->{try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}catch(Exception e){Toast.makeText(this,"La TV no ofrece este permiso",Toast.LENGTH_LONG).show();}}).setNegativeButton("Cancelar",null).show();return;
         }
-        new AlertDialog.Builder(this).setTitle("Modo televisión · piloto").setMessage("Cierra Fully Kiosk antes de continuar. Se intentará abrir Zapping automáticamente. Si no está disponible, ábrelo desde Google TV. Los llamados se muestran solo si la TV admite el permiso. Vuelve a abrir Dr. Revelo TV para detener los avisos en segundo plano.").setPositiveButton("Activar",(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Modo TV con ventana").setMessage("Cierra Fully Kiosk antes de continuar. Se intentará abrir Zapping automáticamente. Si no está disponible, ábrelo desde Google TV. Los llamados se muestran solo si la TV admite el permiso. Vuelve a abrir Dr. Revelo TV para detener los avisos en segundo plano.").setPositiveButton("Activar",(d,w)->{
             enterTvMode();
         }).setNegativeButton("Cancelar",null).show();
     }
@@ -148,5 +148,5 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();remoteStart();if(updater!=null)updater.resume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
     @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}remoteStop();if(updater!=null)updater.pause();super.onPause();}
     @Override protected void onDestroy(){remoteStop();if(updater!=null)updater.close();destroyWeb();super.onDestroy();}
-    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","Televisión / Zapping (experimental)","Cambiar último número de IP","Buscar actualización","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","TV con ventana · Zapping","Cambiar último número de IP","Buscar actualización","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
 }
