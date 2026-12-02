@@ -37,6 +37,7 @@ public final class OverlayService extends Service {
     private long seq=-1;
     private boolean baseline=false;
     private String origin;
+    private long nextDiscovery=0;
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int id){
         if(running)return START_NOT_STICKY;
@@ -59,6 +60,7 @@ public final class OverlayService extends Service {
         try{
             if(!Settings.canDrawOverlays(this)){main.post(this::stopSelf);return;}
             JSONObject s=TvCommands.snapshot(origin);
+            if(!LanDiscovery.matches(this,s))throw new IOException("Different Reception identity");
             String command=TvCommands.consume(this,s);
             if("advertising".equals(command)){
                 main.post(()->{
@@ -95,7 +97,9 @@ public final class OverlayService extends Service {
             JSONObject audioConfig=s.optJSONObject("call_audio");
             int voicePercent=audioConfig==null?150:Math.max(0,Math.min(200,audioConfig.optInt("voice",150)));
             main.post(()->{fallbackVoicePercent=voicePercent;showCall(turn,bell,voice,test);});
-        }catch(Exception e){baseline=false;main.post(()->{clearCall();showBadge("Sin conexión");});}
+        }catch(Exception e){baseline=false;main.post(()->{clearCall();showBadge("Sin conexión");});
+            long now=android.os.SystemClock.elapsedRealtime();if(running&&now>=nextDiscovery){nextDiscovery=now+30000;LanDiscovery.Match m=LanDiscovery.find(this,origin,true);if(m!=null&&running){origin=m.base;LanDiscovery.remember(this,m.base,m.id);}}
+        }
     }
     private void showBadge(String value){
         if(!running||!Settings.canDrawOverlays(this))return;

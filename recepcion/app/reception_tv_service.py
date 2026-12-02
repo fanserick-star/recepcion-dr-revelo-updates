@@ -33,6 +33,9 @@ class TVTurnService(TVMediaMixin):
         self.bell_audit = []  # last 100 bell requests, no patient names or identifiers
         self.test_bell_until = 0.0
         self.config = self._load_config()
+        if not self.config.get("tv_installation_id"):
+            self.config["tv_installation_id"] = uuid.uuid4().hex
+            self._save_config()
         self.live = {
             "mode": "idle",
             "turn": None,
@@ -192,6 +195,7 @@ class TVTurnService(TVMediaMixin):
         out["display_mode"] = mode
         out["test_mode"] = mode == "test"
         with self.lock:
+            out["tv_installation_id"] = self.config["tv_installation_id"]
             out["call_audio"] = self.call_audio_settings()
             command = getattr(self, "_tv_presentation_command", {})
             out["tv_presentation_command"] = dict(command) if time.monotonic() < command.get("expires", 0) else {}

@@ -1,0 +1,84 @@
+name: Publish signed Dr Revelo TV 0.3.3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-tv-033.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: reception-tv-release
+  cancel-in-progress: false
+jobs:
+  signed-release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Require permanent signing identity
+        env:
+          KEY_B64: ${{ secrets.TV_SIGNING_KEYSTORE_B64 }}
+          TV_STORE_PASSWORD: ${{ secrets.TV_STORE_PASSWORD }}
+          TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEY_B64" || -z "$TV_STORE_PASSWORD" || -z "$TV_KEY_PASSWORD" || -z "$TV_KEY_ALIAS" ]]; then
+            echo "::error::Configure permanent TV signing secrets before publishing. Never publish a random test key."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$KEY_B64" | base64 --decode > "$RUNNER_TEMP/tv-signing.jks"
+          test -s "$RUNNER_TEMP/tv-signing.jks"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 11076708
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Compile permanently signed APK
+        env:
+          TV_STORE_PASSWORD: ${{ secrets.TV_STORE_PASSWORD }}
+          TV_KEY_PASSWORD: ${{ secrets.TV_KEY_PASSWORD }}
+          TV_KEY_ALIAS: ${{ secrets.TV_KEY_ALIAS }}
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Missing SDK}}"
+          export TV_SIGNING_KEYSTORE="$RUNNER_TEMP/tv-signing.jks"
+          bash tv-android/build.sh
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --verbose tv-android/build/out/dr-revelo-tv.apk
+          old_cert=$("$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs recepcion/app/dr-revelo-tv.apk | grep -F 'Signer #1 certificate SHA-256 digest:')
+          new_cert=$("$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs tv-android/build/out/dr-revelo-tv.apk | grep -F 'Signer #1 certificate SHA-256 digest:')
+          test -n "$old_cert" && test "$old_cert" = "$new_cert"
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" dump badging tv-android/build/out/dr-revelo-tv.apk | grep -F "versionCode='6' versionName='0.3.3'"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Package and validate release
+        run: |
+          python tools/test_tv_startup_reconnect_033.py
+          python tools/test_tv_call_audio_gain.py
+          node tools/test_tv_display_javascript.mjs
+          python tools/package_tv_033.py tv-android/build/out/dr-revelo-tv.apk
+          python tools/validate_reception_runtime_layout.py recepcion/app
+          python tools/test_reception_canonical_source.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add recepcion/app/dr-revelo-tv.apk recepcion/app/reception_tv_http.py recepcion/app/static/index.html recepcion/app/update_manifest.json recepcion/app/recepcion-version.json launcher-v1/app-channel-source.json
+          git commit -m "Recepción 5.0.34: signed TV 0.3.3"
+          git push origin HEAD:main
+      - name: Publish validated launcher channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-reception-app-channel.yml --ref main
+      - name: Remove signing file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/tv-signing.jks"

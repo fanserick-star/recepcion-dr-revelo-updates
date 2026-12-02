@@ -64,7 +64,7 @@ final class TvUpdater {
                 long size=m.optLong("bytes",0);
                 if(v<=installed){message="Dr. Revelo TV está actualizado";}
                 else if(!m.optBoolean("available")||!sha.matches("[0-9a-f]{64}")||size<1||size>20000000L){message="Paquete no disponible";}
-                else if(!idle(base)){message="Actualización disponible; se realizará con la sala libre";}
+                else if(!manual&&!idle(base)){message="Actualización disponible; se realizará con la sala libre";}
                 else {
                     HttpURLConnection c=connection(base+"/TV-APK/download");
                     MessageDigest digest=MessageDigest.getInstance("SHA-256");long total=0;
@@ -74,7 +74,7 @@ final class TvUpdater {
                         }
                     }finally{c.disconnect();}
                     if(total!=size||!sha.equals(hex(digest.digest()))||!sameSignature(tmp,v)){tmp.delete();message="Actualización rechazada: firma o integridad no válida";}
-                    else if(!idle(base)){tmp.delete();message="Sala ocupada; actualización aplazada";}
+                    else if(!manual&&!idle(base)){tmp.delete();message="Sala ocupada; actualización aplazada";}
                     else{File f=new File(dir,"verified.apk");if(f.exists()&&!f.delete())throw new IOException("cache");if(!tmp.renameTo(f))throw new IOException("cache");ready=f;found=v;}
                 }
             }catch(Exception e){tmp.delete();android.util.Log.w("ReveloTV","Update check failed",e);}
@@ -83,16 +83,16 @@ final class TvUpdater {
                 if(apk==null){note(msg,manual);return;}
                 if(!manual&&offered==version)return;offered=version;
                 new AlertDialog.Builder(activity).setTitle("Actualización lista")
-                .setMessage("La nueva APK está verificada. Instálala únicamente cuando la sala esté libre.")
-                .setPositiveButton("Instalar",(d,w)->install(base,apk,version))
+                .setMessage(manual?"APK verificada. Puedes forzar la instalación aunque la sala esté ocupada. Durante la instalación no se mostrarán ni oirán los llamados. Coordina primero con el doctor.":"La nueva APK está verificada. Instálala únicamente cuando la sala esté libre.")
+                .setPositiveButton(manual?"Forzar instalación":"Instalar",(d,w)->install(base,apk,version,manual))
                 .setNegativeButton("Más tarde",null).show();
             });
         });
     }
-    private void install(String base,File apk,int version){
+    private void install(String base,File apk,int version,boolean force){
         if(!active||closed||busy||!base.equals(activity.server()))return;
         busy=true;
-        work.execute(()->{boolean ok=false;try{ok=idle(base)&&sameSignature(apk,version);}catch(Exception ignored){}
+        work.execute(()->{boolean ok=false;try{ok=(force||idle(base))&&sameSignature(apk,version);}catch(Exception ignored){}
             final boolean safe=ok;main.post(()->{busy=false;if(!active||closed)return;
                 if(!safe||!base.equals(activity.server())){note("Actualización aplazada: sala ocupada o paquete inválido",true);return;}
                 try{
