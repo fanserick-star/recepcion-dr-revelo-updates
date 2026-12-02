@@ -22,7 +22,11 @@ public final class OverlayService extends Service {
     private final Handler main=new Handler(Looper.getMainLooper());
     private ScheduledExecutorService worker;
     private WindowManager windows;
-    private TextView overlay;
+    private TextView overlay, badge;
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private AudioFocusRequest focusRequest;
+    private final Runnable dismissCall=()->clearCall();
     private MediaPlayer player;
     private AudioManager audio;
     private boolean focused;
@@ -43,28 +47,32 @@ public final class OverlayService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         startForeground(22,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Dr. Revelo TV · modo televisión").setContentText("Avisos de turno en segundo plano. Abre Dr. Revelo TV para salir.").setContentIntent(open).setOngoing(true).build());
         windows=(WindowManager)getSystemService(WINDOW_SERVICE);audio=(AudioManager)getSystemService(AUDIO_SERVICE);
+        tts=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&tts!=null){ttsReady=tts.setLanguage(new java.util.Locale("es","EC"))>=0;if(!ttsReady)ttsReady=tts.setLanguage(new java.util.Locale("es"))>=0;}});
         running=true;
         worker=Executors.newSingleThreadScheduledExecutor();
         worker.scheduleWithFixedDelay(this::poll,0,900,TimeUnit.MILLISECONDS);
         return START_NOT_STICKY;
     }
-    private JSONObject snapshot() throws Exception {
-        HttpURLConnection c=(HttpURLConnection)new URL(origin+"/api/display-state?tv=1&t="+System.currentTimeMillis()).openConnection();
-        c.setRequestProperty("User-Agent","DrReveloTV/0.2.0");c.setConnectTimeout(1800);c.setReadTimeout(2000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
-        try{
-            if(c.getResponseCode()!=200)throw new IOException("LAN");
-            try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
-                byte[] block=new byte[4096];int n;
-                while((n=in.read(block))!=-1){if(buf.size()+n>65536)throw new IOException("Oversize");buf.write(block,0,n);}
-                return new JSONObject(new String(buf.toByteArray(),StandardCharsets.UTF_8));
-            }
-        }finally{c.disconnect();}
-    }
     private void poll(){
         if(!running)return;
         try{
             if(!Settings.canDrawOverlays(this)){main.post(this::stopSelf);return;}
-            JSONObject s=snapshot();
+            JSONObject s=TvCommands.snapshot(origin);
+            String command=TvCommands.consume(this,s);
+            if("advertising".equals(command)){
+                main.post(()->{
+                    if(!running)return;
+                    clearCall();clearBadge();
+                    try{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));}
+                    catch(Exception e){android.util.Log.w("ReveloTV","Remote opening blocked",e);}
+                });return;
+            }
+            int current=s.optInt("turn",0), next=s.optInt("next_waiting_turn",0);
+            String mode=s.optString("mode");
+            String badgeText=("test".equals(s.optString("display_mode"))?"PRUEBA · ":"")+
+                (current>0&&!"idle".equals(mode)?"Turno "+String.format(java.util.Locale.US,"%02d",current):
+                next>0?"Próximo "+String.format(java.util.Locale.US,"%02d",next):"Turno —");
+            main.post(()->showBadge(badgeText));
             String b=s.optString("tv_boot_id"), t=s.optString("doctor_call_event_id"), m=s.optString("display_mode");
             long event=s.optLong("event_id",-1);
             boolean live="live".equals(m), test="test".equals(m), online=s.optBoolean("history_online");
@@ -85,7 +93,43 @@ public final class OverlayService extends Service {
             // Synthetic tests are explicitly labelled and never speak a real patient call.
             final String voice=live&&s.optBoolean("sound")?origin+"/api/turn-voice.wav?turn="+turn+"&event="+event:"";
             main.post(()->showCall(turn,bell,voice,test));
-        }catch(Exception e){baseline=false;main.post(this::clearCall);}
+        }catch(Exception e){baseline=false;main.post(()->{clearCall();showBadge("Sin conexión");});}
+    }
+    private void showBadge(String value){
+        if(!running||!Settings.canDrawOverlays(this))return;
+        try{
+            if(badge==null){
+                badge=new TextView(this);badge.setTextSize(18);badge.setTextColor(Color.WHITE);badge.setPadding(20,10,20,10);
+                GradientDrawable bg=new GradientDrawable();bg.setColor(Color.rgb(23,59,89));bg.setCornerRadius(16);badge.setBackground(bg);
+                WindowManager.LayoutParams lp=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
+                    Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
+                lp.gravity=Gravity.BOTTOM|Gravity.RIGHT;lp.x=24;lp.y=24;windows.addView(badge,lp);
+            }
+            badge.setText(value);
+        }catch(Exception e){clearBadge();}
+    }
+    private void clearBadge(){if(badge!=null){try{windows.removeView(badge);}catch(Exception ignored){}badge=null;}}
+    private boolean requestFocus(){
+        if(audio==null)return false;
+        if(Build.VERSION.SDK_INT>=26){
+            focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setOnAudioFocusChangeListener(focusChange,main).build();
+            return audio.requestAudioFocus(focusRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        }
+        return audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+    }
+    private void speakFallback(int turn,boolean test){
+        if(!focused||!ttsReady||tts==null){stopAudio();return;}
+        tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+        tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
+            public void onStart(String id){}
+            public void onDone(String id){main.post(()->stopAudio());}
+            public void onError(String id){main.post(()->stopAudio());}
+        });
+        int result=tts.speak(test?"Prueba de sonido. Turno "+turn+". No acudir.":"Turno "+turn+". Por favor, pasar a consulta.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"revelo");
+        if(result!=android.speech.tts.TextToSpeech.SUCCESS)stopAudio();
     }
     private void showCall(int turn,String bell,String voice,boolean test){
         if(!running||!Settings.canDrawOverlays(this))return;
@@ -98,26 +142,34 @@ public final class OverlayService extends Service {
                 Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
             lp.gravity=Gravity.TOP|Gravity.RIGHT;lp.x=24;lp.y=24;windows.addView(overlay,lp);
-            main.postDelayed(this::clearCall,12000);
-            if(!bell.isEmpty()&&audio!=null)focused=audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            if(focused)play(bell,()->{if(voice.isEmpty())stopAudio();else play(voice,this::stopAudio);});
+            main.postDelayed(dismissCall,15000);
+            if(!bell.isEmpty())focused=requestFocus();
+            if(focused)play(bell,()->{
+                if(test)speakFallback(turn,true);
+                else if(!voice.isEmpty())play(voice,this::stopAudio,()->speakFallback(turn,false));
+                else stopAudio();
+            },()->{
+                if(test)speakFallback(turn,true);
+                else if(!voice.isEmpty())play(voice,this::stopAudio,()->speakFallback(turn,false));
+                else stopAudio();
+            });
         }catch(Exception e){android.util.Log.e("ReveloTV","Overlay unavailable",e);clearCall();}
     }
-    private void play(String url,Runnable done){
+    private void play(String url,Runnable done,Runnable failed){
         if(!running||!focused)return;
         releasePlayer();
         try{
             MediaPlayer p=new MediaPlayer();player=p;
-            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             p.setDataSource(url);
             p.setOnPreparedListener(x->{if(running&&player==x&&focused)x.start();});
             p.setOnCompletionListener(x->{if(player==x){releasePlayer();done.run();}});
-            p.setOnErrorListener((x,a,b)->{if(player==x){releasePlayer();stopAudio();}return true;});
+            p.setOnErrorListener((x,a,b)->{if(player==x){releasePlayer();failed.run();}return true;});
             p.prepareAsync();
-        }catch(Exception e){stopAudio();}
+        }catch(Exception e){releasePlayer();failed.run();}
     }
     private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
-    private void stopAudio(){releasePlayer();if(focused&&audio!=null)audio.abandonAudioFocus(focusChange);focused=false;}
-    private void clearCall(){main.removeCallbacksAndMessages(null);stopAudio();if(overlay!=null){try{windows.removeView(overlay);}catch(Exception ignored){}overlay=null;}}
-    @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();stopForeground(true);super.onDestroy();}
+    private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;}
+    private void clearCall(){main.removeCallbacks(dismissCall);stopAudio();if(overlay!=null){try{windows.removeView(overlay);}catch(Exception ignored){}overlay=null;}}
+    @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();clearBadge();if(tts!=null){tts.shutdown();tts=null;}stopForeground(true);super.onDestroy();}
 }
