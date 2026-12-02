@@ -195,6 +195,7 @@ class TVTurnService(TVMediaMixin):
         out["display_mode"] = mode
         out["test_mode"] = mode == "test"
         with self.lock:
+            out["tv_installation_id"] = self.config["tv_installation_id"]
             out["call_audio"] = self.call_audio_settings()
             command = getattr(self, "_tv_presentation_command", {})
             out["tv_presentation_command"] = dict(command) if time.monotonic() < command.get("expires", 0) else {}
