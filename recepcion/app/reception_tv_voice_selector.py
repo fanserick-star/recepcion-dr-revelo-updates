@@ -98,7 +98,7 @@ DISPLAY_VOICE_SCRIPT = r"""
       const nativeVoices=voices();
       // Chromium WebView 52 in Fully can have no speech engine at all.
       // A self-contained WAV generated on Reception then works in every browser.
-      if(Number(sampleEvent||0)>0||!!(cfg&&cfg.announce_surnames)||!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function'||!nativeVoices.length){
+      if(Number(sampleEvent||0)>0||!!(state&&state.call_audio)||!!(cfg&&cfg.announce_surnames)||!('speechSynthesis' in window)||typeof window.SpeechSynthesisUtterance!=='function'||!nativeVoices.length){
         playReceptionVoice(n,isExamReview,fromCall,sampleEvent);return;
       }
       try{
