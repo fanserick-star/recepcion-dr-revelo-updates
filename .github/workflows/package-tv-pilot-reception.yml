@@ -2,7 +2,7 @@ name: Package verified TV pilot into Reception 5.0.29
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/package-tv-pilot-reception.yml']
+    paths: ['.github/workflows/package-tv-pilot-reception.yml', 'tools/package_tv_pilot_5029.py']
   workflow_dispatch:
 permissions:
   contents: write
