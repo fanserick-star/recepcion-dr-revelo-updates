@@ -62,14 +62,13 @@ public final class OverlayService extends Service {
             if("advertising".equals(command)){
                 main.post(()->{
                     if(!running)return;
-                    clearCall();clearBadge();
                     try{startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));}
                     catch(Exception e){android.util.Log.w("ReveloTV","Remote opening blocked",e);}
                 });return;
             }
             int current=s.optInt("turn",0), next=s.optInt("next_waiting_turn",0);
             String mode=s.optString("mode");
-            String badgeText=("test".equals(s.optString("display_mode"))?"PRUEBA · ":"")+
+            String badgeText="live".equals(s.optString("display_mode"))&&!s.optBoolean("history_online")?"Sin conexión a Historia":("test".equals(s.optString("display_mode"))?"PRUEBA · ":"")+
                 (current>0&&!"idle".equals(mode)?"Turno "+String.format(java.util.Locale.US,"%02d",current):
                 next>0?"Próximo "+String.format(java.util.Locale.US,"%02d",next):"Turno —");
             main.post(()->showBadge(badgeText));
