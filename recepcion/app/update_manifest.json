@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.29",
-  "app_version": "5.0.29",
-  "runtime_version": "5.0.29",
+  "version": "5.0.30",
+  "app_version": "5.0.30",
+  "runtime_version": "5.0.30",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -237,8 +237,8 @@
     "dr-revelo-tv.apk"
   ],
   "notes": {
-    "purpose": "Recepción 5.0.29: incluye APK piloto Android TV por LAN, sin instalación automática.",
-    "previous_version": "5.0.28",
+    "purpose": "TV 0.2.0: pruebas flotantes, IP rápida y actualizador LAN con firma verificada.",
+    "previous_version": "5.0.29",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,

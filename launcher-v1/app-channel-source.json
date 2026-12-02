@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV: incluye APK piloto firmado en el launcher, descarga LAN sin copiar archivos. Fully Kiosk permanece como respaldo; instalación en Google TV requiere confirmación. Sin cambios clínicos ni Neon."
+  "notes": "TV 0.2.0: pruebas flotantes identificadas, cambio rápido de IP y actualizaciones LAN firmadas. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
 }
