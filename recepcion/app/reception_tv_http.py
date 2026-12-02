@@ -188,7 +188,7 @@ def build_handler(service):
                 try:
                     if apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= 20_000_000:
                         candidate = apk.read_bytes()
-                        if len(candidate) <= 20_000_000 and candidate.startswith(b"PK\\x03\\x04"):
+                        if len(candidate) <= 20_000_000 and candidate.startswith(b"PK\x03\x04"):
                             payload = candidate
                 except OSError:
                     pass
