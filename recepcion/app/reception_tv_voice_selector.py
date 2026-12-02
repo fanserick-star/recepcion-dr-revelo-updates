@@ -155,7 +155,7 @@ CONTROL_VOICE_UI = r"""
  function request(url,opts){return fetch(url,Object.assign({cache:'no-store'},opts||{})).then(r=>r.json())}
  function pct(v){return Math.round(Number(v||0)*100)+'%'}
  function card(){
-   const host=document.querySelector('.wrap')||document.body;if(el('voiceCard'))return;
+   const host=el('test')||document.querySelector('.wrap')||document.body;if(el('voiceCard'))return;
    const c=document.createElement('div');c.className='card';c.id='voiceCard';
    c.innerHTML='<h2 style="margin-top:0">🗣️ Voz de llamado en el televisor</h2><p class="muted">Para Fully Kiosk se utiliza una voz instalada en Windows (Recepción); Chrome puede usar voces del navegador. Los cambios se guardan sin alterar los pacientes ni los turnos.</p><div class="voicegrid"><label>Voz del navegador (Chrome)<select id="voiceSelect"><option value="">Automática · mejor voz en español disponible</option></select></label><label>Velocidad <span id="voiceRateLabel">90%</span><input id="voiceRate" type="range" min="60" max="130" step="5" value="90"></label><label>Tono <span id="voicePitchLabel">100%</span><input id="voicePitch" type="range" min="70" max="130" step="5" value="100"></label></div><div class="buttons"><button class="primary" id="voiceSave">💾 Guardar voz</button><button class="green" id="voiceTest">🔊 Probar voz en TV</button><button id="voiceRefresh">↻ Actualizar voces</button></div><div class="voicestatus" id="voiceStatus">Esperando información del televisor…</div><div class="help">Puedes probar la voz con un número o con apellidos ficticios sin crear pacientes. En la TV se conserva el número visible: los apellidos solo se oyen. Esta prueba no cambia los turnos ni la configuración de privacidad de pacientes reales.</div>';
    host.appendChild(c);
@@ -184,7 +184,7 @@ CONTROL_VOICE_UI = r"""
  function nativeLab(){
    const c=document.createElement('div');c.className='card';c.id='tvNativeLab';
    c.innerHTML='<h2>Google TV · Laboratorio de voz y controles</h2><p>Pruebas aisladas, solo fuera del horario de atención. Cierra otras pestañas de Fully y abre en la TV la ruta /TV-NATIVA del mismo servidor. Habilita temporalmente la interfaz PLUS y limita la navegación a este servidor local. Al terminar, desactiva PLUS y vuelve a /TV.</p><p id="tvNativeState" role="status">Sin sesión de prueba.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><label>Idioma / voz<select id="tvNativeVoice"><option value="es_EC">Español Ecuador</option><option value="es_US">Español EE. UU.</option><option value="es_MX">Español México</option><option value="es_ES">Español España</option></select></label><label>Volumen multimedia (10–80 %)<input type="number" min="10" max="80" value="50" id="tvNativeVolume"></label><label>Brillo de ventana (25–100 %)<input type="number" min="25" max="100" value="75" id="tvNativeBrightness"></label></div><div class="buttons"><button id="tvNativeRefresh">Consultar voces / estado</button><button id="tvNativeSpeak" class="green">Probar voz nativa</button><button id="tvNativeSetVolume">Aplicar volumen</button><button id="tvNativeSetBrightness">Probar brillo</button><button id="tvNativeRestore">Restaurar controles</button></div><p class="help">Solo se pronuncia una frase ficticia. La voz de los turnos reales no se cambia. Los controles requieren licencia/permisos y confirmación física; el brillo de ventana puede no afectar al panel de la TV.</p>';
-   (document.querySelector('.wrap')||document.body).appendChild(c);
+   (el('test')||document.querySelector('.wrap')||document.body).appendChild(c);
    let busy=false;
    function status(){return request('/api/tv/native/status').then(d=>{
      el('tvNativeState').textContent=d.active?('Sesión de prueba activa · '+(d.message||'Conectada')+' · '+(d.voice_count||0)+' voces detectadas'):'Sin sesión activa. Abre /TV-NATIVA en la TV.';
@@ -211,7 +211,7 @@ CONTROL_VOICE_UI = r"""
    if(el('tvCompatibilityCard'))return;
    const c=document.createElement('div');c.className='card';c.id='tvCompatibilityCard';
    c.innerHTML='<h2 style="margin-top:0">Diagnóstico · Google TV</h2><p class="muted">Capacidades informadas por el televisor en la red local. No cambia la voz, los turnos ni la configuración. Las API detectadas no equivalen a permisos o licencia confirmados.</p><div id="tvCompatStatus" role="status" class="voicestatus">Esperando informe…</div><div id="tvCompatGrid" class="grid" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div><div class="buttons"><button type="button" id="tvCompatRefresh">Actualizar diagnóstico</button></div><p class="help">Para obtener versiones exactas y probar la interfaz nativa puede ser necesario habilitar JavaScript Interface (PLUS) en Fully Kiosk. Los códecs son declarados por el navegador, no una prueba de reproducción ni de aceleración. La resolución informada corresponde a CSS, no necesariamente al panel físico.</p>';
-   (document.querySelector('.wrap')||document.body).appendChild(c);
+   (el('test')||document.querySelector('.wrap')||document.body).appendChild(c);
    el('tvCompatRefresh').onclick=loadDiagnostics;
    loadDiagnostics();
  }
