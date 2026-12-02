@@ -1,0 +1,54 @@
+name: Package verified TV pilot into Reception 5.0.29
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/package-tv-pilot-reception.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: reception-tv-pilot-5029
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve exact successful signed pilot artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: dr-revelo-tv-pilot
+          run-id: 46941710351
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/revelo-tv-pilot
+      - name: Verify and package without touching local data
+        shell: bash
+        run: |
+          python tools/package_tv_pilot_5029.py "$RUNNER_TEMP/revelo-tv-pilot/dr-revelo-tv.apk"
+          python tools/validate_reception_runtime_layout.py recepcion/app
+          python tools/test_reception_canonical_source.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add recepcion/app/dr-revelo-tv.apk recepcion/app/reception_tv_http.py recepcion/app/tv_control.html recepcion/app/static/index.html recepcion/app/update_manifest.json recepcion/app/recepcion-version.json launcher-v1/app-channel-source.json
+          git commit -m "Recepción 5.0.29: bundle verified TV pilot in normal launcher"
+          git push origin HEAD:main
+      - name: Request existing validated channel publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request
+          url = 'https://api.github.com/repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/workflows/publish-reception-app-channel.yml/dispatches'
+          request = urllib.request.Request(url, data=json.dumps({'ref':'main'}).encode(), headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json','Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'}, method='POST')
+          with urllib.request.urlopen(request, timeout=30) as response:
+              assert response.status in (200, 204), response.status
+              print('Validated channel workflow requested', response.status)
+          PY
