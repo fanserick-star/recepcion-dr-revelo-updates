@@ -235,7 +235,7 @@ def call_volume_percent(value, default: int) -> int:
         return default
 
 
-def amplify_call_wav(data: bytes, percent: int, *, normalize_voice: bool = False) -> bytes:
+def amplify_call_wav(data: bytes, percent: int, *, normalize_voice: bool = False, broadcast_voice: bool = False) -> bytes:
     """PCM16 speech normalization + soft peak limiter; never alter system volume.
 
     A 100% bell keeps its original WAV. Voice is normalized towards an active
@@ -250,7 +250,7 @@ def amplify_call_wav(data: bytes, percent: int, *, normalize_voice: bool = False
     import wave
 
     level = call_volume_percent(percent, 100)
-    if level == 100 and not normalize_voice:
+    if level == 100 and not normalize_voice and not broadcast_voice:
         return data
     try:
         with wave.open(io.BytesIO(data), "rb") as source:
@@ -268,13 +268,50 @@ def amplify_call_wav(data: bytes, percent: int, *, normalize_voice: bool = False
             if active:
                 rms = math.sqrt(sum(x*x for x in active) / len(active))
                 gain *= min(4.0, max(1.0, 4200.0 / max(1.0, rms)))
+        if broadcast_voice and gain and samples:
+            # Speech-band high-pass plus gentle presence boost, linked across
+            # channels. Compress using 12ms blocks (attack 12ms/release 120ms).
+            # Make-up gain targets active RMS -12dBFS at 100%, bounded to 3x.
+            channels = params.nchannels
+            hz = max(8000, params.framerate)
+            hp_alpha = math.exp(-2 * math.pi * 110 / hz)
+            lp_alpha = math.exp(-2 * math.pi * 1800 / hz)
+            prev = [0.0] * channels
+            hp = [0.0] * channels
+            lp = [0.0] * channels
+            filtered = array.array("f")
+            for i, x in enumerate(samples):
+                c = i % channels
+                hp[c] = hp_alpha * (hp[c] + x - prev[c])
+                prev[c] = x
+                lp[c] = lp_alpha * lp[c] + (1-lp_alpha) * hp[c]
+                filtered.append(hp[c] + .22 * (hp[c]-lp[c]))
+            block = max(channels, int(hz * .012) * channels)
+            envelope = 1.0
+            compressed = array.array("f")
+            for pos in range(0, len(filtered), block):
+                chunk = filtered[pos:pos+block]
+                rms = math.sqrt(sum(x*x for x in chunk) / max(1,len(chunk)))
+                # -23 dBFS threshold, 4:1 ratio; smooth release.
+                target = min(1.0, (2300.0 / max(2300.0,rms)) ** .75)
+                last = envelope
+                envelope += (target-envelope) * (.65 if target<envelope else .095)
+                for i, x in enumerate(chunk):
+                    g = last + (envelope-last)*(i+1)/len(chunk)
+                    compressed.append(x*g)
+            peak = max(abs(x) for x in compressed)
+            active = [x for x in compressed if abs(x) >= max(80,peak*.035)]
+            if active:
+                rms = math.sqrt(sum(x*x for x in active)/len(active))
+                gain = min(6.0, max(1.0, 8200.0/max(1.0,rms))) * level/100.0
+            samples = compressed
         knee = 26000.0
         ceiling = 31100.0
         span = ceiling - knee
         def limited(x):
             y = x * gain
             mag = abs(y)
-            if gain > 1 and mag > knee:
+            if (gain > 1 or broadcast_voice) and mag > knee:
                 mag = knee + span * math.tanh((mag-knee)/span)
             return max(-32768, min(32767, round(math.copysign(mag, y))))
         result = array.array("h", (limited(x) for x in samples))

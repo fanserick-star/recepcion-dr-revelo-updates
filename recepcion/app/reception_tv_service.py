@@ -201,6 +201,35 @@ class TVTurnService(TVMediaMixin):
             out["tv_presentation_command"] = dict(command) if time.monotonic() < command.get("expires", 0) else {}
         return out
 
+    def record_audio_diagnostic(self, data: dict) -> dict:
+        # Only a bounded technical report, never names, turns or audio.
+        reasons = {"normal", "ok", "no_manager", "fixed_volume", "restore_pending",
+                   "media_at_min", "journal_failed", "media_unchanged", "streams_linked",
+                   "alarm_unchanged", "media_changed_with_alarm", "security_exception",
+                   "audio_exception"}
+        reason = data.get("reason")
+        if not isinstance(reason, str) or reason not in reasons:
+            return {"ok": False}
+        with self.lock:
+            if self._display_mode() != "test" or data.get("installation_id") != self.config["tv_installation_id"]:
+                return {"ok": False}
+            report = {"reason": reason, "at": _now_iso()}
+            for key in ("sdk", "music_before", "music_after", "music_max", "alarm_before",
+                        "alarm_after", "alarm_max", "music_target", "alarm_target", "focus",
+                        "focus_duck", "restored_music", "restored_alarm", "output_type"):
+                value = data.get(key)
+                if type(value) is int and -1 <= value <= 1000:
+                    report[key] = value
+            for key in ("fixed", "music_active", "independent"):
+                if type(data.get(key)) is bool:
+                    report[key] = data[key]
+            self._audio_diagnostic = report
+            return {"ok": True}
+
+    def audio_diagnostic(self) -> dict:
+        with self.lock:
+            return {"report": getattr(self, "_audio_diagnostic", None)}
+
     def call_audio_settings(self) -> dict:
         with self.lock:
             return {"voice": call_volume_percent(self.config.get("call_voice_volume"), 150),

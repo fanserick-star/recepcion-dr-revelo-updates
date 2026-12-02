@@ -31,6 +31,8 @@ public final class OverlayService extends Service {
     private int fallbackVoicePercent=150;
     private AudioManager audio;
     private CallAudioRoute route;
+    private boolean diagnosticTest;
+    private boolean diagnosticIndependent;
     private boolean focused;
     private final AudioManager.OnAudioFocusChangeListener focusChange=change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)main.post(this::stopAudio);};
     private volatile boolean running;
@@ -132,14 +134,15 @@ public final class OverlayService extends Service {
     }
     private void clearBadge(){if(badge!=null){try{windows.removeView(badge);}catch(Exception ignored){}badge=null;}}
     private boolean requestFocus(){
+        int gain=diagnosticTest&&!route.independent()?AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK:AudioManager.AUDIOFOCUS_GAIN_TRANSIENT;
         if(audio==null)return false;
         if(Build.VERSION.SDK_INT>=26){
-            focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            focusRequest=new AudioFocusRequest.Builder(gain)
                 .setAudioAttributes(route.attrs())
                 .setOnAudioFocusChangeListener(focusChange,main).build();
-            return audio.requestAudioFocus(focusRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            int result=audio.requestAudioFocus(focusRequest);route.focus(result);if(gain==AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)route.duck(result);return result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         }
-        return audio.requestAudioFocus(focusChange,route.stream(),AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        int result=audio.requestAudioFocus(focusChange,route.stream(),gain);route.focus(result);if(gain==AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)route.duck(result);return result==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
     private Bundle fullVolume(){Bundle p=new Bundle();p.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(1f,fallbackVoicePercent/100f));return p;}
     private void speakFallback(int turn,boolean test){
@@ -166,6 +169,7 @@ public final class OverlayService extends Service {
             lp.gravity=Gravity.TOP|Gravity.RIGHT;lp.x=24;lp.y=24;windows.addView(overlay,lp);
             main.postDelayed(dismissCall,15000);
             if(!bell.isEmpty()){
+                diagnosticTest=test;diagnosticIndependent=false;route.startDiagnostic();
                 int chosen=CallAudioRoute.mode(this);
                 boolean experimental=chosen==CallAudioRoute.ALL_CALLS||(test&&chosen==CallAudioRoute.TEST_ONLY);
                 boolean separate=experimental&&route.begin();
@@ -173,6 +177,8 @@ public final class OverlayService extends Service {
                 focused=requestFocus();
                 if(!focused&&separate){route.restore();focused=requestFocus();}
                 if(!focused)route.restore();
+                diagnosticIndependent=route.independent();
+                if(diagnosticTest&&!focused)finishDiagnostic();
             }
             if(focused){
                 Runnable announce=()->{
@@ -193,7 +199,7 @@ public final class OverlayService extends Service {
             p.setOnPreparedListener(x->{if(running&&player==x&&focused){
                 x.setVolume(1f,1f);
                 // WAV gain and peak limiting are now applied on Reception.
-                try{x.start();}catch(Exception e){releasePlayer();failed.run();}
+                try{x.start();if(diagnosticTest&&Build.VERSION.SDK_INT>=28){AudioDeviceInfo device=x.getRoutedDevice();if(device!=null)route.output(device.getType());}}catch(Exception e){releasePlayer();failed.run();}
             }});
             p.setOnCompletionListener(x->{if(player==x){releasePlayer();done.run();}});
             p.setOnErrorListener((x,a,b)->{if(player==x){releasePlayer();failed.run();}return true;});
@@ -201,7 +207,26 @@ public final class OverlayService extends Service {
         }catch(Exception e){releasePlayer();failed.run();}
     }
     private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
-    private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();}
+    private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();finishDiagnostic();}
+    private void finishDiagnostic(){
+        if(!diagnosticTest||route==null)return;
+        diagnosticTest=false;route.restored();
+        try{
+            JSONObject j=new JSONObject(route.diagnostic().toString());j.put("independent",diagnosticIndependent);
+            j.put("installation_id",LanDiscovery.paired(this));
+            final byte[] bytes=j.toString().getBytes(StandardCharsets.UTF_8);
+            final String base=origin;
+            if(worker!=null&&!worker.isShutdown())worker.execute(()->{
+                HttpURLConnection c=null;
+                try{c=(HttpURLConnection)new URL(base+"/api/tv/audio-diagnostic").openConnection();
+                    c.setInstanceFollowRedirects(false);c.setConnectTimeout(1500);c.setReadTimeout(1500);
+                    c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
+                    c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+                    c.getResponseCode();
+                }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+            });
+        }catch(Exception ignored){}
+    }
     private void clearCall(){main.removeCallbacks(dismissCall);stopAudio();if(overlay!=null){try{windows.removeView(overlay);}catch(Exception ignored){}overlay=null;}}
     @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();clearBadge();if(tts!=null){tts.shutdown();tts=null;}stopForeground(true);super.onDestroy();}
 }
