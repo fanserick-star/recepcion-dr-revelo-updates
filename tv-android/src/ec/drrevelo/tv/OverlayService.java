@@ -30,6 +30,7 @@ public final class OverlayService extends Service {
     private MediaPlayer player;
     private int fallbackVoicePercent=150;
     private AudioManager audio;
+    private CallAudioRoute route;
     private boolean focused;
     private final AudioManager.OnAudioFocusChangeListener focusChange=change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)main.post(this::stopAudio);};
     private volatile boolean running;
@@ -48,7 +49,7 @@ public final class OverlayService extends Service {
         PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         startForeground(22,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Dr. Revelo TV · modo televisión").setContentText("Avisos de turno en segundo plano. Abre Dr. Revelo TV para salir.").setContentIntent(open).setOngoing(true).build());
-        windows=(WindowManager)getSystemService(WINDOW_SERVICE);audio=(AudioManager)getSystemService(AUDIO_SERVICE);
+        windows=(WindowManager)getSystemService(WINDOW_SERVICE);audio=(AudioManager)getSystemService(AUDIO_SERVICE);route=new CallAudioRoute(this);route.restore();
         tts=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&tts!=null){ttsReady=tts.setLanguage(new java.util.Locale("es","EC"))>=0;if(!ttsReady)ttsReady=tts.setLanguage(new java.util.Locale("es"))>=0;}});
         running=true;
         worker=Executors.newSingleThreadScheduledExecutor();
@@ -134,16 +135,16 @@ public final class OverlayService extends Service {
         if(audio==null)return false;
         if(Build.VERSION.SDK_INT>=26){
             focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
-                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                .setAudioAttributes(route.attrs())
                 .setOnAudioFocusChangeListener(focusChange,main).build();
             return audio.requestAudioFocus(focusRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         }
-        return audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        return audio.requestAudioFocus(focusChange,route.stream(),AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
     private Bundle fullVolume(){Bundle p=new Bundle();p.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(1f,fallbackVoicePercent/100f));return p;}
     private void speakFallback(int turn,boolean test){
         if(!focused||!ttsReady||tts==null||fallbackVoicePercent==0){stopAudio();return;}
-        tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+        tts.setAudioAttributes(route.attrs());
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
             public void onStart(String id){}
             public void onDone(String id){main.post(()->stopAudio());}
@@ -164,7 +165,15 @@ public final class OverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
             lp.gravity=Gravity.TOP|Gravity.RIGHT;lp.x=24;lp.y=24;windows.addView(overlay,lp);
             main.postDelayed(dismissCall,15000);
-            if(!bell.isEmpty())focused=requestFocus();
+            if(!bell.isEmpty()){
+                int chosen=CallAudioRoute.mode(this);
+                boolean experimental=chosen==CallAudioRoute.ALL_CALLS||(test&&chosen==CallAudioRoute.TEST_ONLY);
+                boolean separate=experimental&&route.begin();
+                if(test&&experimental)overlay.append(separate?"\nAudio independiente activo":"\nAudio independiente no disponible · normal");
+                focused=requestFocus();
+                if(!focused&&separate){route.restore();focused=requestFocus();}
+                if(!focused)route.restore();
+            }
             if(focused){
                 Runnable announce=()->{
                     if(!voice.isEmpty())play(voice,this::stopAudio,()->speakFallback(turn,test));
@@ -179,7 +188,7 @@ public final class OverlayService extends Service {
         releasePlayer();
         try{
             MediaPlayer p=new MediaPlayer();player=p;
-            p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            p.setAudioAttributes(route.attrs());
             p.setDataSource(url);
             p.setOnPreparedListener(x->{if(running&&player==x&&focused){
                 x.setVolume(1f,1f);
@@ -192,7 +201,7 @@ public final class OverlayService extends Service {
         }catch(Exception e){releasePlayer();failed.run();}
     }
     private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
-    private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;}
+    private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();}
     private void clearCall(){main.removeCallbacks(dismissCall);stopAudio();if(overlay!=null){try{windows.removeView(overlay);}catch(Exception ignored){}overlay=null;}}
     @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();clearBadge();if(tts!=null){tts.shutdown();tts=null;}stopForeground(true);super.onDestroy();}
 }
