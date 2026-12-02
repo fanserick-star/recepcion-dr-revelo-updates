@@ -50,7 +50,7 @@ public final class OverlayService extends Service {
     }
     private JSONObject snapshot() throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(origin+"/api/display-state?tv=1&t="+System.currentTimeMillis()).openConnection();
-        c.setConnectTimeout(1800);c.setReadTimeout(2000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+        c.setRequestProperty("User-Agent","DrReveloTV/0.2.0");c.setConnectTimeout(1800);c.setReadTimeout(2000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
         try{
             if(c.getResponseCode()!=200)throw new IOException("LAN");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
