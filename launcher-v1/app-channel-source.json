@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV 0.3.3: actualización manual forzada con confirmación, inicio automático sujeto a Google TV, y reconexión LAN. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon. Actualización automática desde el launcher con APK definitiva."
+  "notes": "TV 0.3.4: audio independiente experimental sobre Zapping, opt-in, con restauración de volumen. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
 }
