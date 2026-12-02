@@ -17,8 +17,23 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Prepare Android SDK command-line tools
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 11076708
+          packages: ''
+          log-accepted-android-sdk-licenses: false
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        shell: bash
+        run: |
+          command -v sdkmanager
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Missing Android SDK}}"
+          test -f "$SDK/platforms/android-35/android.jar"
+          test -x "$SDK/build-tools/35.0.0/aapt2"
+          test -x "$SDK/build-tools/35.0.0/d8"
+          test -x "$SDK/build-tools/35.0.0/apksigner"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
       - name: Compile and verify pilot APK
         run: bash tv-android/build.sh
       - uses: actions/upload-artifact@v4
