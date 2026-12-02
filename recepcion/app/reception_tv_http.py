@@ -456,6 +456,8 @@ def build_handler(service):
                             raise ValueError("Hay una orden pendiente")
                         lab["pending"] = {"action": action, "value": value, "expires": now + 6}
                     return self._send_json(200, {"ok": True})
+                if path == "/api/tv/presentation":
+                    return self._send_json(200, service.set_tv_presentation(self._json_body().get("mode")))
                 if path == "/api/display-mode":
                     data = self._json_body()
                     return self._send_json(200, service.set_display_mode(data.get("mode")))
