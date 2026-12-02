@@ -6,6 +6,7 @@ import android.provider.Settings;
 public final class BootReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context c,Intent i){
         if(!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()))return;
+        CallAudioRoute.recover(c);
         if(!LanDiscovery.prefs(c).getBoolean("autostart",true))return;
         if(MainActivity.localOrigin(LanDiscovery.prefs(c).getString("server","")).isEmpty())return;
         // Android may block a background launch; never bypass platform controls.

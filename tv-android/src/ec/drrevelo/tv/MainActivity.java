@@ -62,6 +62,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         stopService(new Intent(this,OverlayService.class));
+        CallAudioRoute.recover(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         origin=localOrigin(getSharedPreferences(PREF,Context.MODE_PRIVATE).getString("server",""));
         updater=new TvUpdater(this);
@@ -105,6 +106,17 @@ public final class MainActivity extends Activity {
         Button retry=new Button(this);retry.setText("Buscar nuevamente");retry.setOnClickListener(v->{nextScan=0;});box.addView(retry);
         setContentView(box);manual.requestFocus();
     }
+    private void audioSettings(){
+        int mode=CallAudioRoute.mode(this);
+        new AlertDialog.Builder(this).setTitle("Audio sobre Zapping")
+            .setSingleChoiceItems(new String[]{"Normal · sin cambiar volumen","Experimental · solo turnos de prueba","Experimental · también llamados reales"},mode,(d,n)->{
+                if(n==CallAudioRoute.ALL_CALLS){
+                    d.dismiss();new AlertDialog.Builder(this).setTitle("Activar para llamados reales")
+                        .setMessage("Actívalo solo después de comprobar un turno ficticio. Durante cada llamado se intentará bajar multimedia y usar el canal de alarmas. Los volúmenes se restauran al terminar.")
+                        .setPositiveButton("Activar",(a,b)->CallAudioRoute.mode(this,n)).setNegativeButton("Cancelar",null).show();
+                }else{CallAudioRoute.mode(this,n);d.dismiss();}
+            }).setNegativeButton("Cerrar",null).show();
+    }
     private void bootSettings(){
         boolean enabled=LanDiscovery.prefs(this).getBoolean("autostart",true);
         new AlertDialog.Builder(this).setTitle("Inicio automático al encender")
@@ -115,7 +127,7 @@ public final class MainActivity extends Activity {
     private boolean allowed(Uri uri){return uri!=null && (origin+"/TV").equals(uri.toString());}
     private void screen(){
         pendingConnection=false;failures=0;activeOrigin=origin;destroyWeb();web=new WebView(this);web.setBackgroundColor(Color.WHITE);
-        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.3");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.4");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){return r.isForMainFrame()&&!allowed(r.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return !allowed(Uri.parse(url));}
@@ -182,5 +194,5 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();remoteStart();if(updater!=null)updater.resume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
     @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}remoteStop();if(updater!=null)updater.pause();super.onPause();}
     @Override protected void onDestroy(){remoteStop();if(updater!=null)updater.close();destroyWeb();super.onDestroy();}
-    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","TV con ventana · Zapping","Cambiar último número de IP","Buscar actualización / forzar","Inicio automático","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)bootSettings();else if(n==5)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","TV con ventana · Zapping","Cambiar último número de IP","Buscar actualización / forzar","Inicio automático","Audio sobre Zapping","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)bootSettings();else if(n==5)audioSettings();else if(n==6)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
 }
