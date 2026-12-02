@@ -1,0 +1,28 @@
+name: Build Dr Revelo TV pilot
+on:
+  push:
+    branches: [main, tv-remaster-panel-20261202]
+    paths: ['tv-android/**', '.github/workflows/build-tv-pilot.yml']
+  pull_request:
+    paths: ['tv-android/**', '.github/workflows/build-tv-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile and verify pilot APK
+        run: bash tv-android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dr-revelo-tv-pilot
+          path: tv-android/build/out/
+          if-no-files-found: error

@@ -1,0 +1,101 @@
+package ec.drrevelo.tv;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+import android.provider.Settings;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+public final class MainActivity extends Activity {
+    private WebView web;
+    private String origin = "";
+    private static final String PREF = "tv-local";
+    // Only numeric private IPv4 addresses are accepted. No remote URL, path,
+    // username, password, query, fragment or redirect can become the server.
+    static String localOrigin(String input) {
+        try {
+            String raw = input.trim();
+            if (!raw.contains("://")) raw = "http://" + raw;
+            Uri u = Uri.parse(raw);
+            String host = u.getHost();
+            if (!"http".equals(u.getScheme()) || host == null || u.getUserInfo() != null ||
+                u.getQuery() != null || u.getFragment() != null ||
+                !(u.getPath() == null || u.getPath().isEmpty() || "/".equals(u.getPath()) || "/TV".equals(u.getPath()))) return "";
+            String[] parts = host.split("\\.", -1);
+            if (parts.length != 4) return "";
+            int[] n = new int[4];
+            for (int i=0;i<4;i++) {
+                if (!parts[i].matches("0|[1-9][0-9]{0,2}")) return "";
+                n[i]=Integer.parseInt(parts[i]);
+                if(n[i]>255) return "";
+            }
+            if (!(n[0]==10 || (n[0]==172 && n[1]>=16 && n[1]<=31) || (n[0]==192 && n[1]==168))) return "";
+            int p=u.getPort();
+            if(p<1 || p>65535 || !u.getEncodedAuthority().equals(host+":"+p)) return "";
+            return "http://"+host+":"+p;
+        } catch (Exception ex) { return ""; }
+    }
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        stopService(new Intent(this,OverlayService.class));
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        origin=localOrigin(getSharedPreferences(PREF,Context.MODE_PRIVATE).getString("server",""));
+        if(origin.isEmpty()) setup(); else screen();
+    }
+    private void setup() {
+        destroyWeb();
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);box.setPadding(64,40,64,40);box.setBackgroundColor(Color.rgb(245,249,253));
+        TextView title=new TextView(this);title.setText("Dr. Revelo TV");title.setTextSize(32);title.setTextColor(Color.rgb(23,59,89));box.addView(title);
+        TextView help=new TextView(this);help.setText("Introduce la dirección local que aparece en Recepción → TV → Ajustes y pruebas. Incluye el puerto.");help.setTextSize(18);box.addView(help);
+        EditText address=new EditText(this);address.setSingleLine(true);address.setHint("http://192.168.1.10:8765/TV");address.setText(origin);box.addView(address);
+        Button connect=new Button(this);connect.setText("Conectar pantalla");
+        connect.setOnClickListener(v->{String normalized=localOrigin(address.getText().toString());if(normalized.isEmpty()){address.setError("Introduce una IP privada y un puerto válido");return;}origin=normalized;getSharedPreferences(PREF,MODE_PRIVATE).edit().putString("server",origin).apply();screen();});
+        box.addView(connect);setContentView(box);address.requestFocus();
+    }
+    private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);}
+    private boolean allowed(Uri uri){return uri!=null && (origin+"/TV").equals(uri.toString());}
+    private void screen(){
+        destroyWeb();web=new WebView(this);web.setBackgroundColor(Color.WHITE);
+        WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        web.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){return r.isForMainFrame()&&!allowed(r.getUrl());}
+            @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return !allowed(Uri.parse(url));}
+        });
+        setContentView(web);immersive();web.loadUrl(origin+"/TV");
+    }
+    private void startTvMode(){
+        if(!Settings.canDrawOverlays(this)){
+            new AlertDialog.Builder(this).setTitle("Permiso para mostrar turnos").setMessage("Activa el permiso de superposición de Dr. Revelo TV, si Google TV lo permite. Vuelve y elige Televisión de nuevo. Si no existe el permiso, usa publicidad y turnos.").setPositiveButton("Abrir ajustes",(d,w)->{try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}catch(Exception e){Toast.makeText(this,"La TV no ofrece este permiso",Toast.LENGTH_LONG).show();}}).setNegativeButton("Cancelar",null).show();return;
+        }
+        new AlertDialog.Builder(this).setTitle("Modo televisión · piloto").setMessage("Cierra Fully Kiosk antes de continuar. Abre Zapping manualmente tras salir de esta aplicación. Los llamados se muestran solo si la TV admite el permiso. Vuelve a abrir Dr. Revelo TV para detener los avisos en segundo plano.").setPositiveButton("Activar",(d,w)->{
+            try{
+                Intent service=new Intent(this,OverlayService.class).putExtra("server",origin);
+                destroyWeb();
+                if(Build.VERSION.SDK_INT>=26)startForegroundService(service);else startService(service);
+                finish();
+            }catch(Exception e){stopService(new Intent(this,OverlayService.class));screen();Toast.makeText(this,"Modo televisión no disponible",Toast.LENGTH_LONG).show();}
+        }).setNegativeButton("Cancelar",null).show();
+    }
+    private void destroyWeb(){if(web!=null){web.stopLoading();web.onPause();web.destroy();web=null;}}
+    @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
+    @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}super.onPause();}
+    @Override protected void onDestroy(){destroyWeb();super.onDestroy();}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","Televisión / Zapping (experimental)","Cambiar dirección LAN","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)setup();else if(n==3)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
+}

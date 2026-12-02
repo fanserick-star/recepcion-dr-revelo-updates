@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Google TV: laboratorio aislado para probar voces nativas, volumen y brillo; conserva motor de llamados y respaldo Windows. Sin cambios clínicos ni Neon."
+  "notes": "TV: panel Televisión/Publicidad/Ajustes, preparación de instalador Android TV por LAN. Fully Kiosk sigue disponible; APK piloto independiente, no instalada automáticamente. Sin cambios clínicos ni Neon."
 }
