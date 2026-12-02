@@ -81,7 +81,7 @@ def windows_voices() -> list[dict]:
         return []
 
 
-def _synthesize(turn: int, voice_name: str, rate: float, pitch: float, surnames: str = "") -> bytes | None:
+def _synthesize(turn: int, voice_name: str, rate: float, pitch: float, surnames: str = "", test: bool = False) -> bytes | None:
     if os.name != "nt":
         return None
     handle, filename = tempfile.mkstemp(prefix="dr_revelo_turn_", suffix=".wav")
@@ -90,6 +90,8 @@ def _synthesize(turn: int, voice_name: str, rate: float, pitch: float, surnames:
     try:
         # Same announcement for a consultation and an exam-review turn.
         phrase = f"Turno número {turn}, {surnames}, por favor pasar a consulta." if surnames else f"Turno número {turn}, por favor pasar a consulta."
+        if test:
+            phrase = f"Prueba de sonido. Turno número {turn}. No acudir."
         speed = max(-10, min(10, round((float(rate) - 1.0) * 10)))
         pitch_pct = max(-30, min(30, round((float(pitch) - 1.0) * 100)))
         pitch_label = f"{pitch_pct:+d}%"
@@ -215,3 +217,11 @@ def turn_voice_wav(
                                round(float(pitch), 2), chosen)
         return _turn_only_audio(int(turn), str(voice_name or "")[:180],
                                 round(float(rate), 2), round(float(pitch), 2))
+
+
+@lru_cache(maxsize=64)
+def test_turn_voice_wav(turn: int, voice_name: str = "", rate: float = 0.9, pitch: float = 1.0) -> bytes | None:
+    if not 1 <= turn <= 999:
+        return None
+    with _speech_lock:
+        return _synthesize(turn, voice_name, rate, pitch, test=True)
