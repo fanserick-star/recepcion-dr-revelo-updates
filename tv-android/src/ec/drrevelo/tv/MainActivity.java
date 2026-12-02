@@ -27,8 +27,8 @@ public final class MainActivity extends Activity {
     private volatile String origin = "";
     private volatile int connectionGeneration=0;
     private volatile boolean pendingConnection;
-    private long nextScan=0;
-    private int failures=0;
+    private volatile long nextScan=0;
+    private volatile int failures=0;
     private TvUpdater updater;
     private java.util.concurrent.ScheduledExecutorService remote;
     private volatile boolean foreground;
@@ -83,7 +83,7 @@ public final class MainActivity extends Activity {
             origin=next;LanDiscovery.select(this,origin);d.dismiss();connectScreen();
         }));d.show();
     }
-    String server(){return origin;}
+    String server(){return pendingConnection||activeOrigin.isEmpty()?"":origin;}
     private void setup() {
         connectionGeneration++;pendingConnection=false;activeOrigin="";destroyWeb();
         LinearLayout box=new LinearLayout(this);
@@ -168,7 +168,7 @@ public final class MainActivity extends Activity {
             }
             if(!launched)Toast.makeText(this,"Abre Zapping para ver televisión con turnos",Toast.LENGTH_LONG).show();
             finish();
-        }catch(Exception e){stopService(new Intent(this,OverlayService.class));screen();remoteStart();Toast.makeText(this,"Modo televisión no disponible",Toast.LENGTH_LONG).show();}
+        }catch(Exception e){stopService(new Intent(this,OverlayService.class));connectScreen();remoteStart();Toast.makeText(this,"Modo televisión no disponible",Toast.LENGTH_LONG).show();}
     }
     private void startTvMode(){
         if(!Settings.canDrawOverlays(this)){
