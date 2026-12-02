@@ -179,7 +179,7 @@ def build_handler(service):
                 if not CONTROL_PATH.is_file():
                     return self._send_text(503, "Panel TV no instalado")
                 return self._send(200, inject_control(CONTROL_PATH.read_bytes()), "text/html; charset=utf-8")
-            if path in {"/TV-APK", "/TV-APK/download", "/api/tv/apk/status"}:
+            if path in {"/TV-APK", "/TV-APK/download", "/TV-APK/manifest", "/api/tv/apk/status"}:
                 apk = DISPLAY_PATH.with_name("dr-revelo-tv.apk")
                 # Only the exact launcher-distributed pilot is accepted.
                 # Never accept a package uploaded from the LAN.
@@ -191,6 +191,11 @@ def build_handler(service):
                             payload = candidate
                 except OSError:
                     pass
+                if path == "/TV-APK/manifest":
+                    return self._send_json(200, {"available": payload is not None,
+                        "version_code": 1, "version_name": "0.1.0",
+                        "sha256": hashlib.sha256(payload).hexdigest() if payload else "",
+                        "bytes": len(payload) if payload else 0})
                 if path == "/api/tv/apk/status":
                     if not self._require_control():
                         return
