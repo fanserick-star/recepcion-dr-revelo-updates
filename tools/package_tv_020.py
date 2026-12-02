@@ -18,7 +18,7 @@ def main():
     assert json.loads(version.read_text())["version"]=="5.0.29","Review current release before packaging"
     http=APP/"reception_tv_http.py"
     change(http,"f5f2d276888711d237a74d8097d66a8e415b600fb5ef82e2c9e152a5335b7b5e",sha)
-    change(http,'"version_code": 1, "version_name": "0.1.0"','"version_code": 2, "version_name": "0.2.0"')
+    change(http,'apk_version_code, apk_version_name = 1, "0.1.0"','apk_version_code, apk_version_name = 2, "0.2.0"')
     compile(http.read_text(encoding="utf-8"),str(http),"exec")
     (APP/"dr-revelo-tv.apk").write_bytes(payload)
     version.write_text(json.dumps({"version":"5.0.30"},indent=2)+"\n",encoding="utf-8")
