@@ -22,7 +22,7 @@ from reception_tv_common import (
     _is_video_name,
 )
 from reception_tv_voice_selector import inject_control, inject_display
-from reception_tv_speech import turn_voice_wav, surnames_for_queue, VOICE_TEST_SAMPLES, test_turn_voice_wav
+from reception_tv_speech import turn_voice_wav, surnames_for_queue, VOICE_TEST_SAMPLES, test_turn_voice_wav, amplify_call_wav
 
 
 
@@ -264,6 +264,10 @@ def build_handler(service):
                     return self._send_json(200, {"capabilities": None, "fresh": False})
                 age = max(0, int(time.monotonic() - report[0]))
                 return self._send_json(200, {**report[1], "age_seconds": age, "fresh": age <= 35})
+            if path == "/api/tv/call-audio":
+                if not self._require_control():
+                    return
+                return self._send_json(200, service.call_audio_settings())
             if path == "/api/voice-settings":
                 if not self._require_control():
                     return
@@ -291,7 +295,7 @@ def build_handler(service):
                     boot=boot, remote_ip=self._remote_ip(),
                 )
                 return self._send(
-                    200, _DING if allowed else _SILENCE,
+                    200, amplify_call_wav(_DING, service.call_audio_settings()["bell"]) if allowed else _SILENCE,
                     "audio/wav", "no-store",
                 )
             if path == "/api/bell-diagnostics":
@@ -324,7 +328,7 @@ def build_handler(service):
                 audio = test_turn_voice_wav(turn, voice["windows_voice_name"], voice["rate"], voice["pitch"])
                 if audio is None:
                     return self._send_text(503, "Voz de prueba no disponible")
-                return self._send(200, audio, "audio/wav", "no-store")
+                return self._send(200, amplify_call_wav(audio, service.call_audio_settings()["voice"], normalize_voice=True), "audio/wav", "no-store")
             if path == "/api/turn-voice.wav":
                 try:
                     turn = int((query.get("turn") or ["0"])[0])
@@ -388,7 +392,7 @@ def build_handler(service):
                 )
                 if audio is None:
                     return self._send_text(503, "La voz del equipo de Recepción no está disponible")
-                return self._send(200, audio, "audio/wav", "no-store")
+                return self._send(200, amplify_call_wav(audio, service.call_audio_settings()["voice"], normalize_voice=True), "audio/wav", "no-store")
             if path == "/assets/logo-full.png":
                 if LOGO_FULL.is_file():
                     return self._send(200, LOGO_FULL.read_bytes(), "image/png", "public, max-age=3600")
@@ -494,6 +498,8 @@ def build_handler(service):
                     return self._send_json(200, service.recall_live())
                 if path == "/api/live/test-sound":
                     return self._send_json(200, service.test_sound_live())
+                if path == "/api/tv/call-audio":
+                    return self._send_json(200, service.set_call_audio(self._json_body()))
                 if path == "/api/voice/settings":
                     return self._send_json(200, service.set_voice_settings(self._json_body()))
                 if path == "/api/voice/test":
