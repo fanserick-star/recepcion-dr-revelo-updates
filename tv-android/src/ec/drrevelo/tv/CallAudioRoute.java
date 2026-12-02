@@ -16,6 +16,16 @@ final class CallAudioRoute {
     private final SharedPreferences prefs;
     private final AudioManager manager;
     private boolean active;
+    private String reason="normal";
+    private org.json.JSONObject report=new org.json.JSONObject();
+    private void put(String key,Object value){try{report.put(key,value);}catch(Exception ignored){}}
+    org.json.JSONObject diagnostic(){put("reason",reason);put("independent",active);return report;}
+    private boolean fail(String why){reason=why;restore();return false;}
+    void startDiagnostic(){report=new org.json.JSONObject();reason="normal";put("sdk",android.os.Build.VERSION.SDK_INT);try{if(manager!=null){put("fixed",manager.isVolumeFixed());put("music_active",manager.isMusicActive());put("music_before",manager.getStreamVolume(MUSIC));put("alarm_before",manager.getStreamVolume(ALARM));put("music_max",manager.getStreamMaxVolume(MUSIC));put("alarm_max",manager.getStreamMaxVolume(ALARM));}}catch(Exception ignored){}}
+    void focus(int result){put("focus",result);}
+    void duck(int result){put("focus_duck",result);}
+    void output(int type){put("output_type",type);}
+    void restored(){try{put("restored_music",manager.getStreamVolume(MUSIC));put("restored_alarm",manager.getStreamVolume(ALARM));}catch(Exception ignored){}}
     CallAudioRoute(Context c){
         prefs=c.getSharedPreferences(PREF,Context.MODE_PRIVATE);
         manager=(AudioManager)c.getSystemService(Context.AUDIO_SERVICE);
@@ -30,7 +40,9 @@ final class CallAudioRoute {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build();}
     boolean begin(){
         restore();
-        if(manager==null||manager.isVolumeFixed()||prefs.getBoolean("pending",false))return false;
+        if(manager==null){reason="no_manager";return false;}
+        if(manager.isVolumeFixed()){reason="fixed_volume";return false;}
+        if(prefs.getBoolean("pending",false)){reason="restore_pending";return false;}
         try{
             int music=manager.getStreamVolume(MUSIC),alarm=manager.getStreamVolume(ALARM);
             int max=manager.getStreamMaxVolume(ALARM);
@@ -38,23 +50,26 @@ final class CallAudioRoute {
             int lower=Math.max(min,Math.round(music*.2f));
             if(lower>=music&&music>min)lower=music-1;
             int louder=Math.max(alarm,Math.round(max*.65f));
-            if(max<1||music<=min||lower>=music)return false;
+            put("music_target",lower);put("alarm_target",louder);
+            if(max<1||music<=min||lower>=music){reason="media_at_min";return false;}
             // Write originals synchronously before changing anything.
             if(!prefs.edit().putBoolean("pending",true).putInt("musicBefore",music)
                 .putInt("alarmBefore",alarm).putInt("musicTarget",lower)
-                .putInt("alarmTarget",louder).commit())return false;
+                .putInt("alarmTarget",louder).commit()){reason="journal_failed";return false;}
             manager.setStreamVolume(MUSIC,lower,0);
             // If media and alarm are aliased or the platform refused, roll back.
+            put("music_after",manager.getStreamVolume(MUSIC));put("alarm_after",manager.getStreamVolume(ALARM));
             if(manager.getStreamVolume(MUSIC)!=lower||manager.getStreamVolume(ALARM)!=alarm){
-                restore();return false;
+                return fail(manager.getStreamVolume(MUSIC)!=lower?"media_unchanged":"streams_linked");
             }
             manager.setStreamVolume(ALARM,louder,0);
+            put("music_after",manager.getStreamVolume(MUSIC));put("alarm_after",manager.getStreamVolume(ALARM));
             if(manager.getStreamVolume(MUSIC)!=lower||manager.getStreamVolume(ALARM)!=louder){
-                restore();return false;
+                return fail(manager.getStreamVolume(MUSIC)!=lower?"media_changed_with_alarm":"alarm_unchanged");
             }
-            active=true;
+            reason="ok";active=true;
             return true;
-        }catch(Exception e){Log.w("ReveloTV","Independent audio unavailable",e);restore();return false;}
+        }catch(Exception e){Log.w("ReveloTV","Independent audio unavailable",e);return fail(e instanceof SecurityException?"security_exception":"audio_exception");}
     }
     void restore(){
         active=false;
