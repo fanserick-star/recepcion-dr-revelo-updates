@@ -6,6 +6,7 @@ import uuid
 from http.server import ThreadingHTTPServer
 
 import historia_lan_transport
+from reception_tv_speech import call_volume_percent
 from reception_tv_common import APP_VERSION, DATA_DIR, PORT, VIDEOS_DIR, _epoch, _lan_ip, _now_iso
 from reception_tv_media import TVMediaMixin
 
@@ -191,9 +192,23 @@ class TVTurnService(TVMediaMixin):
         out["display_mode"] = mode
         out["test_mode"] = mode == "test"
         with self.lock:
+            out["call_audio"] = self.call_audio_settings()
             command = getattr(self, "_tv_presentation_command", {})
             out["tv_presentation_command"] = dict(command) if time.monotonic() < command.get("expires", 0) else {}
         return out
+
+    def call_audio_settings(self) -> dict:
+        with self.lock:
+            return {"voice": call_volume_percent(self.config.get("call_voice_volume"), 150),
+                    "bell": call_volume_percent(self.config.get("call_bell_volume"), 100)}
+
+    def set_call_audio(self, data: dict) -> dict:
+        with self.lock:
+            current = self.call_audio_settings()
+            self.config["call_voice_volume"] = call_volume_percent(data.get("voice"), current["voice"])
+            self.config["call_bell_volume"] = call_volume_percent(data.get("bell"), current["bell"])
+            self._save_config()
+            return {"ok": True, **self.call_audio_settings()}
 
     def set_tv_presentation(self, value: object) -> dict:
         mode = str(value or "").strip().lower()
