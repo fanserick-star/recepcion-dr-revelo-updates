@@ -225,3 +225,65 @@ def test_turn_voice_wav(turn: int, voice_name: str = "", rate: float = 0.9, pitc
         return None
     with _speech_lock:
         return _synthesize(turn, voice_name, rate, pitch, test=True)
+
+
+def call_volume_percent(value, default: int) -> int:
+    """Bound independent gain settings without losing the rest of the config."""
+    try:
+        return max(0, min(200, int(value)))
+    except (ValueError, TypeError, OverflowError):
+        return default
+
+
+def amplify_call_wav(data: bytes, percent: int, *, normalize_voice: bool = False) -> bytes:
+    """PCM16 speech normalization + soft peak limiter; never alter system volume.
+
+    A 100% bell keeps its original WAV. Voice is normalized towards an active
+    speech RMS of -18 dBFS, bounded to 4x normalization gain before the slider.
+    Above the limiter knee (80% full scale) peaks are compressed smoothly.
+    No patient audio is cached or written to disk here.
+    """
+    import array
+    import io
+    import math
+    import sys
+    import wave
+
+    level = call_volume_percent(percent, 100)
+    if level == 100 and not normalize_voice:
+        return data
+    try:
+        with wave.open(io.BytesIO(data), "rb") as source:
+            params = source.getparams()
+            if params.sampwidth != 2 or params.comptype != "NONE":
+                return data if level else b""
+            samples = array.array("h", source.readframes(params.nframes))
+        if sys.byteorder != "little":
+            samples.byteswap()
+        gain = level / 100.0
+        if normalize_voice and samples and gain:
+            peak = max(abs(x) for x in samples)
+            threshold = max(64, peak * 0.06)
+            active = [x for x in samples if abs(x) >= threshold]
+            if active:
+                rms = math.sqrt(sum(x*x for x in active) / len(active))
+                gain *= min(4.0, max(1.0, 4200.0 / max(1.0, rms)))
+        knee = 26000.0
+        ceiling = 31100.0
+        span = ceiling - knee
+        def limited(x):
+            y = x * gain
+            mag = abs(y)
+            if gain > 1 and mag > knee:
+                mag = knee + span * math.tanh((mag-knee)/span)
+            return max(-32768, min(32767, round(math.copysign(mag, y))))
+        result = array.array("h", (limited(x) for x in samples))
+        if sys.byteorder != "little":
+            result.byteswap()
+        buffer = io.BytesIO()
+        with wave.open(buffer, "wb") as dest:
+            dest.setparams(params)
+            dest.writeframes(result.tobytes())
+        return buffer.getvalue()
+    except (wave.Error, EOFError, ValueError, OverflowError):
+        return data if level else b""

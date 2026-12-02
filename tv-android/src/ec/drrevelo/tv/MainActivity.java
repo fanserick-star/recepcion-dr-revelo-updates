@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
     private boolean allowed(Uri uri){return uri!=null && (origin+"/TV").equals(uri.toString());}
     private void screen(){
         activeOrigin=origin;destroyWeb();web=new WebView(this);web.setBackgroundColor(Color.WHITE);
-        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.1");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.2");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){return r.isForMainFrame()&&!allowed(r.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return !allowed(Uri.parse(url));}
