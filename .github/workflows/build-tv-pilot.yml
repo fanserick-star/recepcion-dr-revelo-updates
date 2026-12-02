@@ -3,6 +3,8 @@ on:
   push:
     branches: [tv-remaster-panel-20261202]
     paths: ['tv-android/**', '.github/workflows/build-tv-pilot.yml']
+  pull_request:
+    paths: ['tv-android/**', '.github/workflows/build-tv-pilot.yml']
   workflow_dispatch:
 permissions:
   contents: read
