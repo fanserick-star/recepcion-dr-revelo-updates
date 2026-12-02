@@ -1,5 +1,8 @@
 name: Publish signed Dr Revelo TV 0.2.0
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-tv-020.yml']
   workflow_dispatch:
 permissions:
   contents: write
