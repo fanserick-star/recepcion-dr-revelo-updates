@@ -18,6 +18,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: main
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -38,6 +39,8 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add recepcion/app/dr-revelo-tv.apk recepcion/app/reception_tv_http.py recepcion/app/tv_control.html recepcion/app/static/index.html recepcion/app/update_manifest.json recepcion/app/recepcion-version.json launcher-v1/app-channel-source.json
           git commit -m "Recepción 5.0.29: bundle verified TV pilot in normal launcher"
+          git fetch origin main
+          git rebase origin/main
           git push origin HEAD:main
       - name: Request existing validated channel publication
         env:
