@@ -25,6 +25,7 @@ import android.widget.Toast;
 public final class MainActivity extends Activity {
     private WebView web;
     private String origin = "";
+    private TvUpdater updater;
     private static final String PREF = "tv-local";
     // Only numeric private IPv4 addresses are accepted. No remote URL, path,
     // username, password, query, fragment or redirect can become the server.
@@ -56,8 +57,26 @@ public final class MainActivity extends Activity {
         stopService(new Intent(this,OverlayService.class));
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         origin=localOrigin(getSharedPreferences(PREF,Context.MODE_PRIVATE).getString("server",""));
+        updater=new TvUpdater(this);
         if(origin.isEmpty()) setup(); else screen();
     }
+    private void quickAddress(){
+        String current=origin.isEmpty()?"http://192.168.1.16:8899":origin;
+        Uri u=Uri.parse(current);String host=u.getHost();
+        String prefix=host.substring(0,host.lastIndexOf('.')+1);
+        EditText number=new EditText(this);number.setSingleLine(true);number.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        number.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});
+        number.setText(host.substring(host.lastIndexOf('.')+1));number.selectAll();
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Cambiar último número de IP")
+            .setMessage(prefix+"___ :"+u.getPort()).setView(number)
+            .setPositiveButton("Conectar",null).setNeutralButton("Dirección completa",(a,b)->setup()).setNegativeButton("Cancelar",null).create();
+        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+            String next=localOrigin("http://"+prefix+number.getText().toString()+":"+u.getPort());
+            if(next.isEmpty()){number.setError("Número válido: 0 a 255");return;}
+            origin=next;getSharedPreferences(PREF,MODE_PRIVATE).edit().putString("server",origin).apply();d.dismiss();screen();
+        }));d.show();
+    }
+    String server(){return origin;}
     private void setup() {
         destroyWeb();
         LinearLayout box=new LinearLayout(this);
@@ -67,7 +86,7 @@ public final class MainActivity extends Activity {
         EditText address=new EditText(this);address.setSingleLine(true);address.setHint("http://192.168.1.10:8765/TV");address.setText(origin);box.addView(address);
         Button connect=new Button(this);connect.setText("Conectar pantalla");
         connect.setOnClickListener(v->{String normalized=localOrigin(address.getText().toString());if(normalized.isEmpty()){address.setError("Introduce una IP privada y un puerto válido");return;}origin=normalized;getSharedPreferences(PREF,MODE_PRIVATE).edit().putString("server",origin).apply();screen();});
-        box.addView(connect);setContentView(box);address.requestFocus();
+        box.addView(connect);Button quick=new Button(this);quick.setText("Cambiar solo el último número de IP");quick.setOnClickListener(v->quickAddress());box.addView(quick);setContentView(box);address.requestFocus();
     }
     private void immersive(){getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);}
     private boolean allowed(Uri uri){return uri!=null && (origin+"/TV").equals(uri.toString());}
@@ -94,8 +113,8 @@ public final class MainActivity extends Activity {
         }).setNegativeButton("Cancelar",null).show();
     }
     private void destroyWeb(){if(web!=null){web.stopLoading();web.onPause();web.destroy();web=null;}}
-    @Override protected void onResume(){super.onResume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
-    @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}super.onPause();}
-    @Override protected void onDestroy(){destroyWeb();super.onDestroy();}
-    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","Televisión / Zapping (experimental)","Cambiar dirección LAN","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)setup();else if(n==3)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
+    @Override protected void onResume(){super.onResume();if(updater!=null)updater.resume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
+    @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}if(updater!=null)updater.pause();super.onPause();}
+    @Override protected void onDestroy(){if(updater!=null)updater.close();destroyWeb();super.onDestroy();}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","Televisión / Zapping (experimental)","Cambiar último número de IP","Buscar actualización","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
 }
