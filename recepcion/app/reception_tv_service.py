@@ -33,6 +33,9 @@ class TVTurnService(TVMediaMixin):
         self.bell_audit = []  # last 100 bell requests, no patient names or identifiers
         self.test_bell_until = 0.0
         self.config = self._load_config()
+        if not self.config.get("tv_installation_id"):
+            self.config["tv_installation_id"] = uuid.uuid4().hex
+            self._save_config()
         self.live = {
             "mode": "idle",
             "turn": None,
