@@ -22,7 +22,7 @@ from reception_tv_common import (
     _is_video_name,
 )
 from reception_tv_voice_selector import inject_control, inject_display
-from reception_tv_speech import turn_voice_wav, surnames_for_queue, VOICE_TEST_SAMPLES
+from reception_tv_speech import turn_voice_wav, surnames_for_queue, VOICE_TEST_SAMPLES, test_turn_voice_wav
 
 
 
@@ -301,6 +301,30 @@ def build_handler(service):
             if path == "/audio-unlock.wav":
                 # Zero-volume priming is strictly separate from the patient bell.
                 return self._send(200, _SILENCE, "audio/wav", "no-store")
+            if path == "/api/tv/test-voice.wav":
+                try:
+                    turn = int((query.get("turn") or ["0"])[0])
+                    event = int((query.get("event") or ["0"])[0])
+                except (TypeError, ValueError):
+                    return self._send_text(400, "Prueba inválida")
+                with service.lock:
+                    valid = (
+                        service._display_mode() == "test"
+                        and 1 <= turn <= 999
+                        and event > 0
+                        and int(service.test.get("event_id") or 0) == event
+                        and int(service.test.get("turn") or 0) == turn
+                        and service.test.get("mode") == "calling"
+                        and service.test.get("sound") is True
+                        and time.time() < service.test_bell_until
+                    )
+                    voice = service._voice_config()
+                if not valid:
+                    return self._send_text(409, "Prueba caducada")
+                audio = test_turn_voice_wav(turn, voice["windows_voice_name"], voice["rate"], voice["pitch"])
+                if audio is None:
+                    return self._send_text(503, "Voz de prueba no disponible")
+                return self._send(200, audio, "audio/wav", "no-store")
             if path == "/api/turn-voice.wav":
                 try:
                     turn = int((query.get("turn") or ["0"])[0])
