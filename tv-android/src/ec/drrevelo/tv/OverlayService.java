@@ -90,7 +90,7 @@ public final class OverlayService extends Service {
             if(live&&s.optBoolean("sound_test"))return;
             final String bell=s.optBoolean("sound")?origin+"/api/verified-ding.wav?mode="+m+"&event="+event+"&boot="+Uri.encode(b)+(live?"&call="+Uri.encode(t):""):"";
             // Synthetic tests are explicitly labelled and never speak a real patient call.
-            final String voice=live&&s.optBoolean("sound")?origin+"/api/turn-voice.wav?turn="+turn+"&event="+event:"";
+            final String voice=s.optBoolean("sound")?origin+(test?"/api/tv/test-voice.wav":"/api/turn-voice.wav")+"?turn="+turn+"&event="+event:"";
             main.post(()->showCall(turn,bell,voice,test));
         }catch(Exception e){baseline=false;main.post(()->{clearCall();showBadge("Sin conexión");});}
     }
@@ -143,15 +143,13 @@ public final class OverlayService extends Service {
             lp.gravity=Gravity.TOP|Gravity.RIGHT;lp.x=24;lp.y=24;windows.addView(overlay,lp);
             main.postDelayed(dismissCall,15000);
             if(!bell.isEmpty())focused=requestFocus();
-            if(focused)play(bell,()->{
-                if(test)speakFallback(turn,true);
-                else if(!voice.isEmpty())play(voice,this::stopAudio,()->speakFallback(turn,false));
-                else stopAudio();
-            },()->{
-                if(test)speakFallback(turn,true);
-                else if(!voice.isEmpty())play(voice,this::stopAudio,()->speakFallback(turn,false));
-                else stopAudio();
-            });
+            if(focused){
+                Runnable announce=()->{
+                    if(!voice.isEmpty())play(voice,this::stopAudio,()->speakFallback(turn,test));
+                    else stopAudio();
+                };
+                play(bell,announce,announce);
+            }else if(!bell.isEmpty())android.util.Log.w("ReveloTV","Audio focus not granted");
         }catch(Exception e){android.util.Log.e("ReveloTV","Overlay unavailable",e);clearCall();}
     }
     private void play(String url,Runnable done,Runnable failed){
