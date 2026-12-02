@@ -191,9 +191,10 @@ def build_handler(service):
                             payload = candidate
                 except OSError:
                     pass
+                apk_version_code, apk_version_name = 1, "0.1.0"
                 if path == "/TV-APK/manifest":
                     return self._send_json(200, {"available": payload is not None,
-                        "version_code": 1, "version_name": "0.1.0",
+                        "version_code": apk_version_code, "version_name": apk_version_name,
                         "sha256": hashlib.sha256(payload).hexdigest() if payload else "",
                         "bytes": len(payload) if payload else 0})
                 if path == "/api/tv/apk/status":
@@ -202,7 +203,7 @@ def build_handler(service):
                     with service.lock:
                         info = getattr(service, "_tv_apk_info", {})
                         installed = info.get("version", "") if time.monotonic() - info.get("seen", -1000) < 8 else ""
-                    return self._send_json(200, {"available": payload is not None, "installed_version": installed,
+                    return self._send_json(200, {"available": payload is not None, "installed_version": installed, "version_name": apk_version_name,
                         "sha256": hashlib.sha256(payload).hexdigest() if payload else "",
                         "bytes": len(payload) if payload else 0})
                 if path == "/TV-APK/download":
