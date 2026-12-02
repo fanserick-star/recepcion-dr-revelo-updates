@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.32",
-  "app_version": "5.0.32",
-  "runtime_version": "5.0.32",
+  "version": "5.0.33",
+  "app_version": "5.0.33",
+  "runtime_version": "5.0.33",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -237,8 +237,8 @@
     "dr-revelo-tv.apk"
   ],
   "notes": {
-    "purpose": "TV 0.3.1: turno de alto contraste, prioridad de audio y panel simplificado.",
-    "previous_version": "5.0.31",
+    "purpose": "TV 0.3.2: volumen independiente de voz y campanilla, normalización y limitador.",
+    "previous_version": "5.0.32",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,

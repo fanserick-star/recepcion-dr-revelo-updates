@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV 0.3.1: turno más visible, audio prioritario y modos principales destacados. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon. Diagnóstico de campanita conservado en ajustes."
+  "notes": "TV 0.3.2: volumen independiente de llamados y voz normalizada; no cambia el volumen general. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
 }
