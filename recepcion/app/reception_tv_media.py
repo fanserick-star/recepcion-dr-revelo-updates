@@ -6,6 +6,7 @@ import re
 import subprocess
 import urllib.parse
 
+from reception_tv_speech import call_volume_percent
 from reception_tv_common import CONFIG_PATH, DATA_DIR, FIREWALL_RULE, PORT, ROOT, VIDEOS_DIR, _clean_name, _is_video_name
 
 
@@ -26,6 +27,8 @@ class TVMediaMixin:
             "windows_voice_name": "",
             "voice_rate": 0.90,
             "voice_pitch": 1.00,
+            "call_voice_volume": 150,
+            "call_bell_volume": 100,
         }
         if not CONFIG_PATH.is_file():
             return default
@@ -66,6 +69,8 @@ class TVMediaMixin:
                 "windows_voice_name": windows_voice_name,
                 "voice_rate": voice_rate,
                 "voice_pitch": voice_pitch,
+                "call_voice_volume": call_volume_percent(data.get("call_voice_volume"), 150),
+                "call_bell_volume": call_volume_percent(data.get("call_bell_volume"), 100),
             }
         except Exception:
             return default
