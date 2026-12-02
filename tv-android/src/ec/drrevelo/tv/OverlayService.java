@@ -50,7 +50,7 @@ public final class OverlayService extends Service {
     }
     private JSONObject snapshot() throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(origin+"/api/display-state?tv=1&t="+System.currentTimeMillis()).openConnection();
-        c.setConnectTimeout(1800);c.setReadTimeout(2000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+        c.setRequestProperty("User-Agent","DrReveloTV/0.2.0");c.setConnectTimeout(1800);c.setReadTimeout(2000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
         try{
             if(c.getResponseCode()!=200)throw new IOException("LAN");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
@@ -67,27 +67,31 @@ public final class OverlayService extends Service {
             JSONObject s=snapshot();
             String b=s.optString("tv_boot_id"), t=s.optString("doctor_call_event_id"), m=s.optString("display_mode");
             long event=s.optLong("event_id",-1);
-            boolean live="live".equals(m), online=s.optBoolean("history_online");
-            if(!baseline||!b.equals(boot)||!m.equals(source)||!online){
-                baseline=online;boot=b;source=m;token=t;seq=event;
+            boolean live="live".equals(m), test="test".equals(m), online=s.optBoolean("history_online");
+            if(!baseline||!b.equals(boot)||!m.equals(source)||(live&&!online)){
+                baseline=test||(live&&online);boot=b;source=m;token=t;seq=event;
                 main.post(this::clearCall);return;
             }
-            if(!live||event<=seq)return;
+            if((!live&&!test)||event<=seq)return;
             seq=event;
-            if(t.isEmpty()||t.equals(token))return;
-            token=t;
+            if(live){
+                if(t.isEmpty()||t.equals(token)||event!=s.optLong("doctor_call_event_seq",-2))return;
+                token=t;
+            }
             int turn=s.optInt("turn",0);
-            if(!s.optBoolean("sound")||s.optBoolean("sound_test")||!"calling".equals(s.optString("mode"))||turn<1||turn>999)return;
-            final String bell=origin+"/api/verified-ding.wav?mode=live&event="+event+"&boot="+Uri.encode(b)+"&call="+Uri.encode(t);
-            final String voice=origin+"/api/turn-voice.wav?turn="+turn+"&event="+event;
-            main.post(()->showCall(turn,bell,voice));
+            if(!"calling".equals(s.optString("mode"))||turn<1||turn>999)return;
+            if(live&&s.optBoolean("sound_test"))return;
+            final String bell=s.optBoolean("sound")?origin+"/api/verified-ding.wav?mode="+m+"&event="+event+"&boot="+Uri.encode(b)+(live?"&call="+Uri.encode(t):""):"";
+            // Synthetic tests are explicitly labelled and never speak a real patient call.
+            final String voice=live&&s.optBoolean("sound")?origin+"/api/turn-voice.wav?turn="+turn+"&event="+event:"";
+            main.post(()->showCall(turn,bell,voice,test));
         }catch(Exception e){baseline=false;main.post(this::clearCall);}
     }
-    private void showCall(int turn,String bell,String voice){
+    private void showCall(int turn,String bell,String voice,boolean test){
         if(!running||!Settings.canDrawOverlays(this))return;
         clearCall();
         try{
-            overlay=new TextView(this);overlay.setText("DR. ARMANDO REVELO\nTurno "+String.format(java.util.Locale.US,"%02d",turn)+"\nPor favor, pasar a consulta");
+            overlay=new TextView(this);overlay.setText((test?"PRUEBA · NO ACUDIR":"DR. ARMANDO REVELO")+"\nTurno "+String.format(java.util.Locale.US,"%02d",turn)+(test?"\nAviso de prueba":"\nPor favor, pasar a consulta"));
             overlay.setTextSize(24);overlay.setTextColor(Color.rgb(23,59,89));overlay.setPadding(30,22,30,22);
             GradientDrawable bg=new GradientDrawable();bg.setColor(Color.WHITE);bg.setCornerRadius(18);bg.setStroke(2,Color.rgb(23,59,89));overlay.setBackground(bg);
             WindowManager.LayoutParams lp=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
@@ -95,9 +99,9 @@ public final class OverlayService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
             lp.gravity=Gravity.TOP|Gravity.RIGHT;lp.x=24;lp.y=24;windows.addView(overlay,lp);
             main.postDelayed(this::clearCall,12000);
-            if(audio!=null)focused=audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            if(focused)play(bell,()->play(voice,this::stopAudio));
-        }catch(Exception e){clearCall();}
+            if(!bell.isEmpty()&&audio!=null)focused=audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if(focused)play(bell,()->{if(voice.isEmpty())stopAudio();else play(voice,this::stopAudio);});
+        }catch(Exception e){android.util.Log.e("ReveloTV","Overlay unavailable",e);clearCall();}
     }
     private void play(String url,Runnable done){
         if(!running||!focused)return;

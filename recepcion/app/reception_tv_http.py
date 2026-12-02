@@ -179,7 +179,7 @@ def build_handler(service):
                 if not CONTROL_PATH.is_file():
                     return self._send_text(503, "Panel TV no instalado")
                 return self._send(200, inject_control(CONTROL_PATH.read_bytes()), "text/html; charset=utf-8")
-            if path in {"/TV-APK", "/TV-APK/download", "/api/tv/apk/status"}:
+            if path in {"/TV-APK", "/TV-APK/download", "/TV-APK/manifest", "/api/tv/apk/status"}:
                 apk = DISPLAY_PATH.with_name("dr-revelo-tv.apk")
                 # Only the exact launcher-distributed pilot is accepted.
                 # Never accept a package uploaded from the LAN.
@@ -191,10 +191,19 @@ def build_handler(service):
                             payload = candidate
                 except OSError:
                     pass
+                apk_version_code, apk_version_name = 1, "0.1.0"
+                if path == "/TV-APK/manifest":
+                    return self._send_json(200, {"available": payload is not None,
+                        "version_code": apk_version_code, "version_name": apk_version_name,
+                        "sha256": hashlib.sha256(payload).hexdigest() if payload else "",
+                        "bytes": len(payload) if payload else 0})
                 if path == "/api/tv/apk/status":
                     if not self._require_control():
                         return
-                    return self._send_json(200, {"available": payload is not None,
+                    with service.lock:
+                        info = getattr(service, "_tv_apk_info", {})
+                        installed = info.get("version", "") if time.monotonic() - info.get("seen", -1000) < 8 else ""
+                    return self._send_json(200, {"available": payload is not None, "installed_version": installed, "version_name": apk_version_name,
                         "sha256": hashlib.sha256(payload).hexdigest() if payload else "",
                         "bytes": len(payload) if payload else 0})
                 if path == "/TV-APK/download":
@@ -233,6 +242,14 @@ def build_handler(service):
                     return self._send_text(503, "Pantalla TV no instalada")
                 return self._send(200, inject_display(DISPLAY_PATH.read_bytes()), "text/html; charset=utf-8")
             if path == "/api/display-state":
+                if query.get("tv") == ["1"]:
+                    ua = self.headers.get("User-Agent", "")
+                    marker = "DrReveloTV/"
+                    if marker in ua:
+                        version = ua.split(marker, 1)[1].split(" ", 1)[0]
+                        if 0 < len(version) <= 20 and all(c.isdigit() or c == "." for c in version):
+                            with service.lock:
+                                service._tv_apk_info = {"version": version, "seen": time.monotonic()}
                 return self._send_json(200, service.display_snapshot(touch_tv=query.get("tv") == ["1"]))
             if path == "/api/live-state":
                 return self._send_json(200, service.live_snapshot())
