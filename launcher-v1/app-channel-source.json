@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV 0.3.4: audio independiente experimental sobre Zapping, opt-in, con restauración de volumen. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
+  "notes": "TV 0.3.5: voz comprimida con limitador y diagnóstico de canales, prioridad y restauración. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
 }
