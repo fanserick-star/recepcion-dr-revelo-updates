@@ -64,6 +64,7 @@ jobs:
           python-version: '3.12'
       - name: Package and validate release
         run: |
+          python tools/test_tv_startup_reconnect_033.py
           python tools/test_tv_call_audio_gain.py
           node tools/test_tv_display_javascript.mjs
           python tools/package_tv_033.py tv-android/build/out/dr-revelo-tv.apk
