@@ -28,7 +28,7 @@ public final class OverlayService extends Service {
     private AudioFocusRequest focusRequest;
     private final Runnable dismissCall=()->clearCall();
     private MediaPlayer player;
-    private android.media.audiofx.LoudnessEnhancer loudness;
+    private int fallbackVoicePercent=150;
     private AudioManager audio;
     private boolean focused;
     private final AudioManager.OnAudioFocusChangeListener focusChange=change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)main.post(this::stopAudio);};
@@ -92,7 +92,9 @@ public final class OverlayService extends Service {
             final String bell=s.optBoolean("sound")?origin+"/api/verified-ding.wav?mode="+m+"&event="+event+"&boot="+Uri.encode(b)+(live?"&call="+Uri.encode(t):""):"";
             // Synthetic tests are explicitly labelled and never speak a real patient call.
             final String voice=s.optBoolean("sound")?origin+(test?"/api/tv/test-voice.wav":"/api/turn-voice.wav")+"?turn="+turn+"&event="+event:"";
-            main.post(()->showCall(turn,bell,voice,test));
+            JSONObject audioConfig=s.optJSONObject("call_audio");
+            int voicePercent=audioConfig==null?150:Math.max(0,Math.min(200,audioConfig.optInt("voice",150)));
+            main.post(()->{fallbackVoicePercent=voicePercent;showCall(turn,bell,voice,test);});
         }catch(Exception e){baseline=false;main.post(()->{clearCall();showBadge("Sin conexión");});}
     }
     private void showBadge(String value){
@@ -134,9 +136,9 @@ public final class OverlayService extends Service {
         }
         return audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
-    private Bundle fullVolume(){Bundle p=new Bundle();p.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,1f);return p;}
+    private Bundle fullVolume(){Bundle p=new Bundle();p.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(1f,fallbackVoicePercent/100f));return p;}
     private void speakFallback(int turn,boolean test){
-        if(!focused||!ttsReady||tts==null){stopAudio();return;}
+        if(!focused||!ttsReady||tts==null||fallbackVoicePercent==0){stopAudio();return;}
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
             public void onStart(String id){}
@@ -177,10 +179,7 @@ public final class OverlayService extends Service {
             p.setDataSource(url);
             p.setOnPreparedListener(x->{if(running&&player==x&&focused){
                 x.setVolume(1f,1f);
-                // Boost only our own audio session. Never change the TV's shared media volume.
-                try{loudness=new android.media.audiofx.LoudnessEnhancer(x.getAudioSessionId());
-                    loudness.setTargetGain(500);loudness.setEnabled(true);
-                }catch(Exception ignored){if(loudness!=null){try{loudness.release();}catch(Exception ignored2){}loudness=null;}}
+                // WAV gain and peak limiting are now applied on Reception.
                 try{x.start();}catch(Exception e){releasePlayer();failed.run();}
             }});
             p.setOnCompletionListener(x->{if(player==x){releasePlayer();done.run();}});
@@ -188,7 +187,7 @@ public final class OverlayService extends Service {
             p.prepareAsync();
         }catch(Exception e){releasePlayer();failed.run();}
     }
-    private void releasePlayer(){if(loudness!=null){try{loudness.release();}catch(Exception ignored){}loudness=null;}if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
+    private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
     private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;}
     private void clearCall(){main.removeCallbacks(dismissCall);stopAudio();if(overlay!=null){try{windows.removeView(overlay);}catch(Exception ignored){}overlay=null;}}
     @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();clearBadge();if(tts!=null){tts.shutdown();tts=null;}stopForeground(true);super.onDestroy();}
