@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+import time
 import uuid
 from http.server import ThreadingHTTPServer
 
@@ -189,7 +190,18 @@ class TVTurnService(TVMediaMixin):
         out = self.test_snapshot() if mode == "test" else self.live_snapshot()
         out["display_mode"] = mode
         out["test_mode"] = mode == "test"
+        with self.lock:
+            command = getattr(self, "_tv_presentation_command", {})
+            out["tv_presentation_command"] = dict(command) if time.monotonic() < command.get("expires", 0) else {}
         return out
+
+    def set_tv_presentation(self, value: object) -> dict:
+        mode = str(value or "").strip().lower()
+        if mode not in {"advertising", "television"}:
+            raise ValueError("Modo TV inválido")
+        with self.lock:
+            self._tv_presentation_command = {"id": uuid.uuid4().hex, "mode": mode, "expires": time.monotonic() + 15}
+        return {"ok": True, "mode": mode}
 
     def set_display_mode(self, value: object) -> dict:
         mode = str(value or "").strip().lower()
