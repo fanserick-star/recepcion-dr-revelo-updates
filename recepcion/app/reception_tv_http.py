@@ -241,6 +241,8 @@ def build_handler(service):
                 if not DISPLAY_PATH.is_file():
                     return self._send_text(503, "Pantalla TV no instalada")
                 return self._send(200, inject_display(DISPLAY_PATH.read_bytes()), "text/html; charset=utf-8")
+            if path == "/api/tv/discovery":
+                return self._send_json(200, {"service": "dr-revelo-tv", "installation_id": service.config["tv_installation_id"]})
             if path == "/api/display-state":
                 if query.get("tv") == ["1"]:
                     ua = self.headers.get("User-Agent", "")
