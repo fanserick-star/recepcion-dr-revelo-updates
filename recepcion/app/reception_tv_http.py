@@ -10,7 +10,6 @@ from http.server import BaseHTTPRequestHandler
 
 from reception_tv_common import (
     CONTROL_PATH,
-    DATA_DIR,
     DISPLAY_PATH,
     LOGO_FULL,
     LOGO_ICON,
@@ -181,14 +180,14 @@ def build_handler(service):
                     return self._send_text(503, "Panel TV no instalado")
                 return self._send(200, inject_control(CONTROL_PATH.read_bytes()), "text/html; charset=utf-8")
             if path in {"/TV-APK", "/TV-APK/download", "/api/tv/apk/status"}:
-                apk = DATA_DIR / "dr-revelo-tv.apk"
-                # Pilot package is staged by a local administrator only, never uploaded
-                # from the LAN. Refuse links and oversized/invalid package files.
+                apk = DISPLAY_PATH.with_name("dr-revelo-tv.apk")
+                # Only the exact launcher-distributed pilot is accepted.
+                # Never accept a package uploaded from the LAN.
                 payload = None
                 try:
                     if apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= 20_000_000:
                         candidate = apk.read_bytes()
-                        if len(candidate) <= 20_000_000 and candidate.startswith(b"PK\x03\x04"):
+                        if len(candidate) <= 20_000_000 and hashlib.sha256(candidate).hexdigest() == "f5f2d276888711d237a74d8097d66a8e415b600fb5ef82e2c9e152a5335b7b5e":
                             payload = candidate
                 except OSError:
                     pass
@@ -204,7 +203,7 @@ def build_handler(service):
                     return self._send(200, payload, "application/vnd.android.package-archive")
                 detail = ("<p>Paquete de prueba. Confirma manualmente la instalación.</p>"
                           "<a href='/TV-APK/download' download='dr-revelo-tv.apk'>Descargar APK</a>"
-                          "<p>SHA-256: " + hashlib.sha256(payload).hexdigest() + "</p>") if payload else "<p>Recepción aún no ha preparado un APK verificado.</p>"
+                          "<p>SHA-256: " + hashlib.sha256(payload).hexdigest() + "</p>") if payload else "<p>APK no disponible o dañado. Comprueba la actualización de Recepción.</p>"
                 page = "<!doctype html><html lang='es'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Dr. Revelo TV</title><style>body{font:22px Arial;color:#173b59;background:#f5f9fd;padding:5vw;overflow-wrap:anywhere}a{display:inline-block;padding:16px;background:#2469bd;color:white;border-radius:9px}</style><h1>Dr. Revelo TV</h1>" + detail + "<p>Instala solo el archivo que verificó Recepción. Cierra Fully Kiosk antes de probar.</p></html>"
                 return self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
             if path == "/TV-NATIVA":

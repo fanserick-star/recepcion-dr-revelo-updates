@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV: panel Televisión/Publicidad/Ajustes, preparación de instalador Android TV por LAN. Fully Kiosk sigue disponible; APK piloto independiente, no instalada automáticamente. Sin cambios clínicos ni Neon."
+  "notes": "TV: incluye APK piloto firmado en el launcher, descarga LAN sin copiar archivos. Fully Kiosk permanece como respaldo; instalación en Google TV requiere confirmación. Sin cambios clínicos ni Neon."
 }

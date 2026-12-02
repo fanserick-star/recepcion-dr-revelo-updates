@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.28",
-  "app_version": "5.0.28",
-  "runtime_version": "5.0.28",
+  "version": "5.0.29",
+  "app_version": "5.0.29",
+  "runtime_version": "5.0.29",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -115,7 +115,8 @@
     "static/reception_home_reference_504.css",
     "static/reception_home_reference_504.js",
     "static/reception_new_attention_507.css",
-    "static/reception_new_attention_507.js"
+    "static/reception_new_attention_507.js",
+    "dr-revelo-tv.apk"
   ],
   "installation_prerequisites": [],
   "copy": [
@@ -232,11 +233,12 @@
     "static/reception_home_reference_504.css",
     "static/reception_home_reference_504.js",
     "static/reception_new_attention_507.css",
-    "static/reception_new_attention_507.js"
+    "static/reception_new_attention_507.js",
+    "dr-revelo-tv.apk"
   ],
   "notes": {
-    "purpose": "Recepción 5.0.28: panel TV reorganizado y distribución LAN de APK piloto; conserva pantalla actual.",
-    "previous_version": "5.0.27",
+    "purpose": "Recepción 5.0.29: incluye APK piloto Android TV por LAN, sin instalación automática.",
+    "previous_version": "5.0.28",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
