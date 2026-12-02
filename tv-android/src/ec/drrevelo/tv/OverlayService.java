@@ -28,9 +28,10 @@ public final class OverlayService extends Service {
     private AudioFocusRequest focusRequest;
     private final Runnable dismissCall=()->clearCall();
     private MediaPlayer player;
+    private android.media.audiofx.LoudnessEnhancer loudness;
     private AudioManager audio;
     private boolean focused;
-    private final AudioManager.OnAudioFocusChangeListener focusChange=change->{if(change==AudioManager.AUDIOFOCUS_LOSS)main.post(this::stopAudio);};
+    private final AudioManager.OnAudioFocusChangeListener focusChange=change->{if(change==AudioManager.AUDIOFOCUS_LOSS||change==AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)main.post(this::stopAudio);};
     private volatile boolean running;
     private String boot="", token="", source="";
     private long seq=-1;
@@ -98,27 +99,42 @@ public final class OverlayService extends Service {
         if(!running||!Settings.canDrawOverlays(this))return;
         try{
             if(badge==null){
-                badge=new TextView(this);badge.setTextSize(18);badge.setTextColor(Color.WHITE);badge.setPadding(20,10,20,10);
-                GradientDrawable bg=new GradientDrawable();bg.setColor(Color.rgb(23,59,89));bg.setCornerRadius(16);badge.setBackground(bg);
+                badge=new TextView(this);badge.setTextSize(22);badge.setTextColor(Color.WHITE);badge.setPadding(28,14,28,16);badge.setGravity(Gravity.CENTER);badge.setMinWidth(170);badge.setElevation(10);
+                GradientDrawable bg=new GradientDrawable();bg.setColor(Color.rgb(12,36,66));bg.setCornerRadius(20);bg.setStroke(3,Color.WHITE);badge.setBackground(bg);
                 WindowManager.LayoutParams lp=new WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT,WindowManager.LayoutParams.WRAP_CONTENT,
                     Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,PixelFormat.TRANSLUCENT);
                 lp.gravity=Gravity.BOTTOM|Gravity.RIGHT;lp.x=24;lp.y=24;windows.addView(badge,lp);
             }
-            badge.setText(value);
+            boolean test=value.startsWith("PRUEBA · ");
+            String raw=test?value.substring("PRUEBA · ".length()):value;
+            String label=raw.startsWith("Próximo ")?"PRÓXIMO TURNO":raw.startsWith("Turno ")?"TURNO ACTUAL":"ESTADO";
+            String number=raw.startsWith("Próximo ")?raw.substring(8):raw.startsWith("Turno ")?raw.substring(6):raw;
+            if(test)label="PRUEBA · "+label;
+            String combined=label+"\n"+number;
+            android.text.SpannableString styled=new android.text.SpannableString(combined);
+            styled.setSpan(new android.text.style.RelativeSizeSpan(0.72f),0,label.length(),33);
+            styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,label.length(),33);
+            styled.setSpan(new android.text.style.RelativeSizeSpan(number.length()<=3?2.05f:0.90f),label.length()+1,combined.length(),33);
+            styled.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),label.length()+1,combined.length(),33);
+            GradientDrawable bg=(GradientDrawable)badge.getBackground();
+            bg.setColor(test?Color.rgb(112,57,0):Color.rgb(12,36,66));
+            bg.setStroke(3,test?Color.rgb(255,215,100):Color.WHITE);
+            if(!combined.equals(badge.getText().toString()))badge.setText(styled);
         }catch(Exception e){clearBadge();}
     }
     private void clearBadge(){if(badge!=null){try{windows.removeView(badge);}catch(Exception ignored){}badge=null;}}
     private boolean requestFocus(){
         if(audio==null)return false;
         if(Build.VERSION.SDK_INT>=26){
-            focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            focusRequest=new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setOnAudioFocusChangeListener(focusChange,main).build();
             return audio.requestAudioFocus(focusRequest)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         }
-        return audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+        return audio.requestAudioFocus(focusChange,AudioManager.STREAM_MUSIC,AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)==AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
     }
+    private Bundle fullVolume(){Bundle p=new Bundle();p.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,1f);return p;}
     private void speakFallback(int turn,boolean test){
         if(!focused||!ttsReady||tts==null){stopAudio();return;}
         tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
@@ -127,7 +143,7 @@ public final class OverlayService extends Service {
             public void onDone(String id){main.post(()->stopAudio());}
             public void onError(String id){main.post(()->stopAudio());}
         });
-        int result=tts.speak(test?"Prueba de sonido. Turno "+turn+". No acudir.":"Turno "+turn+". Por favor, pasar a consulta.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"revelo");
+        int result=tts.speak(test?"Prueba de sonido. Turno "+turn+". No acudir.":"Turno "+turn+". Por favor, pasar a consulta.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,fullVolume(),"revelo");
         if(result!=android.speech.tts.TextToSpeech.SUCCESS)stopAudio();
     }
     private void showCall(int turn,String bell,String voice,boolean test){
@@ -159,13 +175,20 @@ public final class OverlayService extends Service {
             MediaPlayer p=new MediaPlayer();player=p;
             p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
             p.setDataSource(url);
-            p.setOnPreparedListener(x->{if(running&&player==x&&focused)x.start();});
+            p.setOnPreparedListener(x->{if(running&&player==x&&focused){
+                x.setVolume(1f,1f);
+                // Boost only our own audio session. Never change the TV's shared media volume.
+                try{loudness=new android.media.audiofx.LoudnessEnhancer(x.getAudioSessionId());
+                    loudness.setTargetGain(500);loudness.setEnabled(true);
+                }catch(Exception ignored){if(loudness!=null){try{loudness.release();}catch(Exception ignored2){}loudness=null;}}
+                try{x.start();}catch(Exception e){releasePlayer();failed.run();}
+            }});
             p.setOnCompletionListener(x->{if(player==x){releasePlayer();done.run();}});
             p.setOnErrorListener((x,a,b)->{if(player==x){releasePlayer();failed.run();}return true;});
             p.prepareAsync();
         }catch(Exception e){releasePlayer();failed.run();}
     }
-    private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
+    private void releasePlayer(){if(loudness!=null){try{loudness.release();}catch(Exception ignored){}loudness=null;}if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
     private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;}
     private void clearCall(){main.removeCallbacks(dismissCall);stopAudio();if(overlay!=null){try{windows.removeView(overlay);}catch(Exception ignored){}overlay=null;}}
     @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();clearBadge();if(tts!=null){tts.shutdown();tts=null;}stopForeground(true);super.onDestroy();}
