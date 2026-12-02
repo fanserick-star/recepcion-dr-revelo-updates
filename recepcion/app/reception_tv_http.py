@@ -199,7 +199,10 @@ def build_handler(service):
                 if path == "/api/tv/apk/status":
                     if not self._require_control():
                         return
-                    return self._send_json(200, {"available": payload is not None,
+                    with service.lock:
+                        info = getattr(service, "_tv_apk_info", {})
+                        installed = info.get("version", "") if time.monotonic() - info.get("seen", -1000) < 8 else ""
+                    return self._send_json(200, {"available": payload is not None, "installed_version": installed,
                         "sha256": hashlib.sha256(payload).hexdigest() if payload else "",
                         "bytes": len(payload) if payload else 0})
                 if path == "/TV-APK/download":
@@ -238,6 +241,14 @@ def build_handler(service):
                     return self._send_text(503, "Pantalla TV no instalada")
                 return self._send(200, inject_display(DISPLAY_PATH.read_bytes()), "text/html; charset=utf-8")
             if path == "/api/display-state":
+                if query.get("tv") == ["1"]:
+                    ua = self.headers.get("User-Agent", "")
+                    marker = "DrReveloTV/"
+                    if marker in ua:
+                        version = ua.split(marker, 1)[1].split(" ", 1)[0]
+                        if 0 < len(version) <= 20 and all(c.isdigit() or c == "." for c in version):
+                            with service.lock:
+                                service._tv_apk_info = {"version": version, "seen": time.monotonic()}
                 return self._send_json(200, service.display_snapshot(touch_tv=query.get("tv") == ["1"]))
             if path == "/api/live-state":
                 return self._send_json(200, service.live_snapshot())
