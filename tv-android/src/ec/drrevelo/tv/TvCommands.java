@@ -7,7 +7,7 @@ import java.io.*;
 final class TvCommands {
     static JSONObject snapshot(String origin)throws Exception {
         HttpURLConnection c=(HttpURLConnection)new URL(origin+"/api/display-state?tv=1&t="+System.currentTimeMillis()).openConnection();
-        c.setRequestProperty("User-Agent","DrReveloTV/0.3.0");c.setConnectTimeout(1800);c.setReadTimeout(2000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
+        c.setRequestProperty("User-Agent","DrReveloTV/0.3.1");c.setConnectTimeout(1800);c.setReadTimeout(2000);c.setInstanceFollowRedirects(false);c.setUseCaches(false);
         try{if(c.getResponseCode()!=200)throw new IOException("LAN");
             try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1){if(out.size()+n>65536)throw new IOException("size");out.write(buf,0,n);}return new JSONObject(out.toString("UTF-8"));
