@@ -124,6 +124,15 @@ public final class MainActivity extends Activity {
             Intent service=new Intent(this,OverlayService.class).putExtra("server",origin);
             remoteStop();destroyWeb();
             if(Build.VERSION.SDK_INT>=26)startForegroundService(service);else startService(service);
+            boolean launched=false;
+            for(String pkg:new String[]{"com.zappingtv.tv","com.eltelon.zapping"}){
+                try{
+                    Intent target=getPackageManager().getLeanbackLaunchIntentForPackage(pkg);
+                    if(target==null)target=getPackageManager().getLaunchIntentForPackage(pkg);
+                    if(target!=null){startActivity(target);launched=true;break;}
+                }catch(Exception ignored){}
+            }
+            if(!launched)Toast.makeText(this,"Abre Zapping para ver televisión con turnos",Toast.LENGTH_LONG).show();
             finish();
         }catch(Exception e){stopService(new Intent(this,OverlayService.class));screen();remoteStart();Toast.makeText(this,"Modo televisión no disponible",Toast.LENGTH_LONG).show();}
     }
@@ -131,7 +140,7 @@ public final class MainActivity extends Activity {
         if(!Settings.canDrawOverlays(this)){
             new AlertDialog.Builder(this).setTitle("Permiso para mostrar turnos").setMessage("Activa el permiso de superposición de Dr. Revelo TV, si Google TV lo permite. Vuelve y elige Televisión de nuevo. Si no existe el permiso, usa publicidad y turnos.").setPositiveButton("Abrir ajustes",(d,w)->{try{startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));}catch(Exception e){Toast.makeText(this,"La TV no ofrece este permiso",Toast.LENGTH_LONG).show();}}).setNegativeButton("Cancelar",null).show();return;
         }
-        new AlertDialog.Builder(this).setTitle("Modo televisión · piloto").setMessage("Cierra Fully Kiosk antes de continuar. Abre Zapping manualmente tras salir de esta aplicación. Los llamados se muestran solo si la TV admite el permiso. Vuelve a abrir Dr. Revelo TV para detener los avisos en segundo plano.").setPositiveButton("Activar",(d,w)->{
+        new AlertDialog.Builder(this).setTitle("Modo televisión · piloto").setMessage("Cierra Fully Kiosk antes de continuar. Se intentará abrir Zapping automáticamente. Si no está disponible, ábrelo desde Google TV. Los llamados se muestran solo si la TV admite el permiso. Vuelve a abrir Dr. Revelo TV para detener los avisos en segundo plano.").setPositiveButton("Activar",(d,w)->{
             enterTvMode();
         }).setNegativeButton("Cancelar",null).show();
     }
