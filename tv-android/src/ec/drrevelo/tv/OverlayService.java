@@ -28,6 +28,7 @@ public final class OverlayService extends Service {
     private NativeVoiceLab nativeLab;
     private long nextVoiceInventory=0;
     private String lastVoiceScan="";
+    private String appliedVoiceScan="";
     private String selectedNative="";
     private float nativeRate=.9f,nativePitch=1f;
     private boolean nativeTest;
@@ -81,8 +82,10 @@ public final class OverlayService extends Service {
             if(rescan||now>=nextVoiceInventory){
                 nextVoiceInventory=now+5000;
                 main.post(()->{if(running&&nativeLab!=null){
-                    if(rescan&&nativeLab.ready()&&!focused){nativeLab.close();nativeLab=new NativeVoiceLab(this,main);nativeLab.start();}
-                    try{JSONObject data=nativeLab.report();data.put("scan",scan);postVoiceLab("/api/tv/native-voice-inventory",data);}catch(Exception ignored){}
+                    if(!scan.isEmpty()&&!scan.equals(appliedVoiceScan)&&!focused){
+                        nativeLab.close();nativeLab=new NativeVoiceLab(this,main);nativeLab.start();appliedVoiceScan=scan;
+                    }
+                    try{JSONObject data=nativeLab.report();data.put("scan",appliedVoiceScan);postVoiceLab("/api/tv/native-voice-inventory",data);}catch(Exception ignored){}
                 }});
             }
             String command=TvCommands.consume(this,s);
