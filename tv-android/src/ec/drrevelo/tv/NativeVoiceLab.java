@@ -1,0 +1,123 @@
+package ec.drrevelo.tv;
+
+import android.content.Context;
+import android.os.Handler;
+import android.media.AudioAttributes;
+import android.speech.tts.*;
+import android.os.Bundle;
+import org.json.*;
+import java.util.*;
+
+/** Installed, offline Spanish voices only. No clinical text enters this class. */
+final class NativeVoiceLab {
+    private final Context context;
+    private final Handler main;
+    private final Map<String,TextToSpeech> engines=new LinkedHashMap<>();
+    private final Map<String,Voice> choices=new LinkedHashMap<>();
+    private final Map<String,String> owners=new HashMap<>();
+    private final List<String> packages=new ArrayList<>();
+    private final JSONArray inventory=new JSONArray();
+    private TextToSpeech probe;
+    private boolean closed,ready;
+    private int generation=0;
+    private TextToSpeech speaking;
+    private JSONObject metrics=new JSONObject();
+    JSONObject metrics(){return metrics;}
+    private static final class Meter {
+        int format,peak;long n;double squares;
+        synchronized void begin(int f){format=f;peak=0;n=0;squares=0;}
+        synchronized void add(byte[] b){if(format!=android.media.AudioFormat.ENCODING_PCM_16BIT)return;for(int i=0;i+1<b.length;i+=2){int v=(short)((b[i]&255)|((b[i+1]&255)<<8));peak=Math.max(peak,Math.abs(v));squares+=(double)v*v;n++;}}
+        synchronized JSONObject result(){JSONObject j=new JSONObject();try{if(n>0&&peak>0){j.put("rms_dbfs",Math.max(-120,20*Math.log10(Math.sqrt(squares/n)/32768)));j.put("peak_dbfs",20*Math.log10(peak/32768.0));}}catch(Exception ignored){}return j;}
+    }
+    NativeVoiceLab(Context c,Handler h){context=c;main=h;}
+    void start(){
+        probe=new TextToSpeech(context,status->main.post(()->{
+            if(closed)return;
+            try{
+                if(probe!=null)for(TextToSpeech.EngineInfo e:probe.getEngines()){
+                    if(e.name!=null&&!packages.contains(e.name)&&packages.size()<8)packages.add(e.name);
+                }
+                if(probe!=null){probe.shutdown();probe=null;}
+            }catch(Exception ignored){}
+            next(0);
+        }));
+        main.postDelayed(()->{if(!closed&&!ready&&packages.isEmpty()){if(probe!=null){probe.shutdown();probe=null;}ready=true;}},7000);
+    }
+    private static boolean local(Voice v){
+        return v!=null&&v.getLocale()!=null&&"es".equals(v.getLocale().getLanguage())
+            &&!v.isNetworkConnectionRequired()
+            &&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
+    }
+    private void next(int n){
+        if(closed||ready)return;
+        if(n>=packages.size()){ready=true;return;}
+        String pkg=packages.get(n);
+        final TextToSpeech[] holder=new TextToSpeech[1];
+        final boolean[] finished={false};
+        Runnable timeout=()->{
+            if(closed||finished[0])return;finished[0]=true;
+            if(holder[0]!=null)holder[0].shutdown();next(n+1);
+        };
+        try{
+            holder[0]=new TextToSpeech(context,status->main.post(()->{
+                if(closed||finished[0]){if(holder[0]!=null)holder[0].shutdown();return;}finished[0]=true;main.removeCallbacks(timeout);
+                TextToSpeech t=holder[0];
+                try{
+                    // Some Android versions silently substitute the default engine.
+                    // getDefaultEngine is not the current engine, so verify voice
+                    // availability at selection time and report requested package.
+                    if(status==TextToSpeech.SUCCESS&&t!=null){
+                        Set<Voice> voices=t.getVoices();
+                        if(voices!=null){
+                            List<Voice> sorted=new ArrayList<>(voices);
+                            sorted.sort(Comparator.comparing(Voice::getName));
+                            for(Voice v:sorted){
+                                if(!local(v)||choices.size()>=64)continue;
+                                String key=pkg+"|"+v.getName();
+                                if(key.length()>240||choices.containsKey(key))continue;
+                                JSONObject row=new JSONObject();
+                                row.put("id",key);row.put("engine",pkg);row.put("voice",v.getName());
+                                row.put("locale",v.getLocale().toLanguageTag());row.put("quality",v.getQuality());
+                                choices.put(key,v);owners.put(key,pkg);inventory.put(row);
+                            }
+                        }
+                        engines.put(pkg,t);
+                    }else if(t!=null)t.shutdown();
+                }catch(Exception e){if(t!=null)t.shutdown();}
+                next(n+1);
+            }),pkg);
+            main.postDelayed(timeout,7000);
+        }catch(Exception e){timeout.run();}
+    }
+    boolean ready(){return ready;}
+    JSONArray inventory(){return inventory;}
+    void stop(){
+        generation++;if(speaking!=null){try{speaking.stop();}catch(Exception ignored){}speaking=null;}
+    }
+    boolean speak(String id,int turn,boolean test,float rate,float pitch,int volume,AudioAttributes attrs,Runnable done,Runnable failed){
+        if(closed||!ready||turn<1||turn>999||volume<=0)return false;
+        Voice voice=choices.get(id);
+        TextToSpeech t=engines.get(owners.get(id));
+        if(!local(voice)||t==null)return false;
+        stop();metrics=new JSONObject();final int token=++generation;final Meter meter=new Meter();
+        try{
+            if(t.setVoice(voice)!=TextToSpeech.SUCCESS||!local(t.getVoice())||!voice.getName().equals(t.getVoice().getName()))return false;
+            t.setAudioAttributes(attrs);
+            t.setSpeechRate(Math.max(.6f,Math.min(1.3f,rate)));
+            t.setPitch(Math.max(.7f,Math.min(1.3f,pitch)));
+            Bundle p=new Bundle();p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(1f,volume/100f));
+            t.setOnUtteranceProgressListener(new UtteranceProgressListener(){
+                public void onStart(String id){}
+                public void onBeginSynthesis(String id,int sampleRate,int audioFormat,int channelCount){if(test)meter.begin(audioFormat);}
+                public void onAudioAvailable(String id,byte[] data){if(test)meter.add(data);}
+                public void onDone(String id){main.post(()->{if(token==generation){speaking=null;metrics=meter.result();done.run();}});}
+                public void onError(String id){main.post(()->{if(token==generation){speaking=null;failed.run();}});}
+            });
+            speaking=t;
+            String message=test?"Prueba de sonido. Turno número "+turn+". No acudir.":"Turno número "+turn+". Por favor, pasar a consulta.";
+            if(t.speak(message,TextToSpeech.QUEUE_FLUSH,p,"revelo-"+token)!=TextToSpeech.SUCCESS){stop();return false;}
+            return true;
+        }catch(Exception e){stop();return false;}
+    }
+    void close(){closed=true;stop();if(probe!=null)probe.shutdown();for(TextToSpeech t:engines.values())t.shutdown();engines.clear();}
+}

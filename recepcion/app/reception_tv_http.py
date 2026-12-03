@@ -266,6 +266,10 @@ def build_handler(service):
                     return self._send_json(200, {"capabilities": None, "fresh": False})
                 age = max(0, int(time.monotonic() - report[0]))
                 return self._send_json(200, {**report[1], "age_seconds": age, "fresh": age <= 35})
+            if path == "/api/tv/native-voice-lab":
+                if not self._require_control():
+                    return
+                return self._send_json(200, service.native_voice_settings())
             if path == "/api/tv/audio-diagnostic":
                 if not self._require_control():
                     return
@@ -334,7 +338,9 @@ def build_handler(service):
                 audio = test_turn_voice_wav(turn, voice["windows_voice_name"], voice["rate"], voice["pitch"])
                 if audio is None:
                     return self._send_text(503, "Voz de prueba no disponible")
-                return self._send(200, amplify_call_wav(audio, service.call_audio_settings()["voice"], normalize_voice=True, broadcast_voice=True), "audio/wav", "no-store")
+                audio = amplify_call_wav(audio, service.call_audio_settings()["voice"], normalize_voice=True, broadcast_voice=True)
+                service.measure_native_reference(audio, event)
+                return self._send(200, audio, "audio/wav", "no-store")
             if path == "/api/turn-voice.wav":
                 try:
                     turn = int((query.get("turn") or ["0"])[0])
@@ -450,6 +456,13 @@ def build_handler(service):
                 if not 0 < int(self.headers.get("Content-Length") or 0) <= 4096:
                     return self._send_json(400, {"ok": False})
                 return self._send_json(200, service.record_audio_diagnostic(self._json_body()))
+            if path in ("/api/tv/native-voice-inventory", "/api/tv/native-voice-result"):
+                if _is_loopback(self._remote_ip()) or not self.headers.get("Content-Type", "").startswith("application/json"):
+                    return self._send_json(403, {"ok": False})
+                if not 0 < int(self.headers.get("Content-Length") or 0) <= 32768:
+                    return self._send_json(400, {"ok": False})
+                data = self._json_body()
+                return self._send_json(200, service.native_voice_inventory(data) if path.endswith("inventory") else service.record_native_voice_result(data))
             # Informe de voces desde la TV, sin modificar estados clínicos.
             # No modifica turnos, pacientes ni estados clínicos.
             if path == "/api/tv/voices":
@@ -510,6 +523,8 @@ def build_handler(service):
                     return self._send_json(200, service.recall_live())
                 if path == "/api/live/test-sound":
                     return self._send_json(200, service.test_sound_live())
+                if path == "/api/tv/native-voice-lab":
+                    return self._send_json(200, service.set_native_voice(self._json_body()))
                 if path == "/api/tv/call-audio":
                     return self._send_json(200, service.set_call_audio(self._json_body()))
                 if path == "/api/voice/settings":
