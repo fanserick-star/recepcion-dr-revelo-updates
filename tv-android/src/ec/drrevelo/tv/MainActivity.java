@@ -84,6 +84,11 @@ public final class MainActivity extends Activity {
             origin=next;LanDiscovery.select(this,origin);d.dismiss();connectScreen();
         }));d.show();
     }
+    private void pairPrivateVoice(){
+        EditText code=new EditText(this);code.setSingleLine(true);code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Vincular voz privada").setMessage("Genera el código de 32 caracteres desde Recepción → Laboratorio de voces. Escríbelo aquí una sola vez.").setView(code).setNegativeButton("Cancelar",null).setPositiveButton("Vincular",null).create();
+        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{PrivateVoice.pair(this,code.getText().toString().trim().toLowerCase(java.util.Locale.US));d.dismiss();Toast.makeText(this,"Clave guardada. Comprueba con un llamado autorizado.",Toast.LENGTH_LONG).show();}catch(Exception e){code.setError("Código de 32 caracteres hexadecimales y TV vinculada");}}));d.show();
+    }
     private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "—";}}
     String server(){return pendingConnection||activeOrigin.isEmpty()?"":origin;}
     private void setup() {
@@ -195,5 +200,5 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();remoteStart();if(updater!=null)updater.resume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
     @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}remoteStop();if(updater!=null)updater.pause();super.onPause();}
     @Override protected void onDestroy(){remoteStop();if(updater!=null)updater.close();destroyWeb();super.onDestroy();}
-    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV · v"+installedVersion()).setItems(new String[]{"Volver a publicidad y turnos","TV con ventana · Zapping","Cambiar último número de IP","Buscar actualización / forzar","Inicio automático","Audio sobre Zapping","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)bootSettings();else if(n==5)audioSettings();else if(n==6)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV · v"+installedVersion()).setItems(new String[]{"Volver a publicidad y turnos","TV con ventana · Zapping","Cambiar último número de IP","Buscar actualización / forzar","Inicio automático","Audio sobre Zapping","Vincular voz privada","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)bootSettings();else if(n==5)audioSettings();else if(n==6)pairPrivateVoice();else if(n==7)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
 }
