@@ -15,7 +15,7 @@ def crypto_available():
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         return AESGCM is not None
-    except ImportError:
+    except (ImportError, OSError):
         return False
 
 def _key(secret, label):
@@ -78,6 +78,6 @@ def private_voice(service, data):
     surnames = surnames_for_queue(queue_id)
     # Recheck current event and pairing after database access; never deliver stale names.
     with service.lock:
-        if service.config.get("native_voice_key") != secret or service._display_mode() != "live" or service.live.get("event_id") != data["event"] or service.live.get("doctor_call_event_id") != data["call"] or service.live.get("mode") != "calling":
+        if service.config.get("native_voice_key") != secret or not service.config.get("voice_announce_surnames") or not service.config.get("native_voice_live") or service._display_mode() != "live" or service.live.get("event_id") != data["event"] or service.live.get("doctor_call_event_id") != data["call"] or service.live.get("mode") != "calling":
             return None
     return encrypt(secret, aad, surnames)
