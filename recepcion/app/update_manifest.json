@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.37",
-  "app_version": "5.0.37",
-  "runtime_version": "5.0.37",
+  "version": "5.0.38",
+  "app_version": "5.0.38",
+  "runtime_version": "5.0.38",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -237,8 +237,8 @@
     "dr-revelo-tv.apk"
   ],
   "notes": {
-    "purpose": "TV 0.3.6: laboratorio de voces locales de Google TV y respaldo Windows.",
-    "previous_version": "5.0.36",
+    "purpose": "TV 0.3.7: detección directa de Google TTS y diagnóstico de voces.",
+    "previous_version": "5.0.37",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
