@@ -21,7 +21,7 @@ final class NativeVoiceLab {
     private final JSONArray engineReports=new JSONArray();
     private final Set<TextToSpeech> opening=new HashSet<>();
     private String phase="initializing";
-    JSONObject report(){JSONObject j=new JSONObject();try{j.put("phase",phase);j.put("engines",engineReports);j.put("voices",inventory);j.put("apk","0.3.7");}catch(Exception ignored){}return j;}
+    JSONObject report(){JSONObject j=new JSONObject();try{j.put("phase",phase);j.put("engines",engineReports);j.put("voices",inventory);j.put("apk","0.3.8");}catch(Exception ignored){}return j;}
     private void addPackage(String p){if(p!=null&&!p.isEmpty()&&!packages.contains(p)&&packages.size()<8)packages.add(p);}
     private boolean closed,ready;
     private int generation=0;
@@ -50,7 +50,7 @@ final class NativeVoiceLab {
         phase="connecting";
         next(0);
     }
-    private static boolean local(Voice v){
+    static boolean local(Voice v){
         return v!=null&&v.getLocale()!=null&&"es".equals(v.getLocale().getLanguage())
             &&!v.isNetworkConnectionRequired()
             &&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
