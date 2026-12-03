@@ -8,7 +8,7 @@ import android.os.Bundle;
 import org.json.*;
 import java.util.*;
 
-/** Installed, offline Spanish voices only. No clinical text enters this class. */
+/** Installed, offline Spanish voices only; optional authenticated local surname. */
 final class NativeVoiceLab {
     private final Context context;
     private final Handler main;
@@ -122,7 +122,7 @@ final class NativeVoiceLab {
     void stop(){
         generation++;if(speaking!=null){try{speaking.stop();}catch(Exception ignored){}speaking=null;}
     }
-    boolean speak(String id,int turn,boolean test,float rate,float pitch,int volume,AudioAttributes attrs,Runnable done,Runnable failed){
+    boolean speak(String id,int turn,boolean test,String surnames,float rate,float pitch,int volume,AudioAttributes attrs,Runnable done,Runnable failed){
         if(closed||!ready||turn<1||turn>999||volume<=0)return false;
         Voice voice=choices.get(id);
         TextToSpeech t=engines.get(owners.get(id));
@@ -142,7 +142,8 @@ final class NativeVoiceLab {
                 public void onError(String id){main.post(()->{if(token==generation){speaking=null;failed.run();}});}
             });
             speaking=t;
-            String message=test?"Prueba de sonido. Turno número "+turn+". No acudir.":"Turno número "+turn+". Por favor, pasar a consulta.";
+            String names=!test&&surnames!=null&&surnames.matches("[A-Za-zÁÉÍÓÚÜÑáéíóúüñ’\u0027-]{2,45} [A-Za-zÁÉÍÓÚÜÑáéíóúüñ’\u0027-]{2,45}")?surnames:"";
+            String message=test?"Prueba de sonido. Turno número "+turn+". No acudir.":"Turno número "+turn+(names.isEmpty()?"":", "+names)+". Por favor, pasar a consulta.";
             if(t.speak(message,TextToSpeech.QUEUE_FLUSH,p,"revelo-"+token)!=TextToSpeech.SUCCESS){stop();return false;}
             return true;
         }catch(Exception e){stop();return false;}
