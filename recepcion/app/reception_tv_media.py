@@ -23,6 +23,7 @@ class TVMediaMixin:
             "voice_uri": "",
             "native_voice_id": "com.google.android.tts|es-us-x-sfb-local",
             "native_voice_key": "",
+            "native_voice_local_policy": True,
             "native_voice_test": "",
             "native_voice_live": True,
             "voice_name": "",
