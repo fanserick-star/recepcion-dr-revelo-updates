@@ -187,11 +187,11 @@ def build_handler(service):
                 try:
                     if apk.is_file() and not apk.is_symlink() and 0 < apk.stat().st_size <= 20_000_000:
                         candidate = apk.read_bytes()
-                        if len(candidate) <= 20_000_000 and hashlib.sha256(candidate).hexdigest() == "4e7ef9689c9ea2a719dfaa1f273f1651aedd809981805d65eb7feb08b18afb26":
+                        if len(candidate) <= 20_000_000 and hashlib.sha256(candidate).hexdigest() == "35856baf424075698e2016b5f6a3c47a23b61dfcb1ed88543a2a74e2c6ebcb29":
                             payload = candidate
                 except OSError:
                     pass
-                apk_version_code, apk_version_name = 10, "0.3.7"
+                apk_version_code, apk_version_name = 11, "0.3.8"
                 if path == "/TV-APK/manifest":
                     return self._send_json(200, {"available": payload is not None,
                         "version_code": apk_version_code, "version_name": apk_version_name,
