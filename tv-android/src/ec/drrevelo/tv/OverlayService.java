@@ -30,6 +30,7 @@ public final class OverlayService extends Service {
     private String lastVoiceScan="";
     private String appliedVoiceScan="";
     private String selectedNative="";
+    private String nativeSurnames="";
     private float nativeRate=.9f,nativePitch=1f;
     private boolean nativeTest;
     private long callGeneration;
@@ -135,10 +136,16 @@ public final class OverlayService extends Service {
             JSONObject audioConfig=s.optJSONObject("call_audio");
             int voicePercent=audioConfig==null?150:Math.max(0,Math.min(200,audioConfig.optInt("voice",150)));
             JSONObject config=s.optJSONObject("native_voice");
-            String chosen=config==null?"":test?config.optString("test_id"):config.optBoolean("live")&&!config.optBoolean("surnames")?config.optString("id"):"";
+            String chosen=config==null?"":test?config.optString("test_id"):config.optBoolean("live")?config.optString("id"):"";
+            String names="";
+            if(live&&config!=null&&config.optBoolean("surnames")&&!chosen.isEmpty()&&s.optBoolean("sound")){
+                names=PrivateVoice.fetch(this,origin,b,t,event,turn);
+                if(names==null){chosen="";names="";} // unpaired/authentication failure: preserve Windows surname announcement
+            }
+            final String selected=chosen,privateNames=names;
             float rate=config==null?.9f:(float)config.optDouble("rate",.9);
             float pitch=config==null?1f:(float)config.optDouble("pitch",1);
-            main.post(()->{fallbackVoicePercent=voicePercent;showCall(turn,bell,voice,test,chosen,rate,pitch);});
+            main.post(()->{fallbackVoicePercent=voicePercent;showCall(turn,bell,voice,test,selected,privateNames,rate,pitch);});
         }catch(Exception e){baseline=false;main.post(()->{clearCall();showBadge("Sin conexión");});
             long now=android.os.SystemClock.elapsedRealtime();if(running&&now>=nextDiscovery){nextDiscovery=now+30000;LanDiscovery.Match m=LanDiscovery.find(this,origin,true);if(m!=null&&running){origin=m.base;LanDiscovery.remember(this,m.base,m.id);}}
         }
@@ -195,10 +202,10 @@ public final class OverlayService extends Service {
         int result=tts.speak(test?"Prueba de sonido. Turno "+turn+". No acudir.":"Turno "+turn+". Por favor, pasar a consulta.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,fullVolume(),"revelo");
         if(result!=android.speech.tts.TextToSpeech.SUCCESS)stopAudio();
     }
-    private void showCall(int turn,String bell,String voice,boolean test,String chosen,float rate,float pitch){
+    private void showCall(int turn,String bell,String voice,boolean test,String chosen,String names,float rate,float pitch){
         if(!running||!Settings.canDrawOverlays(this))return;
         clearCall();
-        selectedNative=chosen;nativeRate=rate;nativePitch=pitch;nativeTest=test;voiceResult="";
+        selectedNative=chosen;nativeSurnames=names;nativeRate=rate;nativePitch=pitch;nativeTest=test;voiceResult="";
         try{
             overlay=new TextView(this);overlay.setText((test?"PRUEBA · NO ACUDIR":"DR. ARMANDO REVELO")+"\nTurno "+String.format(java.util.Locale.US,"%02d",turn)+(test?"\nAviso de prueba":"\nPor favor, pasar a consulta"));
             overlay.setTextSize(24);overlay.setTextColor(Color.rgb(23,59,89));overlay.setPadding(30,22,30,22);
@@ -237,7 +244,7 @@ public final class OverlayService extends Service {
             play(voice,this::stopAudio,()->{voiceResult="fallback";speakFallback(turn,test);});
         };
         if(!selectedNative.isEmpty()&&nativeLab!=null){
-            if(nativeLab.speak(selectedNative,turn,test,nativeRate,nativePitch,fallbackVoicePercent,route.attrs(),()->{voiceResult="native";stopAudio();},windows)){
+            if(nativeLab.speak(selectedNative,turn,test,nativeSurnames,nativeRate,nativePitch,fallbackVoicePercent,route.attrs(),()->{voiceResult="native";stopAudio();},windows)){
                 if(test&&overlay!=null)overlay.append("\nVoz nativa seleccionada");
                 return;
             }
@@ -278,7 +285,7 @@ public final class OverlayService extends Service {
         }catch(Exception e){releasePlayer();failed.run();}
     }
     private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
-    private void stopAudio(){callGeneration++;if(nativeLab!=null)nativeLab.stop();if(nativeTest&&!voiceResult.isEmpty()){try{JSONObject r=new JSONObject();r.put("status",voiceResult);if("native".equals(voiceResult)&&nativeLab!=null){JSONObject m=nativeLab.metrics();if(m.has("rms_dbfs"))r.put("rms_dbfs",m.getDouble("rms_dbfs"));if(m.has("peak_dbfs"))r.put("peak_dbfs",m.getDouble("peak_dbfs"));}postVoiceLab("/api/tv/native-voice-result",r);}catch(Exception ignored){}nativeTest=false;voiceResult="";}releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();finishDiagnostic();}
+    private void stopAudio(){nativeSurnames="";callGeneration++;if(nativeLab!=null)nativeLab.stop();if(nativeTest&&!voiceResult.isEmpty()){try{JSONObject r=new JSONObject();r.put("status",voiceResult);if("native".equals(voiceResult)&&nativeLab!=null){JSONObject m=nativeLab.metrics();if(m.has("rms_dbfs"))r.put("rms_dbfs",m.getDouble("rms_dbfs"));if(m.has("peak_dbfs"))r.put("peak_dbfs",m.getDouble("peak_dbfs"));}postVoiceLab("/api/tv/native-voice-result",r);}catch(Exception ignored){}nativeTest=false;voiceResult="";}releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();finishDiagnostic();}
     private void finishDiagnostic(){
         if(!diagnosticTest||route==null)return;
         diagnosticTest=false;route.restored();
