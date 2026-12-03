@@ -70,7 +70,7 @@ class TVMediaMixin:
                 "display_mode": display_mode,
                 "tv_installation_id": str(data.get("tv_installation_id") or "") if re.fullmatch(r"[0-9a-f]{32}", str(data.get("tv_installation_id") or "")) else "",
                 "voice_uri": voice_uri,
-                "native_voice_id": str(data.get("native_voice_id") or "")[:240] if data.get("native_voice_live") is True else ("com.google.android.tts|es-us-x-sfb-local" if not data.get("native_voice_local_policy") else ""),
+                "native_voice_id": "com.google.android.tts|es-us-x-sfb-local" if not data.get("native_voice_local_policy") else (str(data.get("native_voice_id") or "")[:240] if data.get("native_voice_live") is True else ""),
                 "native_voice_key": str(data.get("native_voice_key") or "") if re.fullmatch(r"[0-9a-f]{32}", str(data.get("native_voice_key") or "")) else "",
                 "native_voice_local_policy": True,
                 "native_voice_test": str(data.get("native_voice_test") or "")[:240],
