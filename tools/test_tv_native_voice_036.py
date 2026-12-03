@@ -11,7 +11,8 @@ assert 'KEY_FEATURE_NOT_INSTALLED' in lab
 assert '"es".equals(v.getLocale().getLanguage())' in lab
 assert 'turn<1||turn>999' in lab
 assert 'String message=test?"Prueba de sonido.' in lab
-assert '!config.optBoolean("surnames")' in overlay
+assert 'PrivateVoice.fetch(this,origin,b,t,event,turn)' in overlay
+assert 'if(names==null){chosen="";names="";}' in overlay
 assert 'nativeLab.speak(selectedNative' in overlay and 'windows.run()' in overlay
 assert 'nativeLab.stop()' in overlay
 assert 'native_voice_test' in service and 'native_voice_live' in service
