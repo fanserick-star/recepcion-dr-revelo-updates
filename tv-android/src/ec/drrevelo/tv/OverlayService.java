@@ -61,7 +61,18 @@ public final class OverlayService extends Service {
         Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,CHANNEL):new Notification.Builder(this);
         startForeground(22,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Dr. Revelo TV · modo televisión").setContentText("Avisos de turno en segundo plano. Abre Dr. Revelo TV para salir.").setContentIntent(open).setOngoing(true).build());
         windows=(WindowManager)getSystemService(WINDOW_SERVICE);audio=(AudioManager)getSystemService(AUDIO_SERVICE);route=new CallAudioRoute(this);route.restore();
-        tts=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&tts!=null){ttsReady=tts.setLanguage(new java.util.Locale("es","EC"))>=0;if(!ttsReady)ttsReady=tts.setLanguage(new java.util.Locale("es"))>=0;}});
+        tts=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&tts!=null){try{
+            java.util.Set<android.speech.tts.Voice> choices=tts.getVoices();
+            if(choices!=null){
+                android.speech.tts.Voice chosen=null;
+                for(android.speech.tts.Voice v:choices){
+                    if(!NativeVoiceLab.local(v))continue;
+                    if(chosen==null||"es-us-x-sfb-local".equals(v.getName()))chosen=v;
+                    if("es-us-x-sfb-local".equals(v.getName()))break;
+                }
+                if(chosen!=null)ttsReady=tts.setVoice(chosen)==android.speech.tts.TextToSpeech.SUCCESS&&NativeVoiceLab.local(tts.getVoice());
+            }
+        }catch(Exception ignored){ttsReady=false;}}});
         running=true;
         nativeLab=new NativeVoiceLab(this,main);nativeLab.start();
         worker=Executors.newSingleThreadScheduledExecutor();
@@ -174,7 +185,7 @@ public final class OverlayService extends Service {
     }
     private Bundle fullVolume(){Bundle p=new Bundle();p.putFloat(android.speech.tts.TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(1f,fallbackVoicePercent/100f));return p;}
     private void speakFallback(int turn,boolean test){
-        if(!focused||!ttsReady||tts==null||fallbackVoicePercent==0){stopAudio();return;}
+        if(!focused||!ttsReady||tts==null||!NativeVoiceLab.local(tts.getVoice())||fallbackVoicePercent==0){stopAudio();return;}
         tts.setAudioAttributes(route.attrs());
         tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener(){
             public void onStart(String id){}
