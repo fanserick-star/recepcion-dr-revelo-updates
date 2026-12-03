@@ -456,6 +456,17 @@ def build_handler(service):
                 if not 0 < int(self.headers.get("Content-Length") or 0) <= 4096:
                     return self._send_json(400, {"ok": False})
                 return self._send_json(200, service.record_audio_diagnostic(self._json_body()))
+            if path == "/api/tv/private-voice":
+                if _is_loopback(self._remote_ip()) or not self.headers.get("Content-Type", "").startswith("application/json"):
+                    return self._send_json(403, {"ok": False})
+                try:
+                    if not 0 < int(self.headers.get("Content-Length") or 0) <= 4096:
+                        return self._send_json(400, {"ok": False})
+                    from reception_tv_private_voice import private_voice
+                    result = private_voice(service, self._json_body())
+                    return self._send_json(200 if result else 403, result or {"ok": False})
+                except Exception:
+                    return self._send_json(403, {"ok": False})
             if path in ("/api/tv/native-voice-inventory", "/api/tv/native-voice-result"):
                 if _is_loopback(self._remote_ip()) or not self.headers.get("Content-Type", "").startswith("application/json"):
                     return self._send_json(403, {"ok": False})
