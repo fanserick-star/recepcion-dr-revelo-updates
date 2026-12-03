@@ -197,9 +197,65 @@ class TVTurnService(TVMediaMixin):
         with self.lock:
             out["tv_installation_id"] = self.config["tv_installation_id"]
             out["call_audio"] = self.call_audio_settings()
+            out["native_voice"] = {"id": self.config.get("native_voice_id", ""), "test_id": self.config.get("native_voice_test", ""), "live": self.config.get("native_voice_live", False), "surnames": self.config.get("voice_announce_surnames", False), "rate": self.config.get("voice_rate", .9), "pitch": self.config.get("voice_pitch", 1.0)}
             command = getattr(self, "_tv_presentation_command", {})
             out["tv_presentation_command"] = dict(command) if time.monotonic() < command.get("expires", 0) else {}
         return out
+
+    def native_voice_inventory(self, data: dict) -> dict:
+        with self.lock:
+            if data.get("installation_id") != self.config["tv_installation_id"]:
+                return {"ok": False}
+            items = data.get("voices")
+            clean = []
+            for v in items[:64] if isinstance(items, list) else []:
+                if not isinstance(v, dict):
+                    continue
+                row = {k: str(v.get(k) or "")[:240] for k in ("id", "engine", "voice", "locale")}
+                if not row["id"] or not row["locale"].lower().startswith("es") or row["id"] != row["engine"] + "|" + row["voice"]:
+                    continue
+                row["quality"] = v.get("quality") if type(v.get("quality")) is int else 0
+                clean.append(row)
+            self._native_voice_inventory = clean
+            self._native_voice_seen = time.monotonic()
+            return {"ok": True}
+
+    def native_voice_settings(self) -> dict:
+        with self.lock:
+            return {"voices": getattr(self, "_native_voice_inventory", []),
+                    "fresh": time.monotonic() - getattr(self, "_native_voice_seen", -1000) < 90,
+                    "id": self.config.get("native_voice_id", ""),
+                    "test_id": self.config.get("native_voice_test", ""),
+                    "live": self.config.get("native_voice_live", False),
+                    "surnames": self.config.get("voice_announce_surnames", False),
+                    "result": getattr(self, "_native_voice_result", None)}
+
+    def set_native_voice(self, data: dict) -> dict:
+        with self.lock:
+            valid = {v["id"] for v in getattr(self, "_native_voice_inventory", [])}
+            chosen = str(data.get("id") or "")
+            if chosen and (chosen not in valid or not self.native_voice_settings()["fresh"]):
+                raise ValueError("Abre el modo TV con ventana para detectar las voces instaladas")
+            if data.get("action") == "test":
+                self.config["native_voice_test"] = chosen
+                self._native_voice_result = None
+            elif data.get("action") == "live":
+                self.config["native_voice_id"] = chosen
+                self.config["native_voice_live"] = bool(chosen)
+            else:
+                raise ValueError("Acción inválida")
+            self._save_config()
+            return self.native_voice_settings()
+
+    def record_native_voice_result(self, data: dict) -> dict:
+        with self.lock:
+            if self._display_mode() != "test" or data.get("installation_id") != self.config["tv_installation_id"]:
+                return {"ok": False}
+            status = data.get("status")
+            if status not in ("native", "windows", "fallback", "muted"):
+                return {"ok": False}
+            self._native_voice_result = {"status": status, "at": _now_iso()}
+            return {"ok": True}
 
     def record_audio_diagnostic(self, data: dict) -> dict:
         # Only a bounded technical report, never names, turns or audio.
