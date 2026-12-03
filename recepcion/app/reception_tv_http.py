@@ -535,6 +535,8 @@ def build_handler(service):
                 if path == "/api/live/test-sound":
                     return self._send_json(200, service.test_sound_live())
                 if path == "/api/tv/native-voice-lab":
+                    if not self.headers.get("Content-Type", "").startswith("application/json"):
+                        return self._send_json(415, {"ok": False})
                     return self._send_json(200, service.set_native_voice(self._json_body()))
                 if path == "/api/tv/call-audio":
                     return self._send_json(200, service.set_call_audio(self._json_body()))
