@@ -15,7 +15,7 @@ assert 'row.put("missing",notInstalled)' in lab
 assert 'row.put("network",needsNetwork)' in lab
 assert 'detail.put("status","timeout")' in lab
 assert 'data=nativeLab.report()' in overlay
-assert 'data.put("scan",scan)' in overlay
+assert 'data.put("scan",appliedVoiceScan)' in overlay
 assert 'if data.get("action") == "scan":' in service
 assert 'if v.get("usable", True)' in service
 assert 'opt.disabled=v.usable===false' in html
