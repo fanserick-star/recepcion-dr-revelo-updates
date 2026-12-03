@@ -190,8 +190,8 @@ public final class OverlayService extends Service {
             main.postDelayed(dismissCall,15000);
             if(!bell.isEmpty()){
                 diagnosticTest=test;diagnosticIndependent=false;route.startDiagnostic();
-                int chosen=CallAudioRoute.mode(this);
-                boolean experimental=chosen==CallAudioRoute.ALL_CALLS||(test&&chosen==CallAudioRoute.TEST_ONLY);
+                int routeMode=CallAudioRoute.mode(this);
+                boolean experimental=routeMode==CallAudioRoute.ALL_CALLS||(test&&routeMode==CallAudioRoute.TEST_ONLY);
                 boolean separate=experimental&&route.begin();
                 if(test&&experimental)overlay.append(separate?"\nAudio independiente activo":"\nAudio independiente no disponible · normal");
                 focused=requestFocus();
