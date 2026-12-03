@@ -21,6 +21,14 @@ final class NativeVoiceLab {
     private boolean closed,ready;
     private int generation=0;
     private TextToSpeech speaking;
+    private JSONObject metrics=new JSONObject();
+    JSONObject metrics(){return metrics;}
+    private static final class Meter {
+        int format,peak;long n;double squares;
+        synchronized void begin(int f){format=f;peak=0;n=0;squares=0;}
+        synchronized void add(byte[] b){if(format!=android.media.AudioFormat.ENCODING_PCM_16BIT)return;for(int i=0;i+1<b.length;i+=2){int v=(short)((b[i]&255)|((b[i+1]&255)<<8));peak=Math.max(peak,Math.abs(v));squares+=(double)v*v;n++;}}
+        synchronized JSONObject result(){JSONObject j=new JSONObject();try{if(n>0&&peak>0){j.put("rms_dbfs",Math.max(-120,20*Math.log10(Math.sqrt(squares/n)/32768)));j.put("peak_dbfs",20*Math.log10(peak/32768.0));}}catch(Exception ignored){}return j;}
+    }
     NativeVoiceLab(Context c,Handler h){context=c;main=h;}
     void start(){
         probe=new TextToSpeech(context,status->main.post(()->{
@@ -52,7 +60,7 @@ final class NativeVoiceLab {
         };
         try{
             holder[0]=new TextToSpeech(context,status->main.post(()->{
-                if(closed||finished[0])return;finished[0]=true;main.removeCallbacks(timeout);
+                if(closed||finished[0]){if(holder[0]!=null)holder[0].shutdown();return;}finished[0]=true;main.removeCallbacks(timeout);
                 TextToSpeech t=holder[0];
                 try{
                     // Some Android versions silently substitute the default engine.
@@ -91,16 +99,18 @@ final class NativeVoiceLab {
         Voice voice=choices.get(id);
         TextToSpeech t=engines.get(owners.get(id));
         if(!local(voice)||t==null)return false;
-        stop();final int token=++generation;
+        stop();metrics=new JSONObject();final int token=++generation;final Meter meter=new Meter();
         try{
-            if(t.setVoice(voice)!=TextToSpeech.SUCCESS||!local(t.getVoice()))return false;
+            if(t.setVoice(voice)!=TextToSpeech.SUCCESS||!local(t.getVoice())||!voice.getName().equals(t.getVoice().getName()))return false;
             t.setAudioAttributes(attrs);
             t.setSpeechRate(Math.max(.6f,Math.min(1.3f,rate)));
             t.setPitch(Math.max(.7f,Math.min(1.3f,pitch)));
             Bundle p=new Bundle();p.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.min(1f,volume/100f));
             t.setOnUtteranceProgressListener(new UtteranceProgressListener(){
                 public void onStart(String id){}
-                public void onDone(String id){main.post(()->{if(token==generation){speaking=null;done.run();}});}
+                public void onBeginSynthesis(String id,int sampleRate,int audioFormat,int channelCount){if(test)meter.begin(audioFormat);}
+                public void onAudioAvailable(String id,byte[] data){if(test)meter.add(data);}
+                public void onDone(String id){main.post(()->{if(token==generation){speaking=null;metrics=meter.result();done.run();}});}
                 public void onError(String id){main.post(()->{if(token==generation){speaking=null;failed.run();}});}
             });
             speaking=t;
