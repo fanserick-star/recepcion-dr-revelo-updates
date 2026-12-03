@@ -44,6 +44,7 @@ jobs:
           cmdline-tools-version: 11076708
           packages: ''
           log-accepted-android-sdk-licenses: false
+      # Rebuild after fixing native voice route variable collision.
       - name: Compile permanently signed APK
         env:
           TV_STORE_PASSWORD: ${{ secrets.TV_STORE_PASSWORD }}
