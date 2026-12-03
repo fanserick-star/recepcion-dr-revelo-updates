@@ -25,6 +25,13 @@ public final class OverlayService extends Service {
     private TextView overlay, badge;
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
+    private NativeVoiceLab nativeLab;
+    private long nextVoiceInventory=0;
+    private String selectedNative="";
+    private float nativeRate=.9f,nativePitch=1f;
+    private boolean nativeTest;
+    private long callGeneration;
+    private String voiceResult="";
     private AudioFocusRequest focusRequest;
     private final Runnable dismissCall=()->clearCall();
     private MediaPlayer player;
@@ -54,6 +61,7 @@ public final class OverlayService extends Service {
         windows=(WindowManager)getSystemService(WINDOW_SERVICE);audio=(AudioManager)getSystemService(AUDIO_SERVICE);route=new CallAudioRoute(this);route.restore();
         tts=new android.speech.tts.TextToSpeech(this,status->{if(status==android.speech.tts.TextToSpeech.SUCCESS&&tts!=null){ttsReady=tts.setLanguage(new java.util.Locale("es","EC"))>=0;if(!ttsReady)ttsReady=tts.setLanguage(new java.util.Locale("es"))>=0;}});
         running=true;
+        nativeLab=new NativeVoiceLab(this,main);nativeLab.start();
         worker=Executors.newSingleThreadScheduledExecutor();
         worker.scheduleWithFixedDelay(this::poll,0,900,TimeUnit.MILLISECONDS);
         return START_NOT_STICKY;
@@ -64,6 +72,13 @@ public final class OverlayService extends Service {
             if(!Settings.canDrawOverlays(this)){main.post(this::stopSelf);return;}
             JSONObject s=TvCommands.snapshot(origin);
             if(!LanDiscovery.matches(this,s))throw new IOException("Different Reception identity");
+            long now=android.os.SystemClock.elapsedRealtime();
+            if(now>=nextVoiceInventory){
+                nextVoiceInventory=now+15000;
+                main.post(()->{if(running&&nativeLab!=null&&nativeLab.ready()){
+                    try{JSONObject data=new JSONObject();data.put("voices",nativeLab.inventory());postVoiceLab("/api/tv/native-voice-inventory",data);}catch(Exception ignored){}
+                }});
+            }
             String command=TvCommands.consume(this,s);
             if("advertising".equals(command)){
                 main.post(()->{
@@ -99,7 +114,11 @@ public final class OverlayService extends Service {
             final String voice=s.optBoolean("sound")?origin+(test?"/api/tv/test-voice.wav":"/api/turn-voice.wav")+"?turn="+turn+"&event="+event:"";
             JSONObject audioConfig=s.optJSONObject("call_audio");
             int voicePercent=audioConfig==null?150:Math.max(0,Math.min(200,audioConfig.optInt("voice",150)));
-            main.post(()->{fallbackVoicePercent=voicePercent;showCall(turn,bell,voice,test);});
+            JSONObject config=s.optJSONObject("native_voice");
+            String chosen=config==null?"":test?config.optString("test_id"):config.optBoolean("live")&&!config.optBoolean("surnames")?config.optString("id"):"";
+            float rate=config==null?.9f:(float)config.optDouble("rate",.9);
+            float pitch=config==null?1f:(float)config.optDouble("pitch",1);
+            main.post(()->{fallbackVoicePercent=voicePercent;showCall(turn,bell,voice,test,chosen,rate,pitch);});
         }catch(Exception e){baseline=false;main.post(()->{clearCall();showBadge("Sin conexión");});
             long now=android.os.SystemClock.elapsedRealtime();if(running&&now>=nextDiscovery){nextDiscovery=now+30000;LanDiscovery.Match m=LanDiscovery.find(this,origin,true);if(m!=null&&running){origin=m.base;LanDiscovery.remember(this,m.base,m.id);}}
         }
@@ -156,9 +175,10 @@ public final class OverlayService extends Service {
         int result=tts.speak(test?"Prueba de sonido. Turno "+turn+". No acudir.":"Turno "+turn+". Por favor, pasar a consulta.",android.speech.tts.TextToSpeech.QUEUE_FLUSH,fullVolume(),"revelo");
         if(result!=android.speech.tts.TextToSpeech.SUCCESS)stopAudio();
     }
-    private void showCall(int turn,String bell,String voice,boolean test){
+    private void showCall(int turn,String bell,String voice,boolean test,String chosen,float rate,float pitch){
         if(!running||!Settings.canDrawOverlays(this))return;
         clearCall();
+        selectedNative=chosen;nativeRate=rate;nativePitch=pitch;nativeTest=test;voiceResult="";
         try{
             overlay=new TextView(this);overlay.setText((test?"PRUEBA · NO ACUDIR":"DR. ARMANDO REVELO")+"\nTurno "+String.format(java.util.Locale.US,"%02d",turn)+(test?"\nAviso de prueba":"\nPor favor, pasar a consulta"));
             overlay.setTextSize(24);overlay.setTextColor(Color.rgb(23,59,89));overlay.setPadding(30,22,30,22);
@@ -182,12 +202,44 @@ public final class OverlayService extends Service {
             }
             if(focused){
                 Runnable announce=()->{
-                    if(!voice.isEmpty())play(voice,this::stopAudio,()->speakFallback(turn,test));
-                    else stopAudio();
+                    announce(turn,voice,test);
                 };
                 play(bell,announce,announce);
             }else if(!bell.isEmpty())android.util.Log.w("ReveloTV","Audio focus not granted");
         }catch(Exception e){android.util.Log.e("ReveloTV","Overlay unavailable",e);clearCall();}
+    }
+    private void announce(int turn,String voice,boolean test){
+        if(!focused||voice.isEmpty()||fallbackVoicePercent==0){voiceResult="muted";stopAudio();return;}
+        final long generation=callGeneration;
+        Runnable windows=()->{
+            if(generation!=callGeneration||!focused)return;
+            voiceResult=selectedNative.isEmpty()?"windows":"fallback";
+            play(voice,this::stopAudio,()->{voiceResult="fallback";speakFallback(turn,test);});
+        };
+        if(!selectedNative.isEmpty()&&nativeLab!=null){
+            voiceResult="native";
+            if(nativeLab.speak(selectedNative,turn,test,nativeRate,nativePitch,fallbackVoicePercent,route.attrs(),this::stopAudio,windows)){
+                if(test&&overlay!=null)overlay.append("\nVoz nativa seleccionada");
+                return;
+            }
+        }
+        windows.run();
+    }
+    private void postVoiceLab(String path,JSONObject data){
+        try{
+            data.put("installation_id",LanDiscovery.paired(this));
+            final byte[] bytes=data.toString().getBytes(StandardCharsets.UTF_8);
+            final String base=origin;
+            if(worker!=null&&!worker.isShutdown())worker.execute(()->{
+                HttpURLConnection c=null;
+                try{c=(HttpURLConnection)new URL(base+path).openConnection();
+                    c.setInstanceFollowRedirects(false);c.setConnectTimeout(1500);c.setReadTimeout(1500);
+                    c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
+                    c.setFixedLengthStreamingMode(bytes.length);try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+                    c.getResponseCode();
+                }catch(Exception ignored){}finally{if(c!=null)c.disconnect();}
+            });
+        }catch(Exception ignored){}
     }
     private void play(String url,Runnable done,Runnable failed){
         if(!running||!focused)return;
@@ -207,7 +259,7 @@ public final class OverlayService extends Service {
         }catch(Exception e){releasePlayer();failed.run();}
     }
     private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
-    private void stopAudio(){releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();finishDiagnostic();}
+    private void stopAudio(){callGeneration++;if(nativeLab!=null)nativeLab.stop();if(nativeTest&&!voiceResult.isEmpty()){try{JSONObject r=new JSONObject();r.put("status",voiceResult);postVoiceLab("/api/tv/native-voice-result",r);}catch(Exception ignored){}nativeTest=false;voiceResult="";}releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();finishDiagnostic();}
     private void finishDiagnostic(){
         if(!diagnosticTest||route==null)return;
         diagnosticTest=false;route.restored();
@@ -228,5 +280,5 @@ public final class OverlayService extends Service {
         }catch(Exception ignored){}
     }
     private void clearCall(){main.removeCallbacks(dismissCall);stopAudio();if(overlay!=null){try{windows.removeView(overlay);}catch(Exception ignored){}overlay=null;}}
-    @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();clearBadge();if(tts!=null){tts.shutdown();tts=null;}stopForeground(true);super.onDestroy();}
+    @Override public void onDestroy(){running=false;if(worker!=null)worker.shutdownNow();clearCall();clearBadge();if(tts!=null){tts.shutdown();tts=null;}if(nativeLab!=null){nativeLab.close();nativeLab=null;}stopForeground(true);super.onDestroy();}
 }
