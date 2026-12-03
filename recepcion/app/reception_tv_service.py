@@ -247,6 +247,25 @@ class TVTurnService(TVMediaMixin):
             self._save_config()
             return self.native_voice_settings()
 
+    def measure_native_reference(self, audio: bytes, event: int) -> None:
+        import io, wave, array, math, sys
+        try:
+            with wave.open(io.BytesIO(audio), "rb") as w:
+                if w.getsampwidth() != 2:
+                    return
+                samples = array.array("h", w.readframes(w.getnframes()))
+            if sys.byteorder != "little":
+                samples.byteswap()
+            peak = max((abs(x) for x in samples), default=0)
+            if not peak:
+                return
+            rms = math.sqrt(sum(x*x for x in samples)/len(samples))
+            with self.lock:
+                if self._display_mode() == "test" and self.test.get("event_id") == event:
+                    self._native_voice_reference = {"rms_dbfs": round(20*math.log10(rms/32768), 1), "peak_dbfs": round(20*math.log10(peak/32768), 1)}
+        except Exception:
+            pass
+
     def record_native_voice_result(self, data: dict) -> dict:
         with self.lock:
             if self._display_mode() != "test" or data.get("installation_id") != self.config["tv_installation_id"]:
@@ -254,7 +273,13 @@ class TVTurnService(TVMediaMixin):
             status = data.get("status")
             if status not in ("native", "windows", "fallback", "muted"):
                 return {"ok": False}
-            self._native_voice_result = {"status": status, "at": _now_iso()}
+            result = {"status": status, "at": _now_iso()}
+            source = data if status == "native" else getattr(self, "_native_voice_reference", {}) if status == "windows" else {}
+            for key in ("rms_dbfs", "peak_dbfs"):
+                value = source.get(key)
+                if type(value) in (int, float) and -120 <= value <= 0:
+                    result[key] = round(value, 1)
+            self._native_voice_result = result
             return {"ok": True}
 
     def record_audio_diagnostic(self, data: dict) -> dict:
