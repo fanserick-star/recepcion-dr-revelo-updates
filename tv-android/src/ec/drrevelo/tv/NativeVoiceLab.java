@@ -8,7 +8,7 @@ import android.os.Bundle;
 import org.json.*;
 import java.util.*;
 
-/** Installed, offline Spanish voices only. No clinical text enters this class. */
+/** Installed, offline Spanish voices only; optional authenticated local surname. */
 final class NativeVoiceLab {
     private final Context context;
     private final Handler main;
@@ -21,7 +21,7 @@ final class NativeVoiceLab {
     private final JSONArray engineReports=new JSONArray();
     private final Set<TextToSpeech> opening=new HashSet<>();
     private String phase="initializing";
-    JSONObject report(){JSONObject j=new JSONObject();try{j.put("phase",phase);j.put("engines",engineReports);j.put("voices",inventory);j.put("apk","0.3.7");}catch(Exception ignored){}return j;}
+    JSONObject report(){JSONObject j=new JSONObject();try{j.put("phase",phase);j.put("engines",engineReports);j.put("voices",inventory);j.put("apk","0.3.8");}catch(Exception ignored){}return j;}
     private void addPackage(String p){if(p!=null&&!p.isEmpty()&&!packages.contains(p)&&packages.size()<8)packages.add(p);}
     private boolean closed,ready;
     private int generation=0;
@@ -50,7 +50,7 @@ final class NativeVoiceLab {
         phase="connecting";
         next(0);
     }
-    private static boolean local(Voice v){
+    static boolean local(Voice v){
         return v!=null&&v.getLocale()!=null&&"es".equals(v.getLocale().getLanguage())
             &&!v.isNetworkConnectionRequired()
             &&(v.getFeatures()==null||!v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED));
@@ -122,7 +122,7 @@ final class NativeVoiceLab {
     void stop(){
         generation++;if(speaking!=null){try{speaking.stop();}catch(Exception ignored){}speaking=null;}
     }
-    boolean speak(String id,int turn,boolean test,float rate,float pitch,int volume,AudioAttributes attrs,Runnable done,Runnable failed){
+    boolean speak(String id,int turn,boolean test,String surnames,float rate,float pitch,int volume,AudioAttributes attrs,Runnable done,Runnable failed){
         if(closed||!ready||turn<1||turn>999||volume<=0)return false;
         Voice voice=choices.get(id);
         TextToSpeech t=engines.get(owners.get(id));
@@ -142,7 +142,8 @@ final class NativeVoiceLab {
                 public void onError(String id){main.post(()->{if(token==generation){speaking=null;failed.run();}});}
             });
             speaking=t;
-            String message=test?"Prueba de sonido. Turno número "+turn+". No acudir.":"Turno número "+turn+". Por favor, pasar a consulta.";
+            String names=!test&&surnames!=null&&surnames.matches("[A-Za-zÁÉÍÓÚÜÑáéíóúüñ’\u0027-]{2,45} [A-Za-zÁÉÍÓÚÜÑáéíóúüñ’\u0027-]{2,45}")?surnames:"";
+            String message=test?"Prueba de sonido. Turno número "+turn+". No acudir.":"Turno número "+turn+(names.isEmpty()?"":", "+names)+". Por favor, pasar a consulta.";
             if(t.speak(message,TextToSpeech.QUEUE_FLUSH,p,"revelo-"+token)!=TextToSpeech.SUCCESS){stop();return false;}
             return true;
         }catch(Exception e){stop();return false;}

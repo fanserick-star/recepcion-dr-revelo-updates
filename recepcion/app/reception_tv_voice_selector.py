@@ -64,7 +64,7 @@ DISPLAY_VOICE_SCRIPT = r"""
     return list.find(v=>String(v.lang||'').toLowerCase()==='es-ec')||list.find(v=>String(v.lang||'').toLowerCase().startsWith('es-'))||list.find(v=>String(v.lang||'').toLowerCase().startsWith('es'))||null;
   }
   function configuredVoice(cfg){
-    const list=voices();
+    const list=voices().filter(v=>v.localService===true&&String(v.lang||'').toLowerCase().startsWith('es'));
     if(cfg){
       const uri=String(cfg.voice_uri||'');
       if(uri){const exact=list.find(v=>String(v.voiceURI||v.name||'')===uri);if(exact)return exact}
@@ -104,7 +104,7 @@ DISPLAY_VOICE_SCRIPT = r"""
       try{
         const synth=window.speechSynthesis;synth.cancel();
         const u=new SpeechSynthesisUtterance('Turno número '+n+', por favor pasar a consulta.');
-        const v=configuredVoice(cfg);if(v){u.voice=v;u.lang=v.lang||'es-EC'}else u.lang='es-EC';
+        const v=configuredVoice(cfg);if(!v){playReceptionVoice(n,isExamReview,fromCall,sampleEvent);return}u.voice=v;u.lang=v.lang||'es-EC';
         const rate=Number(cfg&&cfg.rate);u.rate=Number.isFinite(rate)?Math.max(.6,Math.min(1.3,rate)):.9;
         const pitch=Number(cfg&&cfg.pitch);u.pitch=Number.isFinite(pitch)?Math.max(.7,Math.min(1.3,pitch)):1;
         u.volume=1;u.onerror=()=>playReceptionVoice(n,isExamReview,fromCall,sampleEvent);

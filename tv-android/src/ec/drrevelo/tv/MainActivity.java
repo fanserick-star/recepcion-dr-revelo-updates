@@ -84,12 +84,18 @@ public final class MainActivity extends Activity {
             origin=next;LanDiscovery.select(this,origin);d.dismiss();connectScreen();
         }));d.show();
     }
+    private void pairPrivateVoice(){
+        EditText code=new EditText(this);code.setSingleLine(true);code.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
+        AlertDialog d=new AlertDialog.Builder(this).setTitle("Vincular voz privada").setMessage("Genera el código de 32 caracteres desde Recepción → Laboratorio de voces. Escríbelo aquí una sola vez.").setView(code).setNegativeButton("Cancelar",null).setPositiveButton("Vincular",null).create();
+        d.setOnShowListener(v->d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{PrivateVoice.pair(this,code.getText().toString().trim().toLowerCase(java.util.Locale.US));d.dismiss();Toast.makeText(this,"Clave guardada. Comprueba con un llamado autorizado.",Toast.LENGTH_LONG).show();}catch(Exception e){code.setError("Código de 32 caracteres hexadecimales y TV vinculada");}}));d.show();
+    }
+    private String installedVersion(){try{return getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception e){return "—";}}
     String server(){return pendingConnection||activeOrigin.isEmpty()?"":origin;}
     private void setup() {
         connectionGeneration++;pendingConnection=false;activeOrigin="";destroyWeb();
         LinearLayout box=new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);box.setPadding(64,40,64,40);box.setBackgroundColor(Color.rgb(245,249,253));
-        TextView title=new TextView(this);title.setText("Dr. Revelo TV");title.setTextSize(32);title.setTextColor(Color.rgb(23,59,89));box.addView(title);
+        TextView title=new TextView(this);title.setText("Dr. Revelo TV · v"+installedVersion());title.setTextSize(32);title.setTextColor(Color.rgb(23,59,89));box.addView(title);
         TextView help=new TextView(this);help.setText("Introduce la dirección local que aparece en Recepción → TV → Ajustes y pruebas. Incluye el puerto.");help.setTextSize(18);box.addView(help);
         EditText address=new EditText(this);address.setSingleLine(true);address.setHint("http://192.168.1.10:8765/TV");address.setText(origin);box.addView(address);
         Button connect=new Button(this);connect.setText("Conectar pantalla");
@@ -127,7 +133,7 @@ public final class MainActivity extends Activity {
     private boolean allowed(Uri uri){return uri!=null && (origin+"/TV").equals(uri.toString());}
     private void screen(){
         pendingConnection=false;failures=0;activeOrigin=origin;destroyWeb();web=new WebView(this);web.setBackgroundColor(Color.WHITE);
-        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.7");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.8");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){return r.isForMainFrame()&&!allowed(r.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return !allowed(Uri.parse(url));}
@@ -194,5 +200,5 @@ public final class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();remoteStart();if(updater!=null)updater.resume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
     @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}remoteStop();if(updater!=null)updater.pause();super.onPause();}
     @Override protected void onDestroy(){remoteStop();if(updater!=null)updater.close();destroyWeb();super.onDestroy();}
-    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV").setItems(new String[]{"Volver a publicidad y turnos","TV con ventana · Zapping","Cambiar último número de IP","Buscar actualización / forzar","Inicio automático","Audio sobre Zapping","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)bootSettings();else if(n==5)audioSettings();else if(n==6)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){if(web!=null && event.getAction()==KeyEvent.ACTION_DOWN && (event.getKeyCode()==KeyEvent.KEYCODE_MENU || event.getKeyCode()==KeyEvent.KEYCODE_BACK)){new AlertDialog.Builder(this).setTitle("Dr. Revelo TV · v"+installedVersion()).setItems(new String[]{"Volver a publicidad y turnos","TV con ventana · Zapping","Cambiar último número de IP","Buscar actualización / forzar","Inicio automático","Audio sobre Zapping","Vincular voz privada","Salir a Google TV"},(d,n)->{if(n==1)startTvMode();else if(n==2)quickAddress();else if(n==3)updater.check(true);else if(n==4)bootSettings();else if(n==5)audioSettings();else if(n==6)pairPrivateVoice();else if(n==7)finish();else immersive();}).show();return true;}return super.dispatchKeyEvent(event);}
 }

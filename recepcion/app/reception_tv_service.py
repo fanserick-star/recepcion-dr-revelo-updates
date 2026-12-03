@@ -236,7 +236,9 @@ class TVTurnService(TVMediaMixin):
 
     def native_voice_settings(self) -> dict:
         with self.lock:
+            from reception_tv_private_voice import crypto_available
             return {"voices": getattr(self, "_native_voice_inventory", []),
+                    "private_crypto": crypto_available(), "private_key_configured": bool(self.config.get("native_voice_key")),
                     "report": getattr(self, "_native_voice_report", None),
                     "scan": getattr(self, "_native_voice_scan", ""),
                     "fresh": time.monotonic() - getattr(self, "_native_voice_seen", -1000) < 90,
@@ -248,6 +250,18 @@ class TVTurnService(TVMediaMixin):
 
     def set_native_voice(self, data: dict) -> dict:
         with self.lock:
+            if data.get("action") == "pair":
+                import secrets
+                from reception_tv_private_voice import crypto_available
+                if not crypto_available():
+                    raise ValueError("Cifrado no disponible en Recepción; se conserva la voz Windows local")
+                self.config["native_voice_key"] = secrets.token_hex(16)
+                self._save_config()
+                return {"ok": True, "pairing_code": self.config["native_voice_key"]}
+            if data.get("action") == "unpair":
+                self.config["native_voice_key"] = ""
+                self._save_config()
+                return self.native_voice_settings()
             if data.get("action") == "scan":
                 import uuid
                 self._native_voice_scan = uuid.uuid4().hex
