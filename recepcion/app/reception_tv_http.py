@@ -338,7 +338,9 @@ def build_handler(service):
                 audio = test_turn_voice_wav(turn, voice["windows_voice_name"], voice["rate"], voice["pitch"])
                 if audio is None:
                     return self._send_text(503, "Voz de prueba no disponible")
-                return self._send(200, amplify_call_wav(audio, service.call_audio_settings()["voice"], normalize_voice=True, broadcast_voice=True), "audio/wav", "no-store")
+                audio = amplify_call_wav(audio, service.call_audio_settings()["voice"], normalize_voice=True, broadcast_voice=True)
+                service.measure_native_reference(audio, event)
+                return self._send(200, audio, "audio/wav", "no-store")
             if path == "/api/turn-voice.wav":
                 try:
                     turn = int((query.get("turn") or ["0"])[0])
