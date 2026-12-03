@@ -27,6 +27,8 @@ public final class OverlayService extends Service {
     private boolean ttsReady;
     private NativeVoiceLab nativeLab;
     private long nextVoiceInventory=0;
+    private String lastVoiceScan="";
+    private String appliedVoiceScan="";
     private String selectedNative="";
     private float nativeRate=.9f,nativePitch=1f;
     private boolean nativeTest;
@@ -73,10 +75,17 @@ public final class OverlayService extends Service {
             JSONObject s=TvCommands.snapshot(origin);
             if(!LanDiscovery.matches(this,s))throw new IOException("Different Reception identity");
             long now=android.os.SystemClock.elapsedRealtime();
-            if(now>=nextVoiceInventory){
-                nextVoiceInventory=now+15000;
-                main.post(()->{if(running&&nativeLab!=null&&nativeLab.ready()){
-                    try{JSONObject data=new JSONObject();data.put("voices",nativeLab.inventory());postVoiceLab("/api/tv/native-voice-inventory",data);}catch(Exception ignored){}
+            JSONObject voiceScan=s.optJSONObject("native_voice");
+            String scan=voiceScan==null?"":voiceScan.optString("scan");
+            boolean rescan=!scan.isEmpty()&&!scan.equals(lastVoiceScan);
+            if(rescan)lastVoiceScan=scan;
+            if(rescan||now>=nextVoiceInventory){
+                nextVoiceInventory=now+5000;
+                main.post(()->{if(running&&nativeLab!=null){
+                    if(!scan.isEmpty()&&!scan.equals(appliedVoiceScan)&&!focused){
+                        nativeLab.close();nativeLab=new NativeVoiceLab(this,main);nativeLab.start();appliedVoiceScan=scan;
+                    }
+                    try{JSONObject data=nativeLab.report();data.put("scan",appliedVoiceScan);postVoiceLab("/api/tv/native-voice-inventory",data);}catch(Exception ignored){}
                 }});
             }
             String command=TvCommands.consume(this,s);

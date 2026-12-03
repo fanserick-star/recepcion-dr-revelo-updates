@@ -197,7 +197,7 @@ class TVTurnService(TVMediaMixin):
         with self.lock:
             out["tv_installation_id"] = self.config["tv_installation_id"]
             out["call_audio"] = self.call_audio_settings()
-            out["native_voice"] = {"id": self.config.get("native_voice_id", ""), "test_id": self.config.get("native_voice_test", ""), "live": self.config.get("native_voice_live", False), "surnames": self.config.get("voice_announce_surnames", False), "rate": self.config.get("voice_rate", .9), "pitch": self.config.get("voice_pitch", 1.0)}
+            out["native_voice"] = {"scan": getattr(self, "_native_voice_scan", ""), "id": self.config.get("native_voice_id", ""), "test_id": self.config.get("native_voice_test", ""), "live": self.config.get("native_voice_live", False), "surnames": self.config.get("voice_announce_surnames", False), "rate": self.config.get("voice_rate", .9), "pitch": self.config.get("voice_pitch", 1.0)}
             command = getattr(self, "_tv_presentation_command", {})
             out["tv_presentation_command"] = dict(command) if time.monotonic() < command.get("expires", 0) else {}
         return out
@@ -215,7 +215,21 @@ class TVTurnService(TVMediaMixin):
                 if not row["id"] or not row["locale"].lower().startswith("es") or row["id"] != row["engine"] + "|" + row["voice"]:
                     continue
                 row["quality"] = v.get("quality") if type(v.get("quality")) is int else 0
+                row["usable"] = v.get("usable", True) is True
+                row["network"] = v.get("network") is True
+                row["missing"] = v.get("missing") is True
                 clean.append(row)
+            raw_engines = data.get("engines")
+            engines = []
+            for item in raw_engines[:8] if isinstance(raw_engines, list) else []:
+                if not isinstance(item, dict):
+                    continue
+                e = {k: str(item.get(k) or "")[:160] for k in ("engine", "status", "error")}
+                for k in ("init_code", "spanish_support", "total", "spanish", "offline", "network", "missing"):
+                    if type(item.get(k)) is int:
+                        e[k] = max(-10, min(10000, item[k]))
+                engines.append(e)
+            self._native_voice_report = {"phase": str(data.get("phase") or "complete")[:40], "apk": str(data.get("apk") or "")[:20], "engines": engines, "scan": str(data.get("scan") or "")[:64]}
             self._native_voice_inventory = clean
             self._native_voice_seen = time.monotonic()
             return {"ok": True}
@@ -223,6 +237,8 @@ class TVTurnService(TVMediaMixin):
     def native_voice_settings(self) -> dict:
         with self.lock:
             return {"voices": getattr(self, "_native_voice_inventory", []),
+                    "report": getattr(self, "_native_voice_report", None),
+                    "scan": getattr(self, "_native_voice_scan", ""),
                     "fresh": time.monotonic() - getattr(self, "_native_voice_seen", -1000) < 90,
                     "id": self.config.get("native_voice_id", ""),
                     "test_id": self.config.get("native_voice_test", ""),
@@ -232,7 +248,11 @@ class TVTurnService(TVMediaMixin):
 
     def set_native_voice(self, data: dict) -> dict:
         with self.lock:
-            valid = {v["id"] for v in getattr(self, "_native_voice_inventory", [])}
+            if data.get("action") == "scan":
+                import uuid
+                self._native_voice_scan = uuid.uuid4().hex
+                return self.native_voice_settings()
+            valid = {v["id"] for v in getattr(self, "_native_voice_inventory", []) if v.get("usable", True)}
             chosen = str(data.get("id") or "")
             if chosen and (chosen not in valid or not self.native_voice_settings()["fresh"]):
                 raise ValueError("Abre el modo TV con ventana para detectar las voces instaladas")
