@@ -217,8 +217,7 @@ public final class OverlayService extends Service {
             play(voice,this::stopAudio,()->{voiceResult="fallback";speakFallback(turn,test);});
         };
         if(!selectedNative.isEmpty()&&nativeLab!=null){
-            voiceResult="native";
-            if(nativeLab.speak(selectedNative,turn,test,nativeRate,nativePitch,fallbackVoicePercent,route.attrs(),this::stopAudio,windows)){
+            if(nativeLab.speak(selectedNative,turn,test,nativeRate,nativePitch,fallbackVoicePercent,route.attrs(),()->{voiceResult="native";stopAudio();},windows)){
                 if(test&&overlay!=null)overlay.append("\nVoz nativa seleccionada");
                 return;
             }
@@ -259,7 +258,7 @@ public final class OverlayService extends Service {
         }catch(Exception e){releasePlayer();failed.run();}
     }
     private void releasePlayer(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
-    private void stopAudio(){callGeneration++;if(nativeLab!=null)nativeLab.stop();if(nativeTest&&!voiceResult.isEmpty()){try{JSONObject r=new JSONObject();r.put("status",voiceResult);postVoiceLab("/api/tv/native-voice-result",r);}catch(Exception ignored){}nativeTest=false;voiceResult="";}releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();finishDiagnostic();}
+    private void stopAudio(){callGeneration++;if(nativeLab!=null)nativeLab.stop();if(nativeTest&&!voiceResult.isEmpty()){try{JSONObject r=new JSONObject();r.put("status",voiceResult);if("native".equals(voiceResult)&&nativeLab!=null){JSONObject m=nativeLab.metrics();if(m.has("rms_dbfs"))r.put("rms_dbfs",m.getDouble("rms_dbfs"));if(m.has("peak_dbfs"))r.put("peak_dbfs",m.getDouble("peak_dbfs"));}postVoiceLab("/api/tv/native-voice-result",r);}catch(Exception ignored){}nativeTest=false;voiceResult="";}releasePlayer();if(tts!=null)tts.stop();if(focused&&audio!=null){if(Build.VERSION.SDK_INT>=26&&focusRequest!=null)audio.abandonAudioFocusRequest(focusRequest);else audio.abandonAudioFocus(focusChange);}focused=false;if(route!=null)route.restore();finishDiagnostic();}
     private void finishDiagnostic(){
         if(!diagnosticTest||route==null)return;
         diagnosticTest=false;route.restored();
