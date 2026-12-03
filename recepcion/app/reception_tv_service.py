@@ -238,6 +238,7 @@ class TVTurnService(TVMediaMixin):
         with self.lock:
             return {"voices": getattr(self, "_native_voice_inventory", []),
                     "report": getattr(self, "_native_voice_report", None),
+                    "scan": getattr(self, "_native_voice_scan", ""),
                     "fresh": time.monotonic() - getattr(self, "_native_voice_seen", -1000) < 90,
                     "id": self.config.get("native_voice_id", ""),
                     "test_id": self.config.get("native_voice_test", ""),
