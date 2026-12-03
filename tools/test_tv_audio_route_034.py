@@ -12,7 +12,7 @@ assert "manager.getStreamVolume(ALARM)!=alarm" in route
 assert "manager.getStreamVolume(MUSIC)!=lower" in route
 assert 'putBoolean("pending",true)' in route and ".commit()" in route
 assert 'if(route!=null)route.restore()' in overlay
-assert "test&&chosen==CallAudioRoute.TEST_ONLY" in overlay
+assert "test&&routeMode==CallAudioRoute.TEST_ONLY" in overlay
 assert "CallAudioRoute.recover(this)" in main and "CallAudioRoute.recover(c)" in boot
 assert "main.postDelayed(dismissCall,15000)" in overlay
 assert "route.attrs()" in overlay
