@@ -1045,7 +1045,7 @@ V4613_JS = r"""
   // insert cards or issue status reads inside that native workspace.
   const nativeAttention=host=>host?.matches?.('[data-clinical-owner="native"]')||!!host?.querySelector?.('#r507ClinicalPanel');
   function historyCard(host){
-    return [...host.querySelectorAll('.v4613-history-card')].find(card=>card.closest('.patient-profile-modal,.attention-form-modal')===host)||null;
+    return host.querySelector(':scope > .v4613-history-card')||[...host.querySelectorAll('.v4613-history-card')].find(card=>card.closest('.patient-profile-modal,.attention-form-modal')===host)||null;
   }
   function modalRoots(){
     const roots=[];
