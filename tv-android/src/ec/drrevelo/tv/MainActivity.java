@@ -25,6 +25,7 @@ import android.widget.Toast;
 public final class MainActivity extends Activity {
     private WebView web;
     private volatile boolean displayReady;
+    private boolean displayLoadFailed;
     private volatile String origin = "";
     private volatile int connectionGeneration=0;
     private volatile boolean pendingConnection;
@@ -136,8 +137,10 @@ public final class MainActivity extends Activity {
         pendingConnection=false;failures=0;activeOrigin=origin;destroyWeb();web=new WebView(this);web.setBackgroundColor(Color.WHITE);
         WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/"+installedVersion());s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
-            @Override public void onPageFinished(WebView view,String url){if(web==view&&url.equals(origin+"/TV"))displayReady=true;}
-            @Override public void onReceivedError(WebView view,WebResourceRequest req,android.webkit.WebResourceError error){if(web==view&&req.isForMainFrame())displayReady=false;}
+            @Override public void onPageFinished(WebView view,String url){if(web==view&&url.equals(origin+"/TV")&&!displayLoadFailed)displayReady=true;}
+            @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){if(web==view){displayReady=false;displayLoadFailed=false;}}
+            @Override public void onReceivedError(WebView view,WebResourceRequest req,android.webkit.WebResourceError error){if(web==view&&req.isForMainFrame()){displayReady=false;displayLoadFailed=true;}}
+            @Override public void onReceivedHttpError(WebView view,WebResourceRequest req,android.webkit.WebResourceResponse error){if(web==view&&req.isForMainFrame()){displayReady=false;displayLoadFailed=true;}}
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){return r.isForMainFrame()&&!allowed(r.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return !allowed(Uri.parse(url));}
         });
