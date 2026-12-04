@@ -1,4 +1,4 @@
-source_sha=48cac671a88523a6d587d25d01d3e74d68bfdf0d
+source_sha=8f1f49d80895e4572c6f1b10243229035a8fe9a4
 workflow=reception
-failed_command=node tools/test_tv_display_javascript.mjs
+failed_command=python tools/test_reception_dossier_review_48100.py
 
