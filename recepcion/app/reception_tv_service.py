@@ -358,13 +358,38 @@ class TVTurnService(TVMediaMixin):
             self._save_config()
             return {"ok": True, **self.call_audio_settings()}
 
+    def record_tv_presentation(self, mode: str, installation: str, version: str) -> None:
+        if mode not in {"advertising", "television"} or installation != self.config["tv_installation_id"]:
+            return
+        with self.lock:
+            now = time.monotonic()
+            self._tv_presentation_report = {"mode": mode, "seen": now, "version": version}
+            cmd = getattr(self, "_tv_presentation_command", {})
+            if cmd.get("mode") == mode and now < cmd.get("expires", 0):
+                self._tv_presentation_confirmed = cmd.get("id")
+
+    def tv_presentation_status(self) -> dict:
+        with self.lock:
+            now = time.monotonic()
+            report = getattr(self, "_tv_presentation_report", {})
+            cmd = getattr(self, "_tv_presentation_command", {})
+            fresh = now - report.get("seen", -1000) < 8
+            confirmed = bool(cmd.get("id") and cmd.get("id") == getattr(self, "_tv_presentation_confirmed", None))
+            pending = bool(cmd.get("id") and not confirmed and now < cmd.get("expires", 0))
+            expired = bool(cmd.get("id") and not confirmed and not pending)
+            return {"active": report.get("mode", "") if fresh else "", "last_mode": report.get("mode", ""),
+                    "fresh": fresh, "pending": cmd.get("mode", "") if pending else "",
+                    "expired": expired, "requested": cmd.get("mode", ""),
+                    "version": report.get("version", "") if fresh else "",
+                    "installation_id": self.config["tv_installation_id"]}
+
     def set_tv_presentation(self, value: object) -> dict:
         mode = str(value or "").strip().lower()
         if mode not in {"advertising", "television"}:
             raise ValueError("Modo TV inválido")
         with self.lock:
             self._tv_presentation_command = {"id": uuid.uuid4().hex, "mode": mode, "expires": time.monotonic() + 15}
-        return {"ok": True, "mode": mode}
+        return {"ok": True, "mode": mode, **self.tv_presentation_status()}
 
     def set_display_mode(self, value: object) -> dict:
         mode = str(value or "").strip().lower()
