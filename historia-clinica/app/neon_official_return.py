@@ -18,7 +18,7 @@ import socket
 import sqlite3
 import tempfile
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 from cloud_sync import _pg_connect, _endpoint_id_from_url
@@ -531,9 +531,86 @@ def _baseline_record(db, table, key, pk):
         return None
 
 
-def _smart_rows(pg, table, item, keys):
-    """Fetch only changed clinical rows in bounded parameterized batches."""
-    columns = sorted(item["shared"] | {"cloud_updated_at"})
+# The clinical application creates naive timestamps on the Ecuador clinic PC.
+CLINIC_TZ = timezone(timedelta(hours=-5))
+PERIOD_CLOCKS = {"created_at", "updated_at", "deleted_at", "signed_at",
+                 "saved_at", "occurred_at", "verified_at", "queued_at"}
+
+
+def _clinical_time(value):
+    if value is None or not str(value).strip():
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else dt.replace(tzinfo=CLINIC_TZ)
+    except (TypeError, ValueError):
+        return None
+
+
+def _period_scope(row, cutover):
+    """Use clinical timestamps, never the cloud transport clock from reseeding."""
+    cut = _smart_time(cutover)
+    if cut is None:
+        raise RuntimeError("Unverified emergency cutoff")
+    values = [row.get(k) for k in PERIOD_CLOCKS if row.get(k)]
+    clocks = [_clinical_time(v) for v in values]
+    if any(v is not None and v >= cut for v in clocks):
+        return "recent"
+    if not clocks or any(v is None for v in clocks):
+        return "unknown"
+    return "historical"
+
+
+def _period_conflicts(local_db, cutover):
+    cut = _smart_time(cutover)
+    if cut is None:
+        raise RuntimeError("Unverified emergency cutoff")
+    blocked, old = set(), 0
+    for table, key, detected in local_db.execute(
+            "SELECT table_name,row_key,detected_at FROM sync_conflicts WHERE resolved_at IS NULL"):
+        dt = _smart_time(detected)
+        if dt is not None and dt < cut:
+            old += 1
+        else:
+            blocked.add((str(table), str(key)))
+    return blocked, old
+
+
+def period_decision(source, dest, baseline, cutover, *, table, local_conflict=False):
+    """Only recent changes can write. Historical conflict evidence stays open."""
+    if source is None:
+        return "preserve"
+    scope = _period_scope(source, cutover)
+    if scope == "historical":
+        return "historical"
+    if scope != "recent":
+        return "review"
+    result = smart_decision(source, dest, baseline, cutover,
+                            table=table, local_conflict=local_conflict)
+    if result != "review":
+        if result == "update" and _period_scope(dest, cutover) != "historical":
+            return "review"
+        return result
+    if (local_conflict or table not in SMART_TABLES or dest is None
+            or source.get("deleted_at") or dest.get("deleted_at")
+            or table in {"prescriptions", "certificates", "encounter_addenda"}):
+        return "review"
+    if table == "encounters" and (source.get("signed_at") or dest.get("signed_at")
+            or source.get("note_status") != dest.get("note_status")):
+        return "review"
+    if any(value for row in (source, dest) for key, value in row.items()
+           if key.startswith(("signed_", "signature_", "firma_"))):
+        return "review"
+    cut = _smart_time(cutover)
+    dst_clock = _smart_time(dest.get("cloud_updated_at"))
+    if dst_clock is not None and dst_clock < cut and _period_scope(dest, cutover) == "historical":
+        return "update"
+    return "review"
+
+
+def _smart_rows(pg, table, item, keys, *, only_clocks=False):
+    """Fetch only changed rows in bounded parameterized batches."""
+    columns = sorted((item["shared"] & PERIOD_CLOCKS) | {item["pk"]}) if only_clocks else sorted(item["shared"] | {"cloud_updated_at"})
     out = {}
     for i in range(0, len(keys), 100):
         batch = keys[i:i+100]
@@ -548,45 +625,66 @@ def _smart_rows(pg, table, item, keys):
 
 
 def smart_plan(src, dst, root, local_db, cutover):
-    """Plan safe changes independently of unrelated unresolved local events."""
+    """Only the verified emergency interval is eligible for migration."""
+    if _smart_time(cutover) is None:
+        raise RuntimeError("Unverified emergency cutoff")
     report, private = build_plan(src, dst)
-    blocked = set(local_db.execute(
-        "SELECT DISTINCT table_name,row_key FROM sync_conflicts WHERE resolved_at IS NULL"
-    ).fetchall())
-    blocked = {(str(t), str(k)) for t, k in blocked}
+    blocked, historical_events = _period_conflicts(local_db, cutover)
     operations, counts = {}, {}
     with smart_baseline(root, cutover) as baseline:
         baseline_verified = baseline is not None
         for table, item in private.items():
             d = item["delta"]
-            keys = d["missing"] + d["changed"]
+            keys = sorted(set(d["missing"] + d["changed"] +
+                              d["tombstone_mismatch"] + d["resurrection_conflict"]))
             c = {"insert": 0, "update": 0, "preserve": len(d["destination_only"]),
-                 "review": len(d["tombstone_mismatch"]) + len(d["resurrection_conflict"])}
+                 "review": 0, "historical": 0}
             selected = []
+            clocks = _smart_rows(src, table, item, keys, only_clocks=True)
+            recent = []
+            for key in keys:
+                if key not in clocks:
+                    raise RuntimeError("Cloud changed during planning")
+                scope = _period_scope(clocks[key], cutover)
+                if scope == "historical":
+                    c["historical"] += 1
+                elif scope == "unknown":
+                    c["review"] += 1
+                else:
+                    recent.append(key)
             if table not in SMART_TABLES or report["tables"][table]["unshared_source_columns"]:
-                c["review"] += len(keys)
+                c["review"] += len(recent)
             else:
-                sr = _smart_rows(src, table, item, keys)
-                dr = _smart_rows(dst, table, item, d["changed"])
-                for key in keys:
-                    if key not in sr or (key in d["changed"] and key not in dr):
+                deletion_keys = set(d["tombstone_mismatch"] + d["resurrection_conflict"])
+                sr = _smart_rows(src, table, item, recent)
+                dr = _smart_rows(dst, table, item, [k for k in recent if k in item["dest"]])
+                for key in recent:
+                    if key not in sr or (key in item["dest"] and key not in dr):
                         raise RuntimeError("Cloud changed during planning")
                     old = _baseline_record(baseline, table, key, item["pk"])
-                    action = smart_decision(sr[key], dr.get(key), old, cutover,
-                                            table=table, local_conflict=(table, key) in blocked)
+                    action = ("review" if key in deletion_keys else period_decision(
+                        sr[key], dr.get(key), old, cutover,
+                        table=table, local_conflict=(table, key) in blocked))
                     c[action] += 1
                     if action in {"insert", "update"}:
                         selected.append((key, action))
             operations[table] = selected
             counts[table] = c
+    # Approval binds exact proposed writes, not unrelated historical changes.
+    selected_rows = {table: [(key, action, private[table]["source"][key],
+                              private[table]["dest"].get(key))
+                             for key, action in ops]
+                     for table, ops in operations.items() if ops}
     token = hashlib.sha256(json.dumps(
-        {"cloud": report["plan_sha256"], "operations": operations,
+        {"scope": "emergency_interval_v1", "rows": selected_rows,
+         "columns": {t: sorted(private[t]["shared"]) for t in selected_rows},
          "cutover": cutover, "baseline": baseline_verified},
         sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     totals = {kind: sum(row[kind] for row in counts.values())
-              for kind in ("insert", "update", "preserve", "review")}
+              for kind in ("insert", "update", "preserve", "review", "historical")}
     return {"plan_sha256": token, "cloud_sha256": report["plan_sha256"],
             "tables": counts, "baseline_verified": baseline_verified,
+            "cutover": cutover, "historical_conflict_events": historical_events,
             "local_conflicts": len(blocked), **totals}, private, operations
 
 
