@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.41: recupera Probar anuncios y Reposo en Ajustes TV. No cambia APK 0.3.9 ni datos clínicos."
+  "notes": "Recepción 5.0.42: corrige duplicación de tarjetas de Historia en Nueva atención, limita consultas simultáneas y mejora el diseño. Sin cambios de datos, facturación ni TV."
 }
