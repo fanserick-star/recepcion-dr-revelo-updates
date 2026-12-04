@@ -1,4 +1,4 @@
-source_sha=d231512d606c566a729ec3e99ef6161e950d7ffb
+source_sha=c2330726233d3e5d3d531457bfdee37d6239f574
 workflow=historia
-failed_command=python tools/test_historia_recetas_firma_informes_1443.py
+failed_command=python tools/test_historia_canonical_source.py
 
