@@ -82,6 +82,43 @@ def _local_health(db_path):
         con.close()
 
 
+def _equivalent_conflict_snapshots(reason, local_json, remote_json):
+    """Only identical complete saved snapshots can be closed automatically.
+    A different field, missing field, tombstone, or malformed snapshot stays open.
+    The only excluded field is the remote transport clock.
+    """
+    if reason not in {"remote_changed_before_local_push", "pull_skipped_local_dirty"}:
+        return False
+    try:
+        a, b = json.loads(local_json), json.loads(remote_json)
+        if not isinstance(a, dict) or not isinstance(b, dict) or not a or not b:
+            return False
+        a.pop("cloud_updated_at", None)
+        b.pop("cloud_updated_at", None)
+        if not a or not b:
+            return False
+        return json.dumps(a, sort_keys=True, ensure_ascii=False, allow_nan=False) == json.dumps(b, sort_keys=True, ensure_ascii=False, allow_nan=False)
+    except (TypeError, ValueError):
+        return False
+
+
+def _review_local_conflicts(con, *, apply=False):
+    """Keep all original evidence; only close verified no-content-difference events."""
+    rows = con.execute(
+        "SELECT id,reason,local_json,remote_json FROM sync_conflicts WHERE resolved_at IS NULL"
+    ).fetchall()
+    identical = [r[0] for r in rows if _equivalent_conflict_snapshots(r[1], r[2], r[3])]
+    if apply:
+        if con.execute("SELECT COUNT(*) FROM sync_dirty").fetchone()[0] != 0:
+            raise RuntimeError("Pending local changes")
+        con.executemany(
+            "UPDATE sync_conflicts SET resolved_at=? WHERE id=? AND resolved_at IS NULL",
+            [(datetime.now(timezone.utc).isoformat(), key) for key in identical],
+        )
+    return {"total": len(rows), "identical": len(identical),
+            "remaining": len(rows) - len(identical)}
+
+
 def _current(root, db_path):
     """Public, secret-free server status; no DB connections."""
     from cloud_sync import _load_env
@@ -350,6 +387,8 @@ def install(app, root, db_path, base):
 <p>En esta PC: <b>{esc(pending_label)} pendientes</b> · <b>{esc(conflict_label)} conflictos por revisar</b>.</p>
 <p>Sin enlaces ni contraseñas: el programa compara ambos servidores y, al reiniciarse después de atender, sincroniza solo los cambios seguros y activa {destination_label}.</p>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:15px 0">
+<button type="button" id="neon-return-review">Revisar conflictos locales</button>
+<button type="button" id="neon-return-check">Comprobar ambos Neon</button>
 <button class="doc-primary" type="button" id="neon-return-oneclick" {'disabled' if button_disabled else ''}>Sincronizar y cambiar a {destination_label}</button>
 </div>
 <p id="neon-return-state" role="status" aria-live="polite">{esc(last_message) if last_message else ('Ya está usando Neon Oficial.' if official_active else 'Sin comprobación reciente.')}</p>
@@ -362,6 +401,37 @@ const button=document.getElementById('neon-return-oneclick');
 const msg=document.getElementById('neon-return-state');
 const summary=document.getElementById('neon-return-results');
 function show(s){{msg.textContent=s;}}
+const review=document.getElementById('neon-return-review');
+const check=document.getElementById('neon-return-check');
+if(review)review.addEventListener('click',async()=>{{
+  if(!confirm('Revisar conflictos locales. Se guardará una copia y solo se cerrarán registros con ambas versiones idénticas. No se cambia de servidor.'))return;
+  review.disabled=true;
+  show('Revisando conflictos locales sin enviar datos clínicos…');
+  try{{
+    const r=await fetch('/api/neon/return/review-local',{{method:'POST',
+      headers:{{'Content-Type':'application/json','X-Historia-Neon-Control':'1'}},
+      body:JSON.stringify({{confirm:'REVISAR_IDENTICOS'}}),cache:'no-store'}});
+    const d=await r.json();
+    if(!r.ok||!d.ok)throw new Error(d.message||'Revisión bloqueada');
+    show('Conflictos revisados: '+d.total+'. Idénticos cerrados: '+d.identical+
+      '. Pendientes de revisión: '+d.remaining+'. No se cambió de servidor.');
+  }}catch(e){{show(e.message);}}finally{{review.disabled=false;}}
+}});
+if(check)check.addEventListener('click',async()=>{{
+  check.disabled=true;
+  show('Comparando Neon Oficial y Respaldo…');
+  try{{
+    const r=await fetch('/api/neon/return/check',{{method:'POST',
+      headers:{{'X-Historia-Neon-Control':'1'}},cache:'no-store'}});
+    const d=await r.json();
+    if(!r.ok||!d.ok)throw new Error(d.message||'Comparación bloqueada');
+    const x=d.summary;
+    show('Comprobación realizada. Nuevos: '+x.missing+' · Modificados: '+x.changed+
+      ' · Exclusivos del destino: '+x.official_only+' · Eliminaciones en conflicto: '+x.deletion_conflicts+
+      ' · Tablas administrativas por revisar: '+x.manual_review+' · Esquemas incompatibles: '+x.schema_issues+
+      ' · Conflictos locales: '+d.conflicts+'. No se cambió de servidor.');
+  }}catch(e){{show(e.message);}}finally{{check.disabled=false;}}
+}});
 if(button)button.addEventListener('click',async()=>{{
   if(!confirm('¿Preparar la sincronización diferencial y el cambio a {destination_label}? Se ejecutará al cerrar y reabrir Historia después de atender. Si detecta conflictos, el servidor anterior permanecerá activo.'))return;
   button.disabled=true;
@@ -384,6 +454,29 @@ if(button)button.addEventListener('click',async()=>{{
 </script>"""
         return HTMLResponse(base("Servidores Neon", content, "configuracion"))
 
+    @app.post("/api/neon/return/review-local")
+    async def neon_review_local(request: Request):
+        _local(request, write=True)
+        try:
+            body = await request.json()
+            if not isinstance(body, dict) or body.get("confirm") != "REVISAR_IDENTICOS":
+                raise RuntimeError("Confirmation required")
+            if _current(root, db_path)["queued_return"] or _local_health(db_path)["pending"] != 0:
+                raise RuntimeError("Pending migration or local changes")
+            # A unique verified backup preserves the original evidence.
+            backup = _make_backup(root, db_path, name=f"neon_conflicts_before_review_{time.time_ns()}.sqlite")
+            if not backup["verified"]:
+                raise RuntimeError("Backup not verified")
+            with contextlib.closing(sqlite3.connect(str(db_path), timeout=4)) as con:
+                con.execute("BEGIN IMMEDIATE")
+                result = _review_local_conflicts(con, apply=True)
+                con.commit()
+            _CACHE.pop(str(root), None)
+            return {"ok": True, **result}
+        except Exception:
+            return JSONResponse({"ok": False,
+                "message": "Revisión no completada. Comprueba que no haya cambios pendientes y que exista espacio para el respaldo. No se cambió de servidor."}, status_code=409)
+
     @app.post("/api/neon/return/prepare")
     async def neon_prepare(request: Request):
         _local(request, write=True)
@@ -405,7 +498,10 @@ if(button)button.addEventListener('click',async()=>{{
                 raise RuntimeError("Ya existe un cambio pendiente.")
             health = _local_health(db_path)
             if health["pending"] != 0 or health["conflicts"] != 0:
-                raise RuntimeError("Termina la sincronizacion local y resuelve sus conflictos primero.")
+                return JSONResponse({"ok": False,
+                    "message": "Cambio bloqueado: " + str(health["pending"]) +
+                    " pendientes locales y " + str(health["conflicts"]) +
+                    " conflictos abiertos. Usa Revisar conflictos locales. No se cambió de servidor."}, status_code=409)
             report, _, private = _compare(root, include_private=True, target=target)
             check_automatic_return(report, private)
             backup = _make_backup(root, db_path)

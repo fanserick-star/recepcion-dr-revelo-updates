@@ -92,3 +92,44 @@ else:
     raise AssertionError("Missing cutover checkpoint allowed")
 
 print("HISTORIA_NEON_ONECLICK_1490_SAFE")
+
+
+# 1.4.114: classify only exact snapshots; no destructive or cloud operations.
+import json
+import sqlite3
+from datetime import datetime, timezone
+tree = ast.parse(panel)
+funcs = [n for n in tree.body if isinstance(n, ast.FunctionDef) and
+         n.name in {"_equivalent_conflict_snapshots", "_review_local_conflicts"}]
+assert len(funcs) == 2
+ns = {"json": json, "datetime": datetime, "timezone": timezone}
+exec(compile(ast.Module(body=funcs, type_ignores=[]), "<conflict-review>", "exec"), ns)
+review = ns["_review_local_conflicts"]
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE sync_conflicts(id TEXT PRIMARY KEY,reason TEXT,local_json TEXT,remote_json TEXT,resolved_at TEXT)")
+db.execute("CREATE TABLE sync_dirty(id TEXT)")
+same = json.dumps({"id":"synthetic","clinical_note":"unchanged","deleted_at":None})
+remote = json.dumps({"id":"synthetic","clinical_note":"unchanged","deleted_at":None,"cloud_updated_at":"clock"})
+changed = json.dumps({"id":"synthetic","clinical_note":"different","deleted_at":None})
+deleted = json.dumps({"id":"synthetic","clinical_note":"unchanged","deleted_at":"deleted"})
+reason = "remote_changed_before_local_push"
+rows = [("same",reason,same,remote,None), ("changed",reason,same,changed,None),
+        ("deleted",reason,same,deleted,None), ("guard","remote_tombstone_preserved",same,same,None),
+        ("invalid",reason,"{}",same,None), ("missing",reason,same,None,None)]
+db.executemany("INSERT INTO sync_conflicts VALUES(?,?,?,?,?)",rows)
+assert review(db) == {"total":6,"identical":1,"remaining":5}
+assert db.execute("SELECT COUNT(*) FROM sync_conflicts WHERE resolved_at IS NOT NULL").fetchone()[0] == 0
+db.execute("INSERT INTO sync_dirty VALUES('pending')")
+try:
+    review(db,apply=True)
+except RuntimeError:
+    pass
+else:
+    raise AssertionError("Pending writes must block review")
+db.execute("DELETE FROM sync_dirty")
+assert review(db,apply=True) == {"total":6,"identical":1,"remaining":5}
+assert db.execute("SELECT id FROM sync_conflicts WHERE resolved_at IS NOT NULL").fetchall() == [("same",)]
+assert db.execute("SELECT COUNT(*) FROM sync_conflicts").fetchone()[0] == 6
+assert review(db,apply=True) == {"total":5,"identical":0,"remaining":5}
+db.close()
+print("HISTORIA_NEON_LOCAL_CONFLICT_REVIEW_SAFE")
