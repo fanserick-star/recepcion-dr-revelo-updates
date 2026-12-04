@@ -23,6 +23,7 @@ public final class OverlayService extends Service {
     private ScheduledExecutorService worker;
     private WindowManager windows;
     private TextView overlay, badge;
+    private volatile boolean badgeVisible;
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
     private NativeVoiceLab nativeLab;
@@ -84,7 +85,7 @@ public final class OverlayService extends Service {
         if(!running)return;
         try{
             if(!Settings.canDrawOverlays(this)){main.post(this::stopSelf);return;}
-            JSONObject s=TvCommands.snapshot(origin);
+            JSONObject s=TvCommands.snapshot(this,origin,badgeVisible?"television":"");
             if(!LanDiscovery.matches(this,s))throw new IOException("Different Reception identity");
             long now=android.os.SystemClock.elapsedRealtime();
             JSONObject voiceScan=s.optJSONObject("native_voice");
@@ -176,9 +177,10 @@ public final class OverlayService extends Service {
             bg.setColor(test?Color.rgb(112,57,0):Color.rgb(12,36,66));
             bg.setStroke(3,test?Color.rgb(255,215,100):Color.WHITE);
             if(!combined.equals(badge.getText().toString()))badge.setText(styled);
+            badgeVisible=true;
         }catch(Exception e){clearBadge();}
     }
-    private void clearBadge(){if(badge!=null){try{windows.removeView(badge);}catch(Exception ignored){}badge=null;}}
+    private void clearBadge(){badgeVisible=false;if(badge!=null){try{windows.removeView(badge);}catch(Exception ignored){}badge=null;}}
     private boolean requestFocus(){
         int gain=diagnosticTest&&!route.independent()?AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK:AudioManager.AUDIOFOCUS_GAIN_TRANSIENT;
         if(audio==null)return false;
