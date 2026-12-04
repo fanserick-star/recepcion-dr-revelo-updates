@@ -177,3 +177,29 @@ assert smart_decision(dict(new,signed_at="signed"), old, b, cut, table="encounte
 assert smart_decision(new, old, b, cut, table="prescriptions") == "review"
 assert smart_decision(new, None, b, cut, table="patient_links") == "review"
 print("HISTORIA_SMART_MERGE_DECISIONS_OK")
+
+
+# 1.4.117: historical events remain open without blocking recent safe copies.
+from neon_official_return import _period_scope, _period_conflicts, period_decision
+cut = "2026-11-12T15:00:00+00:00"
+prior = {"id":"synthetic","name":"old","updated_at":"2026-11-12T09:59:59","deleted_at":None,
+         "cloud_updated_at":"2026-11-20T00:00:00+00:00"}
+assert _period_scope(prior, cut) == "historical"
+assert period_decision(prior, None, None, cut, table="patients", local_conflict=True) == "historical"
+recent = dict(prior, name="new", updated_at="2026-11-12T10:00:01")
+assert _period_scope(recent, cut) == "recent"
+assert period_decision(recent, None, None, cut, table="patients") == "insert"
+standby = dict(prior, cloud_updated_at="2026-11-12T14:59:00+00:00")
+assert period_decision(recent, standby, None, cut, table="patients") == "update"
+assert period_decision(recent, dict(standby, cloud_updated_at="2026-11-13T00:00:00Z"), None, cut, table="patients") == "review"
+assert period_decision(recent, standby, None, cut, table="patients",local_conflict=True) == "review"
+assert period_decision(dict(recent,signed_at="2026-11-12T10:01:00"), standby, None, cut, table="encounters") == "review"
+assert _period_scope(dict(recent, updated_at="2026-12-04T10:00:00"), cut) == "recent"
+assert _period_scope({"cloud_updated_at":"2026-11-20T00:00:00Z"},cut) == "unknown"
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE sync_conflicts(table_name TEXT,row_key TEXT,detected_at TEXT,resolved_at TEXT)")
+db.executemany("INSERT INTO sync_conflicts VALUES(?,?,?,?)", [("patients","old","2026-11-12T14:59:59Z",None),("patients","new","2026-11-12T15:00:01Z",None),("patients","unknown","invalid",None)])
+assert _period_conflicts(db,cut) == ({("patients","new"),("patients","unknown")},1)
+assert db.execute("SELECT COUNT(*) FROM sync_conflicts WHERE resolved_at IS NULL").fetchone()[0] == 3
+db.close()
+print("HISTORIA_NEON_INCREMENTAL_SCOPE_OK")

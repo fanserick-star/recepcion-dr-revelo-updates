@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.116",
-  "app_version": "1.4.116",
-  "runtime_version": "1.4.116",
+  "version": "1.4.117",
+  "app_version": "1.4.117",
+  "runtime_version": "1.4.117",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Historia 1.4.113: ecografía testicular y centro de documentos en ventana centrada con fondo desenfocado; Crear documentos junto a Nueva consulta. Actualización 1.4.114: revisión local de conflictos idénticos con respaldo y comparación explícita de Neon. 1.4.115: diagnóstico agregado por tabla y motivo, sin claves ni contenido clínico; contador actualizado. 1.4.116: fusión inteligente por referencia histórica verificada y cambios seguros; activación separada y protegida.",
-    "previous_version": "1.4.115",
+    "purpose": "Historia 1.4.113: ecografía testicular y centro de documentos en ventana centrada con fondo desenfocado; Crear documentos junto a Nueva consulta. Actualización 1.4.114: revisión local de conflictos idénticos con respaldo y comparación explícita de Neon. 1.4.115: diagnóstico agregado por tabla y motivo, sin claves ni contenido clínico; contador actualizado. 1.4.116: fusión inteligente por referencia histórica verificada y cambios seguros; activación separada y protegida. 1.4.117: migración incremental desde la activación de Emergencia, conflictos históricos intactos, aprobación limitada a huellas de cambios seleccionados.",
+    "previous_version": "1.4.116",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -681,6 +681,9 @@
     "neon_return_readonly_comparison_button": true,
     "neon_conflict_breakdown_read_only": true,
     "neon_smart_merge_safe_stage": true,
-    "neon_smart_merge_verified_local_baseline": true
+    "neon_smart_merge_verified_local_baseline": true,
+    "neon_incremental_cutover_scope": true,
+    "neon_historical_conflicts_preserved": true,
+    "neon_incremental_copy_requires_local_verification_for_switch": true
   }
 }
