@@ -23,7 +23,7 @@ from cloud_sync import _endpoint_id_from_url
 from neon_official_return import (
     SOURCE, DESTINATION, _load_credentials, _load_direction_credentials, _stop_if_unsafe,
     _verify_complete, _pg_connect, build_plan, switch, _atomic_save,
-    check_automatic_return, transfer
+    check_automatic_return, transfer, smart_plan, smart_copy
 )
 
 REQUEST_NAME = "neon_return_request.json"
@@ -259,12 +259,114 @@ def _make_backup(root, db_path, *, name="neon_return_before_switch.sqlite"):
     return {"verified": True, "bytes": path.stat().st_size}
 
 
+
+def _smart_cutover(root, con):
+    row = con.execute("SELECT value FROM sync_state WHERE key='neon_last_switch_at'").fetchone()
+    if row and row[0]:
+        return str(row[0])
+    status = _read_json(root, "neon_cutover_status.json")
+    if status.get("verified") is True and status.get("target") == "emergency":
+        return str(status.get("updated_at") or "")
+    return ""
+
+
+def _smart_preview(root, db_path):
+    src = dst = None
+    try:
+        source_url, official_url, _ = _load_direction_credentials(root, "official")
+        src, dst = _pg_connect(source_url), _pg_connect(official_url)
+        for pg in (src, dst):
+            pg.cursor().execute("SET TRANSACTION READ ONLY")
+            pg.cursor().execute("SET LOCAL statement_timeout='60000ms'")
+        with contextlib.closing(sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro", uri=True)) as con:
+            report, _, _ = smart_plan(src, dst, root, con, _smart_cutover(root, con))
+            return report
+    finally:
+        for pg in (src, dst):
+            if pg is not None:
+                with contextlib.suppress(Exception):
+                    pg.rollback(); pg.close()
+
+
+def _complete_smart_copy(root, db_path, request):
+    """Offline stage: never activate a different server with unresolved data."""
+    lock = src = dst = None
+    old = {k: os.environ.get(k) for k in ("HISTORIA_RETURN_MAINTENANCE_CONFIRMED",
+                                          "HISTORIA_RETURN_BACKUPS_VERIFIED")}
+    try:
+        if _current(root, db_path)["target"] != "emergency":
+            raise RuntimeError("Source changed")
+        if not _make_backup(root, db_path, name="neon_smart_before_copy_"+str(time.time_ns())+".sqlite")["verified"]:
+            raise RuntimeError("Backup not verified")
+        for k in old:
+            os.environ[k] = "1"
+        lock = _stop_if_unsafe(root, require_backups=True, smart_copy_only=True)
+        source_url, official_url, _ = _load_direction_credentials(root, "official")
+        src, dst = _pg_connect(source_url), _pg_connect(official_url)
+        src.cursor().execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        src.cursor().execute("SET LOCAL statement_timeout='60000ms'")
+        report, private, operations = smart_plan(src, dst, root, lock, _smart_cutover(root, lock))
+        if report["plan_sha256"] != request["plan_sha256"]:
+            raise RuntimeError("Plan changed; preview again")
+        copied = smart_copy(src, dst, report, private, operations)
+        # Independent fresh scan. Do not activate if local synchronization or
+        # unsupported differences remain, or if destination-only rows still
+        # need reconciliation with local SQLite.
+        src.rollback()
+        src.cursor().execute("SET TRANSACTION READ ONLY")
+        after, _ = build_plan(src, dst)
+        health = _local_health(db_path)
+        ready = health["pending"] == 0 and health["conflicts"] == 0
+        try:
+            _verify_complete(after)
+        except RuntimeError:
+            ready = False
+        if ready:
+            result = switch(root, lock, source_url, official_url,
+                            after["plan_sha256"], dst, target="official")
+            state = "official"
+            message = "Neon Oficial activado tras verificar la fusión."
+        else:
+            state = "smart_copied"
+            result = {"state": state}
+            message = ("Fusión parcial verificada: "+str(copied["insert"])+" nuevos y "
+                       +str(copied["update"])+" actualizados. Oficial conserva sus registros. "
+                       "Emergencia sigue activa; quedan diferencias o conflictos por conciliar.")
+        _save_json(root, STATUS_NAME, {"state": state, "message": message,
+                                     "inserted": copied["insert"], "updated": copied["update"]})
+        return result
+    except Exception:
+        _save_json(root, STATUS_NAME, {"state": "blocked",
+            "message": "Fusión no completada. El servidor activo no cambió. Vuelve a comprobar el plan."})
+        return {"state": "blocked"}
+    finally:
+        _file(root, REQUEST_NAME).unlink(missing_ok=True)
+        if lock is not None:
+            with contextlib.suppress(Exception):
+                lock.rollback(); lock.close()
+        for pg in (src, dst):
+            if pg is not None:
+                with contextlib.suppress(Exception):
+                    pg.rollback(); pg.close()
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
 def complete_scheduled_return(root, db_path):
     """Called before cloud sync starts, never while History is serving patients."""
     root, db_path = Path(root), Path(db_path)
     request = _read_json(root, REQUEST_NAME)
     if not request:
         return {"state": "not_scheduled"}
+    if request.get("mode") == "smart_merge":
+        if request.get("target") != "official" or not request.get("plan_sha256"):
+            return {"state": "invalid_request"}
+        if not _file(root, "neon_return_before_switch.sqlite").is_file():
+            return {"state": "backup_missing"}
+        return _complete_smart_copy(root, db_path, request)
     target = request.get("target")
     if target not in ("official", "emergency") or not request.get("plan_sha256"):
         return {"state": "invalid_request"}
@@ -416,13 +518,14 @@ def install(app, root, db_path, base):
 </section>
 </div>
 <section class="panel" style="padding:22px;margin-top:16px">
-<h2>Cambio seguro entre servidores Neon</h2>
+<h2>Fusión inteligente entre servidores Neon</h2>
 <p>En esta PC: <b>{esc(pending_label)} pendientes</b> · <b id="neon-conflict-count">{esc(conflict_label)} conflictos por revisar</b>.</p>
 <p>Sin enlaces ni contraseñas: el programa compara ambos servidores y, al reiniciarse después de atender, sincroniza solo los cambios seguros y activa {destination_label}.</p>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:15px 0">
 <button type="button" id="neon-return-review">Revisar conflictos locales</button>
 <button type="button" id="neon-return-check">Comprobar ambos Neon</button>
-<button class="doc-primary" type="button" id="neon-return-oneclick" {'disabled' if button_disabled else ''}>Sincronizar y cambiar a {destination_label}</button>
+{'<button type="button" id="neon-smart-preview">Analizar fusión inteligente</button><button class="doc-primary" type="button" id="neon-smart-apply" disabled>Fusionar cambios seguros</button>' if emergency_active else ''}
+<button style="display:{'none' if emergency_active else 'inline-block'}" class="doc-primary" type="button" id="neon-return-oneclick" {'disabled' if button_disabled or emergency_active else ''}>Sincronizar y cambiar a {destination_label}</button>
 </div>
 <p id="neon-return-state" role="status" aria-live="polite">{esc(last_message) if last_message else ('Ya está usando Neon Oficial.' if official_active else 'Sin comprobación reciente.')}</p>
 <div id="neon-return-results" style="display:none;margin-top:12px;padding:14px;border-radius:10px;background:var(--surface, #f5f7f9)"></div>
@@ -457,6 +560,36 @@ function showBreakdown(d){{
     g.missing+' / '+g.changed+' / '+g.official_only+' / '+g.deletion_conflicts);
   summary.textContent=lines.join('\\n');
 }}
+const smartPreview=document.getElementById('neon-smart-preview');
+const smartApply=document.getElementById('neon-smart-apply');
+let smartToken='';
+if(smartPreview)smartPreview.addEventListener('click',async()=>{{
+  smartPreview.disabled=true;smartApply.disabled=true;smartToken='';
+  show('Verificando respaldo histórico y cambios entre servidores…');
+  try{{
+    const r=await fetch('/api/neon/smart/preview',{{method:'POST',headers:{{'X-Historia-Neon-Control':'1'}},cache:'no-store'}});
+    const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.message);
+    const p=d.report;smartToken=p.plan_sha256;
+    summary.style.display='block';summary.style.whiteSpace='pre-wrap';
+    summary.textContent='Nuevos seguros: '+p.insert+' · Modificados seguros: '+p.update+
+      ' · Conservar del Oficial: '+p.preserve+' · Por conciliar: '+p.review+
+      ' · Registros locales con conflictos: '+p.local_conflicts+
+      ' · Respaldo histórico verificado: '+(p.baseline_verified?'Sí':'No');
+    show('Plan listo. La copia segura no fuerza el cambio de servidor.');
+    smartApply.disabled=false;
+  }}catch(e){{show(e.message||'No se pudo analizar');}}finally{{smartPreview.disabled=false;}}
+}});
+if(smartApply)smartApply.addEventListener('click',async()=>{{
+  if(!smartToken||!confirm('¿Preparar la fusión de cambios seguros al terminar la atención? Emergencia seguirá activa si quedan diferencias.'))return;
+  smartApply.disabled=true;
+  try{{
+    const r=await fetch('/api/neon/smart/prepare',{{method:'POST',
+      headers:{{'X-Historia-Neon-Control':'1','Content-Type':'application/json'}},
+      body:JSON.stringify({{confirm:'FUSION_SEGURA',plan_sha256:smartToken}})}});
+    const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.message);
+    show(d.message);
+  }}catch(e){{show(e.message||'No se pudo preparar');smartToken='';}}
+}});
 const review=document.getElementById('neon-return-review');
 const check=document.getElementById('neon-return-check');
 if(review)review.addEventListener('click',async()=>{{
@@ -536,6 +669,40 @@ if(button)button.addEventListener('click',async()=>{{
             return JSONResponse({"ok": False,
                 "message": "Revisión no completada. Comprueba que no haya cambios pendientes y que exista espacio para el respaldo. No se cambió de servidor."}, status_code=409)
 
+
+    @app.post("/api/neon/smart/preview")
+    def neon_smart_preview(request: Request):
+        _local(request, write=True)
+        try:
+            if _current(root, db_path)["target"] != "emergency":
+                raise RuntimeError("Wrong source")
+            return {"ok": True, "report": _smart_preview(root, db_path)}
+        except Exception:
+            return JSONResponse({"ok": False, "message": "No se pudo calcular la fusión. No se modificó ningún servidor."}, status_code=409)
+
+    @app.post("/api/neon/smart/prepare")
+    async def neon_smart_prepare(request: Request):
+        _local(request, write=True)
+        try:
+            body = await request.json()
+            status = _current(root, db_path)
+            if (not isinstance(body, dict) or body.get("confirm") != "FUSION_SEGURA"
+                    or status["target"] != "emergency" or status["queued_return"]
+                    or status["pending"] != 0):
+                raise RuntimeError("Not ready")
+            report = _smart_preview(root, db_path)
+            if report["plan_sha256"] != body.get("plan_sha256"):
+                raise RuntimeError("Plan changed")
+            if not _make_backup(root, db_path)["verified"]:
+                raise RuntimeError("Backup not verified")
+            _save_json(root, REQUEST_NAME, {"mode": "smart_merge", "target": "official",
+                "source_target": "emergency", "plan_sha256": report["plan_sha256"]})
+            message = "Fusión preparada. Termina la atención y reinicia Historia desde el launcher. Solo se copiarán los cambios seguros."
+            _save_json(root, STATUS_NAME, {"state": "scheduled", "message": message})
+            return {"ok": True, "message": message}
+        except Exception:
+            return JSONResponse({"ok": False, "message": "No se preparó la fusión. Comprueba pendientes y vuelve a analizar."}, status_code=409)
+
     @app.post("/api/neon/return/prepare")
     async def neon_prepare(request: Request):
         _local(request, write=True)
@@ -545,6 +712,8 @@ if(button)button.addEventListener('click',async()=>{{
                 raise RuntimeError("Confirmacion explicita requerida.")
             status = _current(root, db_path)
             current_target = status["target"]
+            if current_target == "emergency":
+                return JSONResponse({"ok": False, "message": "Usa la nueva fusión inteligente."}, status_code=409)
             if current_target not in ("official", "emergency"):
                 raise RuntimeError("El servidor actual no esta reconocido.")
             target = "official" if current_target == "emergency" else "emergency"

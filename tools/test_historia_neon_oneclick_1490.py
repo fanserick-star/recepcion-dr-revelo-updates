@@ -155,3 +155,25 @@ assert any(g["events"] == 2 and g["records"] == 1 for g in result["groups"])
 assert db.execute("SELECT COUNT(*) FROM sync_conflicts").fetchone()[0] == 6
 db.close()
 print("HISTORIA_NEON_CONFLICT_BREAKDOWN_READONLY_OK")
+
+
+# Intelligent merge: preserve destination-only, use baseline evidence and
+# leave signed, deleted, conflicting or unsupported rows untouched.
+from neon_official_return import smart_decision
+cut = "2026-11-12T00:00:00+00:00"
+b = {"id":"synthetic","name":"old","updated_at":"2026-11-01T00:00:00+00:00","deleted_at":None}
+old = dict(b, cloud_updated_at="2026-11-10T00:00:00+00:00")
+new = dict(b, name="new", updated_at="2026-11-20T00:00:00+00:00")
+assert smart_decision(new, None, b, cut, table="patients") == "insert"
+assert smart_decision(None, old, b, cut, table="patients") == "preserve"
+assert smart_decision(new, old, b, cut, table="patients") == "update"
+assert smart_decision(b, dict(old,name="independent"), b, cut, table="patients") == "preserve"
+assert smart_decision(new, dict(old,name="independent"), b, cut, table="patients") == "review"
+assert smart_decision(new, old, None, cut, table="patients") == "update"
+assert smart_decision(new, dict(old,cloud_updated_at="2026-11-22T00:00:00+00:00"), None, cut, table="patients") == "review"
+assert smart_decision(new, old, b, cut, table="patients",local_conflict=True) == "review"
+assert smart_decision(dict(new,deleted_at="deleted"), old, b, cut, table="patients") == "review"
+assert smart_decision(dict(new,signed_at="signed"), old, b, cut, table="encounters") == "review"
+assert smart_decision(new, old, b, cut, table="prescriptions") == "review"
+assert smart_decision(new, None, b, cut, table="patient_links") == "review"
+print("HISTORIA_SMART_MERGE_DECISIONS_OK")

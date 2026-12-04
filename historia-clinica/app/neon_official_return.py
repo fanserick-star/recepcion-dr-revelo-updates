@@ -226,7 +226,7 @@ def build_plan(src, dst):
             "tables": tables}, private
 
 
-def _stop_if_unsafe(root, *, require_backups=False):
+def _stop_if_unsafe(root, *, require_backups=False, smart_copy_only=False):
     """Fail closed when live app still open or pending local SQLite writes."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.settimeout(0.8)
@@ -251,7 +251,7 @@ def _stop_if_unsafe(root, *, require_backups=False):
             ).fetchone()[0])
         except sqlite3.OperationalError:
             conflicts = 0
-        if conflicts:
+        if conflicts and not smart_copy_only:
             raise RuntimeError("Unresolved clinical sync conflicts require review")
     except Exception:
         db.rollback()
@@ -418,6 +418,199 @@ def transfer(src, dst, plan, private, approved, *, allow_updates=False, cutover_
             dst.rollback()
             raise
     return result
+
+
+
+# Intelligent merge: the old parity engine remains only for legacy rollback
+# compatibility. This workflow never changes a signed document or a tombstone.
+SMART_TABLES = ("patients", "encounters", "prescriptions", "certificates",
+                "encounter_addenda", "macros")
+
+
+def _smart_time(value):
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return dt if dt.tzinfo is not None else None
+    except (ValueError, TypeError):
+        return None
+
+
+def smart_decision(source, dest, baseline, cutover, *, table, local_conflict=False):
+    """Three-way comparison when the verified original copy is available.
+    Otherwise a verified cutoff and both timestamps are required for updates.
+    Equality of content is checked by the caller; this decides only differences.
+    """
+    if source is None:
+        return "preserve"
+    if local_conflict:
+        return "review"
+    if source.get("deleted_at") or (dest is not None and dest.get("deleted_at")):
+        return "review"
+    if table not in SMART_TABLES:
+        return "review"
+    if dest is None:
+        return "insert"
+    if table in {"prescriptions", "certificates", "encounter_addenda"}:
+        return "review"
+    if table == "encounters":
+        if source.get("signed_at") or dest.get("signed_at"):
+            return "review"
+        if source.get("note_status") != dest.get("note_status"):
+            return "review"
+    if any(value for row in (source, dest) for key, value in row.items()
+           if key.startswith(("signed_", "signature_", "firma_"))):
+        return "review"
+    fields = (set(source) & set(dest)) - {"cloud_updated_at"}
+    if baseline is not None and fields and fields <= set(baseline):
+        # Preserve the destination if the source did not change since the
+        # baseline, even if the standby was modified independently.
+        unchanged_src = all(source[k] == baseline[k] for k in fields)
+        unchanged_dst = all(dest[k] == baseline[k] for k in fields)
+        if unchanged_src and not unchanged_dst:
+            return "preserve"
+        if unchanged_dst and not unchanged_src:
+            return "update"
+        # A trustworthy baseline disagreement on both sides is a real conflict.
+        return "review"
+    # Legacy cutover data uses local timestamps without a timezone. Never
+    # guess the timezone: lack of an explicit offset remains review-only.
+    cut = _smart_time(cutover)
+    src = _smart_time(source.get("updated_at"))
+    dst = _smart_time(dest.get("cloud_updated_at"))
+    if cut and src and dst and src > cut >= dst:
+        return "update"
+    return "review"
+
+
+@contextlib.contextmanager
+def smart_baseline(root, cutover):
+    """Open the locally retained, hash-verified initial emergency archive."""
+    import zipfile
+    root = Path(root)
+    try:
+        status = json.loads((root / "data" / "neon_emergency_copy_status.json").read_text(encoding="utf-8"))
+        name = status.get("local_archive", "")
+        backup_id = status.get("backup_id", "")
+        archive_time = _smart_time(status.get("updated_at"))
+        cut = _smart_time(cutover)
+        if (status.get("verified") is not True or not name or Path(name).name != name
+                or not re.fullmatch(r"[0-9a-f]{48}", str(backup_id))
+                or not archive_time or not cut or archive_time > cut):
+            raise ValueError("Unverified baseline")
+        archive = root / "data" / "backups" / name
+        h = hashlib.sha256()
+        with archive.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(2 * 1024 * 1024), b""):
+                h.update(chunk)
+        if h.hexdigest()[:48] != backup_id:
+            raise ValueError("Baseline hash mismatch")
+    except (OSError, ValueError, TypeError):
+        yield None
+        return
+    with tempfile.TemporaryDirectory(prefix="neon_smart_", dir=str(root / "data")) as td:
+        path = Path(td) / "baseline.sqlite"
+        with zipfile.ZipFile(archive) as z, z.open("historia_clinica.db") as src, path.open("wb") as dst:
+            import shutil
+            shutil.copyfileobj(src, dst, 2 * 1024 * 1024)
+        with contextlib.closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            db.row_factory = sqlite3.Row
+            if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                yield None
+            else:
+                yield db
+
+
+def _baseline_record(db, table, key, pk):
+    if db is None:
+        return None
+    try:
+        row = db.execute("SELECT * FROM " + _ident(table) + " WHERE CAST("
+                         + _ident(pk) + " AS TEXT)=?", (key,)).fetchone()
+        return dict(row) if row else None
+    except sqlite3.OperationalError:
+        return None
+
+
+def _smart_rows(pg, table, item, keys):
+    """Fetch only changed clinical rows in bounded parameterized batches."""
+    columns = sorted(item["shared"] | {"cloud_updated_at"})
+    out = {}
+    for i in range(0, len(keys), 100):
+        batch = keys[i:i+100]
+        cur = pg.cursor()
+        cur.execute("SELECT " + ",".join(_ident(c) for c in columns) +
+                    " FROM public." + _ident(table) + " WHERE " + _ident(item["pk"]) +
+                    "::text IN (" + ",".join(["%s"] * len(batch)) + ")", tuple(batch))
+        for values in cur.fetchall():
+            row = dict(zip(columns, values))
+            out[str(row[item["pk"]])] = row
+    return out
+
+
+def smart_plan(src, dst, root, local_db, cutover):
+    """Plan safe changes independently of unrelated unresolved local events."""
+    report, private = build_plan(src, dst)
+    blocked = set(local_db.execute(
+        "SELECT DISTINCT table_name,row_key FROM sync_conflicts WHERE resolved_at IS NULL"
+    ).fetchall())
+    blocked = {(str(t), str(k)) for t, k in blocked}
+    operations, counts = {}, {}
+    with smart_baseline(root, cutover) as baseline:
+        baseline_verified = baseline is not None
+        for table, item in private.items():
+            d = item["delta"]
+            keys = d["missing"] + d["changed"]
+            c = {"insert": 0, "update": 0, "preserve": len(d["destination_only"]),
+                 "review": len(d["tombstone_mismatch"]) + len(d["resurrection_conflict"])}
+            selected = []
+            if table not in SMART_TABLES or report["tables"][table]["unshared_source_columns"]:
+                c["review"] += len(keys)
+            else:
+                sr = _smart_rows(src, table, item, keys)
+                dr = _smart_rows(dst, table, item, d["changed"])
+                for key in keys:
+                    if key not in sr or (key in d["changed"] and key not in dr):
+                        raise RuntimeError("Cloud changed during planning")
+                    old = _baseline_record(baseline, table, key, item["pk"])
+                    action = smart_decision(sr[key], dr.get(key), old, cutover,
+                                            table=table, local_conflict=(table, key) in blocked)
+                    c[action] += 1
+                    if action in {"insert", "update"}:
+                        selected.append((key, action))
+            operations[table] = selected
+            counts[table] = c
+    token = hashlib.sha256(json.dumps(
+        {"cloud": report["plan_sha256"], "operations": operations,
+         "cutover": cutover, "baseline": baseline_verified},
+        sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    totals = {kind: sum(row[kind] for row in counts.values())
+              for kind in ("insert", "update", "preserve", "review")}
+    return {"plan_sha256": token, "cloud_sha256": report["plan_sha256"],
+            "tables": counts, "baseline_verified": baseline_verified,
+            "local_conflicts": len(blocked), **totals}, private, operations
+
+
+def smart_copy(src, dst, report, private, operations):
+    """Apply only planned safe rows, one atomic destination transaction.
+    Source remains read-only; all existing optimistic guards remain active.
+    """
+    done = {"insert": 0, "update": 0}
+    try:
+        # Lock only tables we will modify; prevent an intervening write to a
+        # verified row. Fail promptly instead of interrupting normal work.
+        cur = dst.cursor()
+        cur.execute("SET LOCAL lock_timeout='5000ms'")
+        for table in sorted(t for t, ops in operations.items() if ops):
+            cur.execute("LOCK TABLE public." + _ident(table) + " IN SHARE ROW EXCLUSIVE MODE")
+        for table in SMART_TABLES:  # FK order: patients, encounters, then children
+            for key, action in operations.get(table, []):
+                _apply_one(src, dst, table, private[table], key, action)
+                done[action] += 1
+        dst.commit()
+    except Exception:
+        dst.rollback()
+        raise
+    return done
 
 
 def _verify_complete(plan):
