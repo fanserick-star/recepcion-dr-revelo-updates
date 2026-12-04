@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV 0.3.8: SFB preferida, cifrado de apellidos previa vinculación, respaldo local y versión visible. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
+  "notes": "TV 0.3.9: panel de control reorganizado, modos confirmados por APK, dirección LAN visible y ajustes técnicos agrupados. Conserva voz SFB y privacidad. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
 }
