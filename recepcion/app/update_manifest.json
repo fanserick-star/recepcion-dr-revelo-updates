@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.40",
-  "app_version": "5.0.40",
-  "runtime_version": "5.0.40",
+  "version": "5.0.41",
+  "app_version": "5.0.41",
+  "runtime_version": "5.0.41",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -239,8 +239,8 @@
     "dr-revelo-tv.apk"
   ],
   "notes": {
-    "purpose": "TV 0.3.9: panel TV reorganizado, modo confirmado y dirección LAN visible.",
-    "previous_version": "5.0.39",
+    "purpose": "TV: recupera prueba de publicidad y reposo sin llamados reales. APK 0.3.9 sin cambios.",
+    "previous_version": "5.0.40",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,

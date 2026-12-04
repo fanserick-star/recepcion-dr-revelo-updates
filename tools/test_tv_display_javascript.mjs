@@ -167,3 +167,14 @@ if (!display.includes('token===lastDoctorToken') ||
   throw Error('El contador por sí solo no debe llamar cuando se conserva token viejo');
 
 console.log('TV_DISPLAY_AND_VOICE_JAVASCRIPT_OK');
+
+// Advertising test must simulate attending plus at least one waiting turn, never real calls.
+const adsTest=control.match(/function testAds\(\)\{[\s\S]*?(?=function testSet\()/)?.[0];
+if(!adsTest||!control.includes('id="testAdsButton"')||!control.includes('onclick="testAds()"'))throw Error('Missing advertising test button');
+let sent=null, warning=null;
+const fields={tWait:{value:0},tTurn:{value:6},testAdsStatus:{textContent:''}};
+const ctx=vm.createContext({activeDisplay:'live',q:k=>fields[k],alert:s=>warning=s,post:(url,data,cb)=>{sent={url,data};cb({turn:6,waiting_count:1,advertising:true})},test:()=>{}});
+vm.runInContext(adsTest+';testAds()',ctx);
+if(sent||!warning)throw Error('Advertising test must require explicit test mode');
+ctx.activeDisplay='test';vm.runInContext('testAds()',ctx);
+if(sent.url!=='/api/test/set'||sent.data.mode!=='attending'||sent.data.waiting_count!==1||sent.data.sound!==false)throw Error('Advertising simulation must be silent and isolated');
