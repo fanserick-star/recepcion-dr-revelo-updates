@@ -53,9 +53,15 @@ function clinical(){
   }else if(linked===false){
     tone='warning';heading='Vinculación pendiente';text='Se requiere confirmar la ficha médica antes de entregar al doctor.';
   }
-  const linkAction=linked===false
-    ?'<button type="button" class="r507-link-chart" onclick="r507LinkClinical()">Vincular con Historia Clínica</button>'
-    :'';
+  if(state.clinicalError){
+    tone='warning';heading='No se pudo verificar Historia';text='Reintenta la consulta; no se ha confirmado el vínculo.';
+  }
+  const linkAction=state.clinicalError
+    ?'<button type="button" class="r507-link-chart" onclick="r507RetryClinical(this)">Reintentar</button>'
+    :linked===false
+      ?'<button type="button" class="r507-link-chart" onclick="r507LinkClinical()">Vincular ficha</button>'
+      :'';
+
   setHTML('r507ClinicalPanel','<div class="r507-clinical-state '+tone+'"><span class="r507-clinical-mark">'+(linked===true?'✓':linked===false?'!':'…')+'</span><div><b>'+escapeText(heading)+'</b><small>'+escapeText(text)+'</small></div></div>'+
     '<div class="r507-clinical-kind">Paciente: <strong>'+(kind==='S'?'Subsecuente':'Nuevo / por confirmar')+'</strong></div>'+linkAction);
 }
@@ -97,6 +103,11 @@ window.r507LinkClinical=()=>{
       void refreshAttentionClinicalHistory(pid);
     }
   });
+};
+window.r507RetryClinical=button=>{
+  const pid=current();if(!pid||typeof refreshAttentionClinicalHistory!=='function')return;
+  button.disabled=true;button.textContent='Comprobando…';
+  void refreshAttentionClinicalHistory(pid);
 };
 window.r507AttentionReset=clearPanels;
 window.r507AttentionPriceChanged=billing;
