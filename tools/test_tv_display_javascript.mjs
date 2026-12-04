@@ -18,6 +18,14 @@ const match = source.match(/DISPLAY_VOICE_SCRIPT\s*=\s*r"""([\s\S]*?)"""/);
 if (!match) throw Error('No se pudo extraer el selector de voz de TV');
 checkHtmlScripts(displayFile, display);
 checkHtmlScripts(selectorFile, match[1]);
+const control=fs.readFileSync('recepcion/app/tv_control.html','utf8');
+checkHtmlScripts('tv_control.html',control);
+const controlInjection=source.match(/CONTROL_VOICE_UI\s*=\s*r"""([\s\S]*?)"""/);
+if(!controlInjection)throw Error('No control voice UI');
+checkHtmlScripts('control voice UI',controlInjection[1]);
+const htmlIds=[...control.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+if(htmlIds.length!==new Set(htmlIds).size)throw Error('Duplicated TV dashboard IDs');
+for(const m of control.matchAll(/q\('([^']+)'\)/g))if(!htmlIds.includes(m[1]))throw Error('Missing dashboard ID: '+m[1]);
 // WebView 52 / Android 7: prevent a blank TV on legacy kiosk browsers.
 if (display.includes('.padStart(')) throw Error('TV legacy: String.padStart is not supported in WebView 52');
 if (!display.includes('function pad2(v)')) throw Error('TV legacy: pad2() fallback missing');
