@@ -1153,7 +1153,7 @@ V4613_JS = r"""
               statusCache.set(Number(pid),{at:Date.now(),data:linked});
               closeSearch();
               for(const host of modalRoots()){
-                const c=host.querySelector(':scope > .v4613-history-card');
+                const c=host.querySelector('.v4613-history-card');
                 if(c&&Number(c.dataset.pid||0)===Number(pid))c.dataset.settled='0';
               }
               renderAll(false);
@@ -1188,7 +1188,7 @@ V4613_JS = r"""
               const linked=await call('/api/historia-identity/link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reception_patient_id:Number(pid),clinical_patient_id:String(r.id)})});
               if(linked?.ok===false)throw Error(linked.error||'No se pudo vincular');
               statusCache.set(Number(pid),{at:Date.now(),data:linked});closeSearch();
-              for(const host of modalRoots()){const c=host.querySelector(':scope > .v4613-history-card');if(c&&Number(c.dataset.pid||0)===Number(pid))c.dataset.settled='0'}
+              for(const host of modalRoots()){const c=host.querySelector('.v4613-history-card');if(c&&Number(c.dataset.pid||0)===Number(pid))c.dataset.settled='0'}
               renderAll(false);
               // Review workflow stays pending until a human confirms this
               // exact chart. Never issue a ticket just from fuzzy results.
@@ -1215,11 +1215,14 @@ V4613_JS = r"""
   }
 
   async function renderHost(host,force=false){
+    // Nueva atención 5.x has its own clinical panel and validation. The old
+    // modal selector also matches its page grid; never inject legacy cards there.
+    if(host.closest('#atencion.r507-new-attention'))return;
     const pid=pidFrom(host);if(!pid)return;
     const attentionModal=host.matches('.attention-form-modal');
     // All encounters—including NEW patients and free exam reviews—must show
     // the link/create control in Reception, not just subsequents.
-    let card=host.querySelector(':scope > .v4613-history-card');
+    let card=host.querySelector('.v4613-history-card');
     if(!card){card=document.createElement('div');card.className='v4613-history-card';place(host,card)}
     if(Number(card.dataset.pid||0)===pid&&card.dataset.busy==='1')return;
     if(!force&&Number(card.dataset.pid||0)===pid&&card.dataset.settled==='1')return;
@@ -1257,8 +1260,12 @@ V4613_JS = r"""
   }
 
   function renderAll(force=false){
-    for(const host of modalRoots())void renderHost(host,force);
+    for(const host of modalRoots()){
+      if(!host.closest('#atencion.r507-new-attention'))void renderHost(host,force);
+    }
   }
+  // The native view uses this read-only path, also warming the verified-save cache.
+  window.r507ReadClinicalStatus=pid=>status(pid,true);
 
   function isSubsequent(body){
     const values=[body?.tipo,body?.attention_type];
