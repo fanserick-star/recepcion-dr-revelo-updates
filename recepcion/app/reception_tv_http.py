@@ -252,7 +252,13 @@ def build_handler(service):
                         if 0 < len(version) <= 20 and all(c.isdigit() or c == "." for c in version):
                             with service.lock:
                                 service._tv_apk_info = {"version": version, "seen": time.monotonic()}
+                            if not _is_loopback(self._remote_ip()):
+                                service.record_tv_presentation(self.headers.get("X-TV-Presentation", ""), self.headers.get("X-TV-Installation", ""), version)
                 return self._send_json(200, service.display_snapshot(touch_tv=query.get("tv") == ["1"]))
+            if path == "/api/tv/presentation-status":
+                if not self._require_control():
+                    return
+                return self._send_json(200, service.tv_presentation_status())
             if path == "/api/live-state":
                 return self._send_json(200, service.live_snapshot())
             if path == "/api/test-state":
