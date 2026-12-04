@@ -533,7 +533,7 @@ def _baseline_record(db, table, key, pk):
 
 # The clinical application creates naive timestamps on the Ecuador clinic PC.
 CLINIC_TZ = timezone(timedelta(hours=-5))
-PERIOD_CLOCKS = {"created_at", "updated_at", "deleted_at", "signed_at",
+PERIOD_CLOCKS = {"created_at", "updated_at", "issued_at", "deleted_at", "signed_at",
                  "saved_at", "occurred_at", "verified_at", "queued_at"}
 
 
@@ -568,7 +568,7 @@ def _period_conflicts(local_db, cutover):
     blocked, old = set(), 0
     for table, key, detected in local_db.execute(
             "SELECT table_name,row_key,detected_at FROM sync_conflicts WHERE resolved_at IS NULL"):
-        dt = _smart_time(detected)
+        dt = _clinical_time(detected)
         if dt is not None and dt < cut:
             old += 1
         else:

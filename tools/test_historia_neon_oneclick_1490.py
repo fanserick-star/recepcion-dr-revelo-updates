@@ -203,3 +203,13 @@ assert _period_conflicts(db,cut) == ({("patients","new"),("patients","unknown")}
 assert db.execute("SELECT COUNT(*) FROM sync_conflicts WHERE resolved_at IS NULL").fetchone()[0] == 3
 db.close()
 print("HISTORIA_NEON_INCREMENTAL_SCOPE_OK")
+
+# 1.4.118: local timestamps are Ecuador time, not unresolved dates.
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE sync_conflicts(table_name TEXT,row_key TEXT,detected_at TEXT,resolved_at TEXT)")
+db.executemany("INSERT INTO sync_conflicts VALUES(?,?,?,?)", [("patients","local-old","2026-11-12T09:59:59",None),("patients","local-new","2026-11-12T10:00:01",None)])
+assert _period_conflicts(db,cut) == ({("patients","local-new")},1)
+assert db.execute("SELECT COUNT(*) FROM sync_conflicts").fetchone()[0] == 2
+db.close()
+assert _period_scope({"issued_at":"2026-11-20T10:00:00"},cut) == "recent"
+print("HISTORIA_PERIOD_LOCAL_CLOCK_OK")

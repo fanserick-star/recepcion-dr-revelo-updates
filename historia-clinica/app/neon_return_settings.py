@@ -30,6 +30,7 @@ REQUEST_NAME = "neon_return_request.json"
 STATUS_NAME = "neon_return_result.json"
 _CACHE = {}  # Read-only summary from this local app process, never credentials.
 _CACHE_SECONDS = 600
+_PERIOD_CACHE = {}
 
 
 def _local(request: Request, *, write: bool = False):
@@ -309,32 +310,17 @@ def _complete_smart_copy(root, db_path, request):
         if report["plan_sha256"] != request["plan_sha256"]:
             raise RuntimeError("Plan changed; preview again")
         copied = smart_copy(src, dst, report, private, operations)
-        # Independent fresh scan. Do not activate if local synchronization or
-        # unsupported differences remain, or if destination-only rows still
-        # need reconciliation with local SQLite.
-        src.rollback()
-        src.cursor().execute("SET TRANSACTION READ ONLY")
-        after, _ = build_plan(src, dst)
-        health = _local_health(db_path)
-        ready = health["pending"] == 0 and health["conflicts"] == 0
-        try:
-            _verify_complete(after)
-        except RuntimeError:
-            ready = False
-        if ready:
-            result = switch(root, lock, source_url, official_url,
-                            after["plan_sha256"], dst, target="official")
-            state = "official"
-            message = "Neon Oficial activado tras verificar la fusión."
-        else:
-            state = "smart_copied"
-            result = {"state": state}
-            message = ("Fusión parcial verificada: "+str(copied["insert"])+" nuevos y "
-                       +str(copied["update"])+" actualizados. Oficial conserva sus registros. "
-                       "Emergencia sigue activa; el cambio de servidor aún requiere verificar la copia local y los datos exclusivos del Oficial. No se cerraron conflictos históricos.")
+        # Each write is fingerprint-verified in the destination transaction.
+        # No global parity check or automatic switch in the period-copy path.
+        state = "smart_copied"
+        message = ("Copia del período verificada: "+str(copied["insert"])+" nuevos y "
+                   +str(copied["update"])+" actualizados. "
+                   +str(report["review"])+" diferencias protegidas. Conflictos anteriores intactos. "
+                   "Emergencia sigue activa; el cambio de servidor es separado.")
         _save_json(root, STATUS_NAME, {"state": state, "message": message,
-                                     "inserted": copied["insert"], "updated": copied["update"]})
-        return result
+                                     "inserted": copied["insert"], "updated": copied["update"],
+                                     "review": report["review"]})
+        return {"state": state}
     except Exception:
         _save_json(root, STATUS_NAME, {"state": "blocked",
             "message": "Fusión no completada. El servidor activo no cambió. Vuelve a comprobar el plan."})
@@ -520,10 +506,10 @@ def install(app, root, db_path, base):
 <section class="panel" style="padding:22px;margin-top:16px">
 <h2>Migración incremental desde la activación de Emergencia</h2>
 <p>En esta PC: <b>{esc(pending_label)} pendientes</b> · <b id="neon-conflict-count">{esc(conflict_label)} conflictos por revisar</b>.</p>
-<p>Sin enlaces ni contraseñas: el programa compara ambos servidores y, al reiniciarse después de atender, sincroniza solo los cambios seguros y activa {destination_label}.</p>
+<p>La copia incorpora únicamente cambios clínicos del período. No repara conflictos históricos ni cambia automáticamente de servidor.</p>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:15px 0">
-<button type="button" id="neon-return-review">Revisar conflictos locales</button>
-<button type="button" id="neon-return-check">Comprobar ambos Neon</button>
+<button style="display:none" type="button" id="neon-return-review">Revisar conflictos locales</button>
+<button style="display:none" type="button" id="neon-return-check">Comprobar ambos Neon</button>
 {'<button type="button" id="neon-smart-preview">Analizar cambios desde Emergencia</button><button class="doc-primary" type="button" id="neon-smart-apply" disabled>Copiar cambios seguros del período</button>' if emergency_active else ''}
 <button style="display:{'none' if emergency_active else 'inline-block'}" class="doc-primary" type="button" id="neon-return-oneclick" {'disabled' if button_disabled or emergency_active else ''}>Sincronizar y cambiar a {destination_label}</button>
 </div>
@@ -678,7 +664,9 @@ if(button)button.addEventListener('click',async()=>{{
         try:
             if _current(root, db_path)["target"] != "emergency":
                 raise RuntimeError("Wrong source")
-            return {"ok": True, "report": _smart_preview(root, db_path)}
+            report = _smart_preview(root, db_path)
+            _PERIOD_CACHE[str(root)] = {"at": time.monotonic(), "report": report}
+            return {"ok": True, "report": report}
         except Exception:
             return JSONResponse({"ok": False, "message": "No se pudo calcular la fusión. No se modificó ningún servidor."}, status_code=409)
 
@@ -692,8 +680,9 @@ if(button)button.addEventListener('click',async()=>{{
                     or status["target"] != "emergency" or status["queued_return"]
                     or status["pending"] != 0):
                 raise RuntimeError("Not ready")
-            report = _smart_preview(root, db_path)
-            if report["plan_sha256"] != body.get("plan_sha256"):
+            cached = _PERIOD_CACHE.get(str(root), {})
+            report = cached.get("report", {})
+            if time.monotonic() - cached.get("at", 0) > 1800 or report.get("plan_sha256") != body.get("plan_sha256"):
                 return JSONResponse({"ok": False, "message": "Cambió algún registro del plan incremental. Analiza otra vez; las diferencias históricas no cuentan."}, status_code=409)
             if report["insert"] + report["update"] == 0:
                 return JSONResponse({"ok": False, "message": "No quedan cambios seguros para copiar en este plan. Revisa el resultado del período."}, status_code=409)
@@ -701,7 +690,8 @@ if(button)button.addEventListener('click',async()=>{{
                 return JSONResponse({"ok": False, "message": "No se pudo verificar la copia SQLite. No se programó la fusión."}, status_code=409)
             _save_json(root, REQUEST_NAME, {"mode": "smart_merge", "target": "official",
                 "source_target": "emergency", "plan_sha256": report["plan_sha256"]})
-            message = "Fusión preparada. Termina la atención y reinicia Historia desde el launcher. Solo se copiarán los cambios seguros."
+            _PERIOD_CACHE.pop(str(root), None)
+            message = "Copia preparada. Termina la atención y reinicia Historia desde el launcher. Solo se copiarán los cambios del período autorizados."
             _save_json(root, STATUS_NAME, {"state": "scheduled", "message": message})
             return {"ok": True, "message": message}
         except Exception:

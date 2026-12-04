@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.117",
-  "app_version": "1.4.117",
-  "runtime_version": "1.4.117",
+  "version": "1.4.118",
+  "app_version": "1.4.118",
+  "runtime_version": "1.4.118",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Historia 1.4.113: ecografía testicular y centro de documentos en ventana centrada con fondo desenfocado; Crear documentos junto a Nueva consulta. Actualización 1.4.114: revisión local de conflictos idénticos con respaldo y comparación explícita de Neon. 1.4.115: diagnóstico agregado por tabla y motivo, sin claves ni contenido clínico; contador actualizado. 1.4.116: fusión inteligente por referencia histórica verificada y cambios seguros; activación separada y protegida. 1.4.117: migración incremental desde la activación de Emergencia, conflictos históricos intactos, aprobación limitada a huellas de cambios seleccionados.",
-    "previous_version": "1.4.116",
+    "purpose": "Historia 1.4.113: ecografía testicular y centro de documentos en ventana centrada con fondo desenfocado; Crear documentos junto a Nueva consulta. Actualización 1.4.114: revisión local de conflictos idénticos con respaldo y comparación explícita de Neon. 1.4.115: diagnóstico agregado por tabla y motivo, sin claves ni contenido clínico; contador actualizado. 1.4.116: fusión inteligente por referencia histórica verificada y cambios seguros; activación separada y protegida. 1.4.117: migración incremental desde la activación de Emergencia, conflictos históricos intactos, aprobación limitada a huellas de cambios seleccionados. 1.4.118: fechas locales Ecuador en conflictos históricos; preparación desde plan aprobado sin repetir comparación, copia del período sin cambio automático.",
+    "previous_version": "1.4.117",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -684,6 +684,7 @@
     "neon_smart_merge_verified_local_baseline": true,
     "neon_incremental_cutover_scope": true,
     "neon_historical_conflicts_preserved": true,
-    "neon_incremental_copy_requires_local_verification_for_switch": true
+    "neon_incremental_copy_requires_local_verification_for_switch": true,
+    "neon_period_copy_only": true
   }
 }
