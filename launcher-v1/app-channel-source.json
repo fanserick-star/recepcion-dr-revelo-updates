@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "TV 0.3.9: panel de control reorganizado, modos confirmados por APK, dirección LAN visible y ajustes técnicos agrupados. Conserva voz SFB y privacidad. Google TV puede exigir confirmación. Sin cambios clínicos ni Neon."
+  "notes": "Recepción 5.0.41: recupera Probar anuncios y Reposo en Ajustes TV. No cambia APK 0.3.9 ni datos clínicos."
 }
