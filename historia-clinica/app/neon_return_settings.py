@@ -276,7 +276,7 @@ def _smart_preview(root, db_path):
         source_url, official_url, _ = _load_direction_credentials(root, "official")
         src, dst = _pg_connect(source_url), _pg_connect(official_url)
         for pg in (src, dst):
-            pg.cursor().execute("SET TRANSACTION READ ONLY")
+            pg.cursor().execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             pg.cursor().execute("SET LOCAL statement_timeout='60000ms'")
         with contextlib.closing(sqlite3.connect(Path(db_path).resolve().as_uri()+"?mode=ro", uri=True)) as con:
             report, _, _ = smart_plan(src, dst, root, con, _smart_cutover(root, con))
@@ -331,7 +331,7 @@ def _complete_smart_copy(root, db_path, request):
             result = {"state": state}
             message = ("Fusión parcial verificada: "+str(copied["insert"])+" nuevos y "
                        +str(copied["update"])+" actualizados. Oficial conserva sus registros. "
-                       "Emergencia sigue activa; quedan diferencias o conflictos por conciliar.")
+                       "Emergencia sigue activa; el cambio de servidor aún requiere verificar la copia local y los datos exclusivos del Oficial. No se cerraron conflictos históricos.")
         _save_json(root, STATUS_NAME, {"state": state, "message": message,
                                      "inserted": copied["insert"], "updated": copied["update"]})
         return result
@@ -518,13 +518,13 @@ def install(app, root, db_path, base):
 </section>
 </div>
 <section class="panel" style="padding:22px;margin-top:16px">
-<h2>Fusión inteligente entre servidores Neon</h2>
+<h2>Migración incremental desde la activación de Emergencia</h2>
 <p>En esta PC: <b>{esc(pending_label)} pendientes</b> · <b id="neon-conflict-count">{esc(conflict_label)} conflictos por revisar</b>.</p>
 <p>Sin enlaces ni contraseñas: el programa compara ambos servidores y, al reiniciarse después de atender, sincroniza solo los cambios seguros y activa {destination_label}.</p>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:15px 0">
 <button type="button" id="neon-return-review">Revisar conflictos locales</button>
 <button type="button" id="neon-return-check">Comprobar ambos Neon</button>
-{'<button type="button" id="neon-smart-preview">Analizar fusión inteligente</button><button class="doc-primary" type="button" id="neon-smart-apply" disabled>Fusionar cambios seguros</button>' if emergency_active else ''}
+{'<button type="button" id="neon-smart-preview">Analizar cambios desde Emergencia</button><button class="doc-primary" type="button" id="neon-smart-apply" disabled>Copiar cambios seguros del período</button>' if emergency_active else ''}
 <button style="display:{'none' if emergency_active else 'inline-block'}" class="doc-primary" type="button" id="neon-return-oneclick" {'disabled' if button_disabled or emergency_active else ''}>Sincronizar y cambiar a {destination_label}</button>
 </div>
 <p id="neon-return-state" role="status" aria-live="polite">{esc(last_message) if last_message else ('Ya está usando Neon Oficial.' if official_active else 'Sin comprobación reciente.')}</p>
@@ -573,9 +573,11 @@ if(smartPreview)smartPreview.addEventListener('click',async()=>{{
     summary.style.display='block';summary.style.whiteSpace='pre-wrap';
     summary.textContent='Nuevos seguros: '+p.insert+' · Modificados seguros: '+p.update+
       ' · Conservar del Oficial: '+p.preserve+' · Por conciliar: '+p.review+
-      ' · Registros locales con conflictos: '+p.local_conflicts+
+      ' · Diferencias antiguas omitidas: '+p.historical+
+      ' · Eventos históricos conservados: '+p.historical_conflict_events+
+      ' · Conflictos locales recientes o sin fecha: '+p.local_conflicts+
       ' · Respaldo histórico verificado: '+(p.baseline_verified?'Sí':'No');
-    show('Plan listo. La copia segura no fuerza el cambio de servidor.');
+    show('Plan incremental listo desde '+p.cutover+'. Los conflictos históricos no se reparan.');
     smartApply.disabled=false;
   }}catch(e){{show(e.message||'No se pudo analizar');}}finally{{smartPreview.disabled=false;}}
 }});
@@ -692,16 +694,18 @@ if(button)button.addEventListener('click',async()=>{{
                 raise RuntimeError("Not ready")
             report = _smart_preview(root, db_path)
             if report["plan_sha256"] != body.get("plan_sha256"):
-                raise RuntimeError("Plan changed")
+                return JSONResponse({"ok": False, "message": "Cambió algún registro del plan incremental. Analiza otra vez; las diferencias históricas no cuentan."}, status_code=409)
+            if report["insert"] + report["update"] == 0:
+                return JSONResponse({"ok": False, "message": "No quedan cambios seguros para copiar en este plan. Revisa el resultado del período."}, status_code=409)
             if not _make_backup(root, db_path)["verified"]:
-                raise RuntimeError("Backup not verified")
+                return JSONResponse({"ok": False, "message": "No se pudo verificar la copia SQLite. No se programó la fusión."}, status_code=409)
             _save_json(root, REQUEST_NAME, {"mode": "smart_merge", "target": "official",
                 "source_target": "emergency", "plan_sha256": report["plan_sha256"]})
             message = "Fusión preparada. Termina la atención y reinicia Historia desde el launcher. Solo se copiarán los cambios seguros."
             _save_json(root, STATUS_NAME, {"state": "scheduled", "message": message})
             return {"ok": True, "message": message}
         except Exception:
-            return JSONResponse({"ok": False, "message": "No se preparó la fusión. Comprueba pendientes y vuelve a analizar."}, status_code=409)
+            return JSONResponse({"ok": False, "message": "No se preparó la fusión incremental. Verifica que Emergencia esté activa, que no haya una copia ya programada y que pendientes sea cero. No se modificó ningún servidor."}, status_code=409)
 
     @app.post("/api/neon/return/prepare")
     async def neon_prepare(request: Request):
