@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.113",
-  "app_version": "1.4.113",
-  "runtime_version": "1.4.113",
+  "version": "1.4.114",
+  "app_version": "1.4.114",
+  "runtime_version": "1.4.114",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Historia 1.4.113: ecografía testicular y centro de documentos en ventana centrada con fondo desenfocado; Crear documentos junto a Nueva consulta.",
-    "previous_version": "1.4.111",
+    "purpose": "Historia 1.4.113: ecografía testicular y centro de documentos en ventana centrada con fondo desenfocado; Crear documentos junto a Nueva consulta. Actualización 1.4.114: revisión local de conflictos idénticos con respaldo y comparación explícita de Neon.",
+    "previous_version": "1.4.113",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -674,6 +674,10 @@
     "testicular_ultrasound_same_signature_family": true,
     "includes_unpublished_14112": true,
     "documents_center_blurred_modal": true,
-    "documents_create_next_to_consultation": true
+    "documents_create_next_to_consultation": true,
+    "neon_local_conflict_review_identical_only": true,
+    "neon_local_conflict_evidence_preserved": true,
+    "neon_local_conflict_review_verified_backup": true,
+    "neon_return_readonly_comparison_button": true
   }
 }
