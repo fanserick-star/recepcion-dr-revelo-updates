@@ -146,7 +146,7 @@ DISPLAY_VOICE_SCRIPT = r"""
 
 CONTROL_VOICE_UI = r"""
 <style id="tvVoiceControlStyle">
-#voiceCard select{width:100%;background:#08151c;border:1px solid #365968;border-radius:11px;color:#fff;padding:11px;font-size:15px;font-weight:700}#voiceCard .voicegrid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px;align-items:end}#voiceCard .voicestatus{margin-top:10px;padding:10px 12px;border-radius:10px;background:#0a1a22;border:1px solid #294b59;color:#a9bec8;font-size:12px}#voiceCard .voicestatus.ok{color:#79d7a4}@media(max-width:800px){#voiceCard .voicegrid{grid-template-columns:1fr}}
+#voiceCard select{width:100%;background:#fff;border:1px solid #cbd9e8;border-radius:9px;color:#243f5b;padding:9px;font-size:13px;font-weight:600}#voiceCard .voicegrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}#voiceCard .voicestatus{margin-top:10px;padding:10px 12px;border-radius:9px;background:#f6fafc;border:1px solid #dce8ef;color:#64798f;font-size:12px}#voiceCard .voicestatus.ok{color:#207c57}@media(max-width:800px){#voiceCard .voicegrid{grid-template-columns:1fr}}
 </style>
 <script id="tvVoiceControlRuntime">
 ;(()=>{
@@ -155,15 +155,15 @@ CONTROL_VOICE_UI = r"""
  function request(url,opts){return fetch(url,Object.assign({cache:'no-store'},opts||{})).then(r=>r.json())}
  function pct(v){return Math.round(Number(v||0)*100)+'%'}
  function card(){
-   const host=el('test')||document.querySelector('.wrap')||document.body;if(el('voiceCard'))return;
+   const host=el('voiceSettingsHost')||el('test')||document.querySelector('.wrap')||document.body;if(el('voiceCard'))return;
    const c=document.createElement('div');c.className='card';c.id='voiceCard';
-   c.innerHTML='<h2 style="margin-top:0">🗣️ Voz de llamado en el televisor</h2><p class="muted">La APK utiliza la voz de Windows (Recepción) para los llamados con apellidos. Ajusta velocidad, tono y voz.</p><div class="voicegrid"><label>Voz del navegador (Chrome)<select id="voiceSelect"><option value="">Automática · mejor voz en español disponible</option></select></label><label>Velocidad <span id="voiceRateLabel">90%</span><input id="voiceRate" type="range" min="60" max="130" step="5" value="90"></label><label>Tono <span id="voicePitchLabel">100%</span><input id="voicePitch" type="range" min="70" max="130" step="5" value="100"></label></div><div class="buttons"><button class="primary" id="voiceSave">💾 Guardar voz</button><button class="green" id="voiceTest">🔊 Probar voz en TV</button><button id="voiceRefresh">↻ Actualizar voces</button></div><div class="voicestatus" id="voiceStatus">Esperando información del televisor…</div><div class="help">Para estas pruebas de voz específicas usa el modo publicidad. Para comprobar la ventana y el audio sobre Zapping usa Llamar turno en Ajustes y pruebas. En la TV se conserva el número visible: los apellidos solo se oyen. Esta prueba no cambia los turnos ni la configuración de privacidad de pacientes reales.</div>';
-   const details=document.createElement('details');details.className='card advanced';const summary=document.createElement('summary');summary.textContent='Configuración de voz y apellidos';details.appendChild(summary);details.appendChild(c);c.style.cssText='border:0!important;box-shadow:none!important;padding:4px!important;margin:0';host.appendChild(details);
+   c.innerHTML='<h2 style="margin-top:0">Voz y privacidad</h2><p class="muted">Ajusta velocidad, tono, privacidad de apellidos y voz local de respaldo.</p><div class="voicegrid"><label>Voz del navegador (Chrome)<select id="voiceSelect"><option value="">Automática · mejor voz en español disponible</option></select></label><label>Velocidad <span id="voiceRateLabel">90%</span><input id="voiceRate" type="range" min="60" max="130" step="5" value="90"></label><label>Tono <span id="voicePitchLabel">100%</span><input id="voicePitch" type="range" min="70" max="130" step="5" value="100"></label></div><div class="buttons"><button class="primary" id="voiceSave">💾 Guardar voz</button><button class="green" id="voiceTest">🔊 Probar voz en TV</button><button id="voiceRefresh">↻ Actualizar voces</button></div><div class="voicestatus" id="voiceStatus">Esperando información del televisor…</div><div class="help">La prueba de respaldo se escucha en Publicidad. Para comprobar SFB sobre Zapping usa Prueba de llamados.</div>';
+   const details=document.createElement('details');details.className='card advanced';const summary=document.createElement('summary');summary.textContent='Voz, apellidos y respaldo Windows';details.appendChild(summary);details.appendChild(c);c.style.cssText='border:0!important;box-shadow:none!important;padding:4px!important;margin:0';host.appendChild(details);
    const fallbackLabel=document.createElement('label');
    fallbackLabel.innerHTML='<b>Voz de Recepción (Windows)</b><select id="windowsVoiceSelect"><option value="">Automática · voz disponible en Recepción</option></select>';
    el('voiceSelect').parentElement.style.display='none';
    const grid=c.querySelector('.voicegrid');
-   if(grid)grid.insertBefore(fallbackLabel,grid.firstChild);
+   if(grid){grid.insertBefore(fallbackLabel,grid.firstChild);fallbackLabel.style.gridColumn='1 / -1'}
    const privacy=document.createElement('label');
    privacy.style.cssText='display:block;margin-top:12px;padding:12px;border:1px solid #b9cfe0;border-radius:10px';
    privacy.innerHTML='<input type="checkbox" id="voiceAnnounceSurnames"> <b>Anunciar únicamente dos apellidos por voz</b><div class="help">En la pantalla seguirá apareciendo solo el número. Se pronuncian las primeras dos palabras de «Apellidos y nombres» únicamente al llamar a un paciente real. Esta opción divulga apellidos de forma audible en la sala: utilízala solo conforme a las políticas y autorizaciones de privacidad del consultorio. Si no hay coincidencia segura, se anunciará solo el número.</div>';
@@ -182,52 +182,6 @@ CONTROL_VOICE_UI = r"""
  }
 
 
- function nativeLab(){
-   const c=document.createElement('div');c.className='card';c.id='tvNativeLab';
-   c.innerHTML='<h2>Google TV · Laboratorio de voz y controles</h2><p>Pruebas aisladas, solo fuera del horario de atención. Cierra otras pestañas de Fully y abre en la TV la ruta /TV-NATIVA del mismo servidor. Habilita temporalmente la interfaz PLUS y limita la navegación a este servidor local. Al terminar, desactiva PLUS y vuelve a /TV.</p><p id="tvNativeState" role="status">Sin sesión de prueba.</p><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))"><label>Idioma / voz<select id="tvNativeVoice"><option value="es_EC">Español Ecuador</option><option value="es_US">Español EE. UU.</option><option value="es_MX">Español México</option><option value="es_ES">Español España</option></select></label><label>Volumen multimedia (10–80 %)<input type="number" min="10" max="80" value="50" id="tvNativeVolume"></label><label>Brillo de ventana (25–100 %)<input type="number" min="25" max="100" value="75" id="tvNativeBrightness"></label></div><div class="buttons"><button id="tvNativeRefresh">Consultar voces / estado</button><button id="tvNativeSpeak" class="green">Probar voz nativa</button><button id="tvNativeSetVolume">Aplicar volumen</button><button id="tvNativeSetBrightness">Probar brillo</button><button id="tvNativeRestore">Restaurar controles</button></div><p class="help">Solo se pronuncia una frase ficticia. La voz de los turnos reales no se cambia. Los controles requieren licencia/permisos y confirmación física; el brillo de ventana puede no afectar al panel de la TV.</p>';
-   (el('test')||document.querySelector('.wrap')||document.body).appendChild(c);
-   let busy=false;
-   function status(){return request('/api/tv/native/status').then(d=>{
-     el('tvNativeState').textContent=d.active?('Sesión de prueba activa · '+(d.message||'Conectada')+' · '+(d.voice_count||0)+' voces detectadas'):'Sin sesión activa. Abre /TV-NATIVA en la TV.';
-     const sel=el('tvNativeVoice'),prior=sel.value;
-     [...sel.options].filter(o=>o.dataset.native==='1').forEach(o=>o.remove());
-     (d.voices||[]).forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;o.dataset.native='1';sel.appendChild(o)});
-     if([...sel.options].some(o=>o.value===prior))sel.value=prior;
-   })}
-   function send(action,value){
-     if(busy)return;busy=true;
-     request('/api/tv/native/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,value})}).then(d=>{
-       el('tvNativeState').textContent=d.ok?'Orden enviada; confirma el resultado en la TV.':(d.error||'No disponible');
-       if(d.ok)setTimeout(()=>status().catch(()=>{}),1800);
-     }).catch(()=>{el('tvNativeState').textContent='No se pudo enviar la orden local.'}).finally(()=>{busy=false});
-   }
-   el('tvNativeRefresh').onclick=()=>status().catch(()=>{});
-   el('tvNativeSpeak').onclick=()=>send('speak',el('tvNativeVoice').value);
-   el('tvNativeSetVolume').onclick=()=>send('volume',Number(el('tvNativeVolume').value));
-   el('tvNativeSetBrightness').onclick=()=>send('brightness',Number(el('tvNativeBrightness').value));
-   el('tvNativeRestore').onclick=()=>send('restore',0);
-   status().catch(()=>{});
- }
- function diagnostics(){
-   if(el('tvCompatibilityCard'))return;
-   const c=document.createElement('div');c.className='card';c.id='tvCompatibilityCard';
-   c.innerHTML='<h2 style="margin-top:0">Diagnóstico · Google TV</h2><p class="muted">Capacidades informadas por el televisor en la red local. No cambia la voz, los turnos ni la configuración. Las API detectadas no equivalen a permisos o licencia confirmados.</p><div id="tvCompatStatus" role="status" class="voicestatus">Esperando informe…</div><div id="tvCompatGrid" class="grid" style="margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))"></div><div class="buttons"><button type="button" id="tvCompatRefresh">Actualizar diagnóstico</button></div><p class="help">Para obtener versiones exactas y probar la interfaz nativa puede ser necesario habilitar JavaScript Interface (PLUS) en Fully Kiosk. Los códecs son declarados por el navegador, no una prueba de reproducción ni de aceleración. La resolución informada corresponde a CSS, no necesariamente al panel físico.</p>';
-   (el('test')||document.querySelector('.wrap')||document.body).appendChild(c);
-   el('tvCompatRefresh').onclick=loadDiagnostics;
-   loadDiagnostics();
- }
- function loadDiagnostics(){
-   request('/api/tv/capabilities').then(d=>{
-     const status=el('tvCompatStatus'),grid=el('tvCompatGrid');grid.textContent='';
-     if(!d||!d.capabilities){status.textContent='Sin informe de la TV. Abre o recarga Fully Kiosk y vuelve a actualizar.';return}
-     const x=d.capabilities;
-     status.textContent=(d.fresh?'Informe reciente':'Informe antiguo; puede estar desconectada')+' · hace '+d.age_seconds+' s · '+(d.remote_ip||'red local');
-     const yes=v=>v===true?'Detectada':'No detectada';
-     const codec=v=>v==='probably'?'Probable':v==='maybe'?'Posible':'No declarado';
-     const rows=[['Android',x.android||'No identificado'],['WebView / Chromium',x.webview||'No identificado'],['Fully Kiosk',x.fully_version||'No identificado'],['Interfaz nativa',yes(x.native_bridge)],['TTS de Fully',yes(x.native_tts)],['TTS del navegador',yes(x.browser_tts)],['Voces del navegador',String(d.voice_count||0)+' · español: '+String(d.spanish_voice_count||0)],['API de volumen',yes(x.native_volume)],['API de brillo',yes(x.native_brightness)],['Pantalla CSS',x.width&&x.height?x.width+' × '+x.height:'No identificada'],['Área visible CSS',x.viewport_width&&x.viewport_height?x.viewport_width+' × '+x.viewport_height:'No identificada'],['Densidad de píxeles',String(x.pixel_ratio||'—')],['H.264',codec(x.h264)],['VP9',codec(x.vp9)],['AV1',codec(x.av1)]];
-     rows.forEach(pair=>{const box=document.createElement('div');box.className='stat';const label=document.createElement('span'),value=document.createElement('b');label.textContent=pair[0];value.textContent=pair[1];value.style.fontSize='15px';value.style.overflowWrap='anywhere';box.appendChild(label);box.appendChild(value);grid.appendChild(box)});
-   }).catch(()=>{el('tvCompatStatus').textContent='No se pudo leer el diagnóstico local.'});
- }
  function render(d){
    card();const sel=el('voiceSelect'),current=String((d.config||{}).voice_uri||'');
    const all=Array.isArray(d.voices)?d.voices:[],spanish=all.filter(v=>String(v.lang||'').toLowerCase().startsWith('es')),list=spanish.length?spanish:all;
@@ -240,7 +194,7 @@ CONTROL_VOICE_UI = r"""
    el('voiceRate').value=Math.round(Number((d.config||{}).rate||.9)*100);el('voiceRateLabel').textContent=el('voiceRate').value+'%';
    el('voicePitch').value=Math.round(Number((d.config||{}).pitch||1)*100);el('voicePitchLabel').textContent=el('voicePitch').value+'%';
    const st=el('voiceStatus');
-   if(!d.tv_voice_supported){st.className='voicestatus'+(windowsItems.length?' ok':'');st.textContent=windowsItems.length?'Dr. Revelo TV utiliza la voz de Recepción · '+windowsItems.length+' voz(es) detectada(s). Velocidad y tono ajustables.':'No se enumeraron voces de Windows. El sonido actual conserva la voz automática; si instalas otras voces en Windows, reinicia Recepción.'}
+   if(!d.tv_voice_supported){st.className='voicestatus'+(windowsItems.length?' ok':'');st.textContent=windowsItems.length?'Respaldo local Windows · '+windowsItems.length+' voz(es) detectada(s). Velocidad y tono ajustables.':'No se enumeraron voces de Windows. El sonido actual conserva la voz automática; si instalas otras voces en Windows, reinicia Recepción.'}
    else{st.className='voicestatus ok';st.textContent='TV detectada · '+all.length+' voz(es), '+spanish.length+' en español.'}
  }
  function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
