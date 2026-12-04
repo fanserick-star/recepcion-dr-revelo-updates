@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.41: recupera Probar anuncios y Reposo en Ajustes TV. No cambia APK 0.3.9 ni datos clínicos."
+  "notes": "Recepción 5.0.42: Nueva atención con un solo indicador clínico nativo, sin tarjetas heredadas repetidas; protege el estado de respuestas antiguas y conserva servicios, facturación y pagos. Sin cambios en datos ni esquema de Neon."
 }

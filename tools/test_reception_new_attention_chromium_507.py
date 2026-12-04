@@ -80,6 +80,20 @@ with sync_playwright() as p:
     page.locator("#aResults .v4413-attention-result").first.click()
     page.wait_for_selector("#r507VisitSlot:not(.hidden) #saveAttentionBtn",timeout=10000)
     page.wait_for_function("document.querySelector('#r507ClinicalPanel')?.textContent.includes('Ficha de Historia vinculada')",timeout=10000)
+    # Exercise the real production identity overlay, not just a simulated card.
+    identity=(APP/"reception_history_identity_consolidated.py").read_text(encoding="utf-8")
+    page.add_script_tag(content=overlay(identity,"V4613_JS = ","\ncore.V460_OVERLAY_CSS"))
+    page.evaluate("""() => {
+      const panel=document.querySelector('#r507ClinicalPanel');
+      for(let i=0;i<20;i++){
+        window.r507ClinicalStatusChanged();
+        window.dispatchEvent(new Event('focus'));
+      }
+      panel.setAttribute('data-regression','true');
+    }""")
+    page.wait_for_timeout(1200)
+    assert page.locator("#atencion .v4613-history-card").count()==0,"Legacy overlay duplicated native clinical state"
+    assert page.locator("#r507ClinicalPanel .r507-clinical-state").count()==1
     # 5.0.12: native service popup must keep the actual attention form
     # unchanged, let prices be edited, and safely rollback on Cancel.
     service_layout=lambda: page.evaluate(r"""() => {

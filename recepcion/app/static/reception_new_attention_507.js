@@ -7,7 +7,7 @@ if(window.__r507NativeAttention)return;window.__r507NativeAttention=true;
 const by=id=>document.getElementById(id);
 const escapeText=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const selected=()=>typeof attentionContext==='undefined'?null:attentionContext;
-const setHTML=(id,html)=>{const el=by(id);if(el)el.innerHTML=html};
+const setHTML=(id,html)=>{const el=by(id);if(el&&el.innerHTML!==html)el.innerHTML=html};
 const current=()=>Number(selected()?.patient?.id||0);
 let historyRequest=0;
 function clearPanels(){

@@ -1862,16 +1862,19 @@ async function attentionFor(id,draft=null){
   void refreshAttentionClinicalHistory(id);
 }
 async function refreshAttentionClinicalHistory(id){
+  const context=attentionContext;
+  if(Number(context?.patient?.id||0)!==Number(id))return;
+  const request=(context.clinicalRequest||0)+1;
+  context.clinicalRequest=request;
   try{
     const status=await api('/api/historia-identity/status/'+Number(id));
-    if(Number(attentionContext?.patient?.id||0)!==Number(id))return;
+    if(attentionContext!==context||context.clinicalRequest!==request)return;
     if(status?.ok===false||status?.reachable===false)return;
     const verified=Boolean(status.linked)&&['1','true'].includes(String(status.clinical_patient?.verified??'').toLowerCase());
     attentionContext.clinicalLink=verified;
     attentionContext.clinicalCheckedAt=verified?Date.now():0;
     attentionContext.clinicalHistoryCount=Number(status.history_date_count||0);
     renderAttentionStatus();
-    try{window.r507ClinicalStatusChanged?.()}catch(error){console.warn('Nueva atención: estado de enlace no disponible',error)}
   }catch(_e){/* Recepción conserva sus visitas registradas cuando Neon está desconectado. */}
 }
 function currentDetectedStatus(){

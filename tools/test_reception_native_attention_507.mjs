@@ -74,4 +74,35 @@ if (m.notes.billing_logic_changes === true) {
  assert.equal(m.notes.azur_reconcile_never_reissues,true);
  assert.equal(m.notes.billing_cancelled_not_issued,true);
 } else assert.equal(m.notes.billing_logic_changes,false);
+
+// Run the actual legacy overlay against the native workspace. It must not
+// render a card or perform an identity read even after repeated boot/focus.
+const identity=read('recepcion/app/reception_history_identity_consolidated.py');
+const legacy=identity.split('V4613_JS = r"""')[1].split('"""')[0];
+assert.match(page,/data-clinical-owner="native"/);
+assert.match(app,/attentionContext!==context\|\|context\.clinicalRequest!==request/);
+let nativeInsertions=0,identityReads=0;
+const nativeHost={
+ dataset:{patientId:'7'},
+ matches:selector=>selector==='[data-clinical-owner="native"]'||selector==='.attention-form-modal',
+ querySelector:()=>null,
+ querySelectorAll:()=>[],
+ prepend:()=>{nativeInsertions++}
+};
+const timers=[],listeners={};
+const doc={
+ readyState:'complete',documentElement:{},
+ querySelectorAll:()=>[nativeHost],
+ addEventListener:()=>{},
+ createElement:()=>{nativeInsertions++;return {dataset:{},classList:{add(){}},querySelector:()=>({})}}
+};
+const fakeWindow={api:async()=>{identityReads++;return {ok:true,linked:true}},addEventListener:(name,fn)=>{listeners[name]=fn}};
+vm.runInNewContext(legacy,{window:fakeWindow,document:doc,MutationObserver:class{observe(){}},
+ setTimeout:fn=>{timers.push(fn);return timers.length},clearTimeout:()=>{},console});
+for(let i=0;i<30&&timers.length;i++)timers.shift()();
+for(let i=0;i<10;i++)listeners.focus();
+await Promise.resolve();
+assert.equal(nativeInsertions,0,'Legacy overlay must not create cards in native attention');
+assert.equal(identityReads,0,'Legacy overlay must not query identity in native attention');
+
 console.log('RECEPTION_507_NATIVE_NEW_ATTENTION_CLINICAL_CONTRACT_OK');
