@@ -119,6 +119,39 @@ def _review_local_conflicts(con, *, apply=False):
             "remaining": len(rows) - len(identical)}
 
 
+def _local_conflict_breakdown(con):
+    """Counts only. Never expose row keys, snapshots or clinical values."""
+    tables = {"patients", "encounters", "prescriptions", "certificates",
+              "patient_links", "waiting_queue", "encounter_addenda", "macros",
+              "clinic_settings", "audit_log", "encounter_revisions"}
+    reasons = {"remote_changed_before_local_push", "pull_skipped_local_dirty",
+               "remote_tombstone_preserved"}
+    grouped = {}
+    for table, reason, events, records in con.execute(
+        "SELECT table_name, reason, COUNT(*), COUNT(DISTINCT row_key) "
+        "FROM sync_conflicts WHERE resolved_at IS NULL GROUP BY table_name, reason"
+    ):
+        key = (table if table in tables else "other",
+               reason if reason in reasons else "other")
+        old = grouped.get(key, (0, 0))
+        grouped[key] = (old[0] + int(events), old[1] + int(records))
+    unique = con.execute(
+        "SELECT COUNT(*) FROM (SELECT table_name,row_key FROM sync_conflicts "
+        "WHERE resolved_at IS NULL GROUP BY table_name,row_key)"
+    ).fetchone()[0]
+    return {"unique_records": int(unique), "groups": [
+        {"table": table, "reason": reason, "events": events, "records": records}
+        for (table, reason), (events, records) in sorted(grouped.items())
+    ]}
+
+
+def _read_local_conflict_breakdown(db_path):
+    with contextlib.closing(sqlite3.connect(
+        Path(db_path).resolve().as_uri() + "?mode=ro", uri=True, timeout=4
+    )) as con:
+        return _local_conflict_breakdown(con)
+
+
 def _current(root, db_path):
     """Public, secret-free server status; no DB connections."""
     from cloud_sync import _load_env
@@ -384,7 +417,7 @@ def install(app, root, db_path, base):
 </div>
 <section class="panel" style="padding:22px;margin-top:16px">
 <h2>Cambio seguro entre servidores Neon</h2>
-<p>En esta PC: <b>{esc(pending_label)} pendientes</b> · <b>{esc(conflict_label)} conflictos por revisar</b>.</p>
+<p>En esta PC: <b>{esc(pending_label)} pendientes</b> · <b id="neon-conflict-count">{esc(conflict_label)} conflictos por revisar</b>.</p>
 <p>Sin enlaces ni contraseñas: el programa compara ambos servidores y, al reiniciarse después de atender, sincroniza solo los cambios seguros y activa {destination_label}.</p>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:15px 0">
 <button type="button" id="neon-return-review">Revisar conflictos locales</button>
@@ -401,6 +434,29 @@ const button=document.getElementById('neon-return-oneclick');
 const msg=document.getElementById('neon-return-state');
 const summary=document.getElementById('neon-return-results');
 function show(s){{msg.textContent=s;}}
+function setConflictCount(n){{
+  const el=document.getElementById('neon-conflict-count');
+  if(el && Number.isInteger(n))el.textContent=n+' conflictos por revisar';
+}}
+function showBreakdown(d){{
+  const names={{patients:'Pacientes',encounters:'Consultas',prescriptions:'Recetas',
+    certificates:'Certificados e informes',patient_links:'Vínculos',waiting_queue:'Cola',
+    encounter_addenda:'Adendas',macros:'Macros',clinic_settings:'Configuración',
+    audit_log:'Auditoría',encounter_revisions:'Revisiones clínicas',other:'Otros'}};
+  const reasons={{remote_changed_before_local_push:'Cambio remoto antes del envío',
+    pull_skipped_local_dirty:'Descarga omitida por cambio local',
+    remote_tombstone_preserved:'Eliminación protegida',other:'Otro motivo'}};
+  summary.style.display='block';
+  summary.style.whiteSpace='pre-wrap';
+  const local=d.local_breakdown;
+  const lines=['CONFLICTOS LOCALES: '+local.unique_records+' registros distintos'];
+  for(const g of local.groups)lines.push((names[g.table]||'Otros')+' · '+(reasons[g.reason]||'Otro motivo')+
+    ': '+g.events+' eventos / '+g.records+' registros');
+  lines.push('', 'DIFERENCIAS ENTRE NEON (nuevos / modificados / exclusivos destino / eliminación)');
+  for(const g of d.cloud_breakdown)lines.push((names[g.table]||'Otros')+': '+
+    g.missing+' / '+g.changed+' / '+g.official_only+' / '+g.deletion_conflicts);
+  summary.textContent=lines.join('\\n');
+}}
 const review=document.getElementById('neon-return-review');
 const check=document.getElementById('neon-return-check');
 if(review)review.addEventListener('click',async()=>{{
@@ -415,6 +471,7 @@ if(review)review.addEventListener('click',async()=>{{
     if(!r.ok||!d.ok)throw new Error(d.message||'Revisión bloqueada');
     show('Conflictos revisados: '+d.total+'. Idénticos cerrados: '+d.identical+
       '. Pendientes de revisión: '+d.remaining+'. No se cambió de servidor.');
+    setConflictCount(d.remaining);
   }}catch(e){{show(e.message);}}finally{{review.disabled=false;}}
 }});
 if(check)check.addEventListener('click',async()=>{{
@@ -430,6 +487,8 @@ if(check)check.addEventListener('click',async()=>{{
       ' · Exclusivos del destino: '+x.official_only+' · Eliminaciones en conflicto: '+x.deletion_conflicts+
       ' · Tablas administrativas por revisar: '+x.manual_review+' · Esquemas incompatibles: '+x.schema_issues+
       ' · Conflictos locales: '+d.conflicts+'. No se cambió de servidor.');
+    setConflictCount(d.conflicts);
+    showBreakdown(d);
   }}catch(e){{show(e.message);}}finally{{check.disabled=false;}}
 }});
 if(button)button.addEventListener('click',async()=>{{
@@ -551,7 +610,14 @@ if(button)button.addEventListener('click',async()=>{{
             }
             return {"ok": True, "ready": ready, "plan_sha256": report["plan_sha256"],
                     "summary": _summary(report), "pending": health["pending"],
-                    "conflicts": health["conflicts"]}
+                    "conflicts": health["conflicts"],
+                    "local_breakdown": _read_local_conflict_breakdown(db_path),
+                    "cloud_breakdown": [
+                        {"table": table, "missing": values["missing"],
+                         "changed": values["changed"], "official_only": values["official_only"],
+                         "deletion_conflicts": values["source_deleted_diff"] + values["reactivation_conflicts"]}
+                        for table, values in sorted(report["tables"].items())
+                    ]}
         except Exception:
             return JSONResponse({"ok": False,
                 "message": "No se pudo completar la comparación. El Neon activo no cambió."}, status_code=409)

@@ -133,3 +133,25 @@ assert db.execute("SELECT COUNT(*) FROM sync_conflicts").fetchone()[0] == 6
 assert review(db,apply=True) == {"total":5,"identical":0,"remaining":5}
 db.close()
 print("HISTORIA_NEON_LOCAL_CONFLICT_REVIEW_SAFE")
+
+
+# 1.4.115: aggregate local events without exposing row keys or stored snapshots.
+func = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "_local_conflict_breakdown")
+exec(compile(ast.Module(body=[func], type_ignores=[]), "<breakdown>", "exec"), ns)
+db = sqlite3.connect(":memory:")
+db.execute("CREATE TABLE sync_conflicts(table_name TEXT, row_key TEXT, reason TEXT, resolved_at TEXT)")
+db.executemany("INSERT INTO sync_conflicts VALUES(?,?,?,?)", [
+    ("patients","private-key","remote_changed_before_local_push",None),
+    ("patients","private-key","remote_changed_before_local_push",None),
+    ("patients","private-key","pull_skipped_local_dirty",None),
+    ("encounters","private-key","remote_tombstone_preserved",None),
+    ("patients","resolved","pull_skipped_local_dirty","closed"),
+    ("unrecognized-private-table","hidden","unrecognized-private-reason",None)])
+result = ns["_local_conflict_breakdown"](db)
+assert result["unique_records"] == 3
+assert sum(g["events"] for g in result["groups"]) == 5
+assert "private" not in json.dumps(result)
+assert any(g["events"] == 2 and g["records"] == 1 for g in result["groups"])
+assert db.execute("SELECT COUNT(*) FROM sync_conflicts").fetchone()[0] == 6
+db.close()
+print("HISTORIA_NEON_CONFLICT_BREAKDOWN_READONLY_OK")
