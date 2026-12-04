@@ -1862,17 +1862,28 @@ async function attentionFor(id,draft=null){
   void refreshAttentionClinicalHistory(id);
 }
 async function refreshAttentionClinicalHistory(id){
+  const ctx=attentionContext;
+  if(Number(ctx?.patient?.id||0)!==Number(id)||ctx.clinicalPending)return;
+  ctx.clinicalPending=true;
+  ctx.clinicalError=false;
   try{
-    const status=await api('/api/historia-identity/status/'+Number(id));
-    if(Number(attentionContext?.patient?.id||0)!==Number(id))return;
-    if(status?.ok===false||status?.reachable===false)return;
+    const status=await (typeof window.r507ReadClinicalStatus==='function'
+      ?window.r507ReadClinicalStatus(Number(id)):api('/api/historia-identity/status/'+Number(id)));
+    if(attentionContext!==ctx)return;
+    if(!status||status.ok===false||status.reachable===false)throw Error('Historia no disponible');
     const verified=Boolean(status.linked)&&['1','true'].includes(String(status.clinical_patient?.verified??'').toLowerCase());
-    attentionContext.clinicalLink=verified;
-    attentionContext.clinicalCheckedAt=verified?Date.now():0;
-    attentionContext.clinicalHistoryCount=Number(status.history_date_count||0);
-    renderAttentionStatus();
-    try{window.r507ClinicalStatusChanged?.()}catch(error){console.warn('Nueva atención: estado de enlace no disponible',error)}
-  }catch(_e){/* Recepción conserva sus visitas registradas cuando Neon está desconectado. */}
+    ctx.clinicalLink=verified;
+    ctx.clinicalCheckedAt=verified?Date.now():0;
+    ctx.clinicalHistoryCount=Number(status.history_date_count||0);
+  }catch(_e){
+    if(attentionContext!==ctx)return;
+    ctx.clinicalLink=null;
+    ctx.clinicalCheckedAt=0;
+    ctx.clinicalError=true;
+  }finally{
+    ctx.clinicalPending=false;
+    if(attentionContext===ctx)renderAttentionStatus();
+  }
 }
 function currentDetectedStatus(){
   if(!attentionContext)return 'N';
