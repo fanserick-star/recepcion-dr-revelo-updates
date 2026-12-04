@@ -825,3 +825,34 @@ body.v50-ui .r512-error:empty{display:none!important}
   body.v50-ui .r512-dialog-actions{justify-content:stretch!important}
   body.v50-ui .r512-dialog-actions button{flex:1!important}
 }
+
+/* Native attention: keep the clinical status and payment columns contained. */
+body.v50-ui #atencion.r507-new-attention .r509-context-strip,
+body.v50-ui #atencion.r507-new-attention .r509-attention-workspace,
+body.v50-ui #atencion.r507-new-attention .r509-attention-workspace> *,
+body.v50-ui #atencion.r507-new-attention .r509-mini-card> *{
+  min-width:0!important;
+}
+body.v50-ui #atencion.r507-new-attention .r509-link #r507ClinicalPanel{
+  flex-wrap:wrap!important;gap:6px!important;
+}
+body.v50-ui #atencion.r507-new-attention .r509-link .r507-clinical-state{
+  flex:1 1 180px!important;
+}
+body.v50-ui #atencion.r507-new-attention .r509-link .r507-clinical-state>div{
+  min-width:0!important;overflow-wrap:anywhere!important;
+}
+body.v50-ui #atencion.r507-new-attention .r509-link .r507-clinical-state b{
+  font-size:12px!important;line-height:1.3!important;
+}
+body.v50-ui #atencion.r507-new-attention .r509-link .r507-link-chart{
+  max-width:100%!important;white-space:normal!important;
+}
+body.v50-ui #atencion.r507-new-attention .r509-attention-workspace>.r507-billing{
+  min-width:0!important;overflow-wrap:anywhere!important;
+}
+@media(max-width:1200px){
+  body.v50-ui #atencion.r507-new-attention .r509-attention-workspace{
+    grid-template-columns:minmax(0,1fr)!important;
+  }
+}
