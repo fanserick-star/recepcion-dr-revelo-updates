@@ -24,6 +24,7 @@ import android.widget.Toast;
 
 public final class MainActivity extends Activity {
     private WebView web;
+    private volatile boolean displayReady;
     private volatile String origin = "";
     private volatile int connectionGeneration=0;
     private volatile boolean pendingConnection;
@@ -133,8 +134,10 @@ public final class MainActivity extends Activity {
     private boolean allowed(Uri uri){return uri!=null && (origin+"/TV").equals(uri.toString());}
     private void screen(){
         pendingConnection=false;failures=0;activeOrigin=origin;destroyWeb();web=new WebView(this);web.setBackgroundColor(Color.WHITE);
-        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/0.3.8");s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        WebSettings s=web.getSettings();s.setUserAgentString(s.getUserAgentString()+" DrReveloTV/"+installedVersion());s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setMediaPlaybackRequiresUserGesture(false);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setJavaScriptCanOpenWindowsAutomatically(false);s.setSupportMultipleWindows(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         web.setWebViewClient(new WebViewClient(){
+            @Override public void onPageFinished(WebView view,String url){if(web==view&&url.equals(origin+"/TV"))displayReady=true;}
+            @Override public void onReceivedError(WebView view,WebResourceRequest req,android.webkit.WebResourceError error){if(web==view&&req.isForMainFrame())displayReady=false;}
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest r){return r.isForMainFrame()&&!allowed(r.getUrl());}
             @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return !allowed(Uri.parse(url));}
         });
@@ -157,7 +160,7 @@ public final class MainActivity extends Activity {
                 });
                 return;
             }
-            try{org.json.JSONObject state=TvCommands.snapshot(base);
+            try{org.json.JSONObject state=TvCommands.snapshot(this,base,displayReady?"advertising":"");
                 if(!LanDiscovery.matches(this,state))throw new java.io.IOException("Different Reception identity");
                 failures=0;
                 runOnUiThread(()->{if(!foreground||web==null||generation!=connectionGeneration||!base.equals(origin))return;
@@ -196,7 +199,7 @@ public final class MainActivity extends Activity {
             enterTvMode();
         }).setNegativeButton("Cancelar",null).show();
     }
-    private void destroyWeb(){if(web!=null){web.stopLoading();web.onPause();web.destroy();web=null;}}
+    private void destroyWeb(){displayReady=false;if(web!=null){web.stopLoading();web.onPause();web.destroy();web=null;}}
     @Override protected void onResume(){super.onResume();remoteStart();if(updater!=null)updater.resume();if(web!=null){web.onResume();web.resumeTimers();web.reload();immersive();}}
     @Override protected void onPause(){if(web!=null){web.onPause();web.pauseTimers();}remoteStop();if(updater!=null)updater.pause();super.onPause();}
     @Override protected void onDestroy(){remoteStop();if(updater!=null)updater.close();destroyWeb();super.onDestroy();}
