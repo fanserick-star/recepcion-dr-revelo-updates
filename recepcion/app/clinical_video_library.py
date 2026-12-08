@@ -281,3 +281,50 @@ def video_lan_stream(video_id: str, clinical_id: str, request: Request):
         content_disposition_type="inline",
         headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
                  "Accept-Ranges": "bytes"})
+
+
+# Reception-only original player and Windows removable-media detection.
+def _require_reception_loopback(request):
+    try:
+        local = ipaddress.ip_address(str(request.client.host)).is_loopback
+    except (ValueError, AttributeError):
+        local = False
+    if not local:
+        raise core.HTTPException(403, "Disponible únicamente en la PC de Recepción")
+
+
+@app.get("/api/clinical-videos/usb")
+def reception_usb_drives(request: Request, user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    if os.name != "nt":
+        return {"ok": True, "drives": [], "supported": False}
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    mask = kernel.GetLogicalDrives()
+    drives = []
+    for i in range(26):
+        if mask & (1 << i):
+            root = chr(65 + i) + ":\\"
+            if kernel.GetDriveTypeW(ctypes.c_wchar_p(root)) == 2:
+                drives.append(root)
+    return {"ok": True, "drives": drives, "supported": True}
+
+
+@app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
+def reception_play_video(pid: int, video_id: str, request: Request,
+                         user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    if not re.fullmatch(r"[0-9a-f]{32}", video_id):
+        raise core.HTTPException(404, "Video no encontrado")
+    from clinical_delivery import _linked_patient
+    clinical_id, _, conn = _linked_patient(pid)
+    conn.close()
+    row = _row_by_id(video_id, clinical_id)
+    try:
+        source = _local_file(row)
+    except (FileNotFoundError, OSError):
+        raise core.HTTPException(503, "El original no está disponible")
+    return FileResponse(source, media_type="video/mp4",
+                        content_disposition_type="inline",
+                        headers={"Cache-Control": "private, no-store",
+                                 "X-Content-Type-Options": "nosniff"})
