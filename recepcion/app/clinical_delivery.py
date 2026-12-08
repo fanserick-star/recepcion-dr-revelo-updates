@@ -1513,7 +1513,7 @@ def _send_archived_video_to_test_phone(job_id,source,patient_id,video_id,phone,u
         _progress_set(job_id,stage="complete",whatsapp_accepted=True,
                       expires_at=expiry_dt.isoformat())
         try:
-            _audit(patient_id,"video",video_id,message_id,expiry_dt.isoformat(),
+            _audit(patient_id,"video_test",video_id,message_id,expiry_dt.isoformat(),
                    username)
         except Exception:
             # A local audit failure must not falsely claim the already accepted
@@ -1639,12 +1639,12 @@ def _send_archived_video_to_patient(job_id,source,patient_id,video_id,phone,
         _progress_set(job_id,stage="enviando_whatsapp")
         mid=_send_template(phone,patient_name,"video",
                            expiry_dt.strftime("%d/%m/%Y a las %H:%M"),short)
-        _progress_set(job_id,stage="complete",whatsapp_accepted=True,
-                      expires_at=expiry_dt.isoformat())
         try:
-            _audit(patient_id,"video",video_id,mid,expiry_dt.isoformat(),username)
+            _audit(patient_id,"video_patient",video_id,mid,expiry_dt.isoformat(),username)
         except Exception:
             _progress_set(job_id,audit_warning=True)
+        _progress_set(job_id,stage="complete",whatsapp_accepted=True,
+                      expires_at=expiry_dt.isoformat())
     except Exception:
         if not meta_attempted:
             try:
@@ -2035,13 +2035,45 @@ def delivery_status(user=core.Depends(core.current_user)):
     return {"ok":True,**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path()),"privacy":"private-bucket-presigned-link"}
 
 
+def _patient_file_delivery_history(pid):
+    # Old video audit entries cannot distinguish patient sends from tests.
+    # Never turn an ambiguous historical record into a green check.
+    if not AUDIT_DB.is_file():
+        return []
+    try:
+        with sqlite3.connect(AUDIT_DB, timeout=3) as conn:
+            rows = conn.execute(
+                "SELECT kind,document_id,sent_at,expires_at FROM deliveries "
+                "WHERE patient_id=? AND document_id IS NOT NULL "
+                "AND message_id<>'' ORDER BY id DESC", (pid,)).fetchall()
+    except sqlite3.Error:
+        return None
+    seen = set()
+    out = []
+    for kind, doc_id, sent_at, expires_at in rows:
+        if kind == "video_test":
+            continue
+        status = "sent"
+        if kind == "video":
+            status = "unknown_legacy"
+        elif kind == "video_patient":
+            kind = "video"
+        key = (kind, doc_id)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"kind":kind,"id":doc_id,"status":status,
+                    "sent_at":sent_at,"expires_at":expires_at})
+    return out
+
+
 @app.get("/api/clinical-delivery/patients/{pid}/documents")
 def delivery_documents(pid:int,refresh:bool=False,db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
     _patient(db,pid)
     try:
         docs,_,clinical_id=_documents(pid,refresh=refresh)
         from clinical_video_library import _records
-        return {"ok":True,"documents":docs,"videos":_records(clinical_id),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
+        return {"ok":True,"documents":docs,"videos":_records(clinical_id),"delivery_history":_patient_file_delivery_history(pid),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
     except core.HTTPException:raise
     except Exception:
         return {"ok":False,"documents":[],"error":"No se pudo consultar Historia Clínica; vuelve a intentarlo"}
