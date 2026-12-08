@@ -85,7 +85,7 @@ assert sent[0][1]["label_override"]=="VIDEO CLINICO AUTORIZADO"
 assert sent[0][0][0]=="593999999999"
 assert sent[0][0][1]=="PACIENTE DE PRUEBA"
 assert sent[0][0][4].startswith("https://synthetic-worker.invalid/d/")
-assert audited[0][0]==1 and audited[0][1]=="video"
+assert audited[0][0]==1 and audited[0][1]=="video_test"  # never confuse staff tests with real patient sends
 assert "whatsapp_accepted" in job and not "phone" in job
 
 def fail_before_meta(*args,**kwargs):
