@@ -264,6 +264,39 @@ def video_list(pid: int, db=core.Depends(core.get_db), user=core.Depends(core.cu
     conn.close()
     return {"ok": True, "videos": _records(clinical_id)}
 
+@app.get("/api/clinical-videos/removable-drives")
+def removable_drives(user=core.Depends(core.current_user)):
+    # Enumerate drive letters only, not filenames, and never auto-import.
+    if os.name != "nt":
+        return {"ok": True, "drives": []}
+    import ctypes
+    kernel = ctypes.windll.kernel32
+    mask = kernel.GetLogicalDrives()
+    drives = []
+    for i in range(26):
+        root = chr(65+i) + ":\\"
+        if mask & (1 << i) and kernel.GetDriveTypeW(ctypes.c_wchar_p(root)) == 2:
+            drives.append(root)
+    return {"ok": True, "drives": drives}
+
+
+@app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
+def video_patient_play(pid: int, video_id: str, db=core.Depends(core.get_db),
+                       user=core.Depends(core.current_user)):
+    from clinical_delivery import _linked_patient, _patient
+    _patient(db, pid)
+    clinical_id, _, conn = _linked_patient(pid)
+    conn.close()
+    row = _row_by_id(video_id, clinical_id)
+    try:
+        source = _local_file(row)
+    except (FileNotFoundError, OSError):
+        raise core.HTTPException(503, "El original no está disponible en Recepción")
+    return FileResponse(source, media_type="video/mp4", content_disposition_type="inline",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                 "Accept-Ranges": "bytes"})
+
+
 @app.get("/api/clinical-videos/lan/catalog")
 def video_lan_catalog(request: Request, clinical_id: str):
     _verify_lan(request, "catalog", clinical_id, "-")
