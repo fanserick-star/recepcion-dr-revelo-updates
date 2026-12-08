@@ -277,22 +277,53 @@
     document.addEventListener('keydown',onKey);closeClinicalPreview=dismiss;close.focus();
     player.src='/api/clinical-videos/patients/'+pid+'/play/'+id;
   }
-  function monitorUsb(status,details){
-    let running=false,timer=null;
-    async function check(){
+  function monitorUsb(status,details,list,refresh){
+    let running=false,timer=null,signature=null;
+    const pid=Number(state.pid);
+    async function check(force=false){
       if(!status.isConnected){if(timer)clearInterval(timer);return;}
-      if(running||document.hidden||!status.getClientRects().length)return;
-      running=true;
+      if(running||document.hidden||!details.getClientRects().length||state.pid!==pid||state.sending||state.saving_video||state.benchmarking)return;
+      running=true;refresh.disabled=true;
       try{
         const r=await api('/api/clinical-videos/usb');
-        status.textContent=r.drives?.length?'USB detectado: '+r.drives.join(', ')+' · selecciona las grabaciones MP4 en esa unidad.':
-          'No se detectó una unidad extraíble. También puedes seleccionar archivos manualmente.';
-      }catch(e){status.textContent='Detección automática no disponible. Usa el selector manual.';}
-      finally{running=false;}
+        const drives=(r.drives||[]).join(', ');
+        if(!drives){
+          status.textContent='Conecta una memoria USB o utiliza el selector manual.';
+          signature='';list.replaceChildren();return;
+        }
+        if(!force&&signature===drives)return;
+        status.textContent='USB detectado: '+drives+' · buscando grabaciones…';
+        const result=await api('/api/clinical-videos/usb/recordings');
+        if(!status.isConnected||state.pid!==pid)return;
+        signature=(result.drives||[]).join(', ');
+        list.replaceChildren();
+        const recordings=result.recordings||[];
+        status.textContent='USB detectado: '+signature+' · '+recordings.length+' grabación(es)'+(result.truncated?' · búsqueda parcial, usa el selector manual si falta alguna.':'');
+        details.open=true;
+        if(!recordings.length)list.append(cell('p','No se encontraron videos. Actualiza la búsqueda o elige los archivos manualmente.','rp-clinical-help'));
+        for(const item of recordings){
+          const row=cell('div','','rp-clinical-row');
+          const info=cell('div','','rp-clinical-info');
+          const label=cell('div','');
+          label.append(cell('strong',item.name),cell('small',item.drive+' '+item.folder+' · '+(item.size/1048576).toFixed(1)+' MiB · '+new Date(item.modified).toLocaleString('es-EC')));
+          info.append(label);row.append(info);
+          const actions=cell('div','','rp-clinical-actions');
+          if(item.supported&&item.token){
+            addButton(actions,'Importar al paciente',()=>{
+              if(state.pid!==pid||!status.isConnected)return;
+              saveVideo({files:[{name:item.name,size:item.size,usb_token:item.token}]});
+            },state.sending||state.saving_video||state.benchmarking);
+          }else{
+            actions.append(cell('small','Formato o tamaño no admitido','rp-clinical-warning'));
+          }
+          row.append(actions);list.append(row);
+        }
+      }catch(e){signature=null;status.textContent='No se pudo detectar el USB. Actualiza o usa el selector manual.';list.replaceChildren();}
+      finally{running=false;refresh.disabled=false;}
     }
-    timer=setInterval(check,3000);
-    details.addEventListener('toggle',check);
-    setTimeout(check,0);
+    refresh.onclick=()=>check(true);
+    timer=setInterval(()=>check(),4000);
+    setTimeout(()=>check(),0);
   }
   function draw(data={}){
     const host=container();if(!host)return;
@@ -368,8 +399,11 @@
     const file=document.createElement('input');file.type='file';file.accept='.mp4,video/mp4';
     file.id='rpClinicalVideoFile';file.multiple=true;file.disabled=state.sending||state.saving_video||state.benchmarking;
     const usbStatus=cell('p','Comprobando unidades USB…','rp-clinical-help');
-    uploadBody.append(usbStatus,file);
-    monitorUsb(usbStatus,upload);
+    const usbList=cell('div','','rp-clinical-usb-list');
+    const usbRefresh=cell('button','Actualizar grabaciones USB','rp-clinical-secondary-button');
+    usbRefresh.type='button';
+    uploadBody.append(usbStatus,usbRefresh,usbList,cell('p','Selección manual (opcional)','rp-clinical-help'),file);
+    monitorUsb(usbStatus,upload,usbList,usbRefresh);
     addButton(uploadBody,'Guardar videos en Recepción',()=>saveVideo(file),
       state.sending||state.saving_video||state.benchmarking);
     upload.append(uploadBody);videoSection.append(upload);
@@ -984,7 +1018,9 @@
         rows[i].textContent=(i+1)+'. '+chosen.name+' · Guardando…';
         try{
           const url='/api/clinical-videos/patients/'+pid+'/import?filename='+encodeURIComponent(chosen.name);
-          const result=await api(url,{method:'POST',headers:{'Content-Type':'video/mp4'},body:chosen});
+          const result=chosen.usb_token?
+            await api('/api/clinical-videos/patients/'+pid+'/import-usb/'+encodeURIComponent(chosen.usb_token),{method:'POST'}):
+            await api(url,{method:'POST',headers:{'Content-Type':'video/mp4'},body:chosen});
           if(result.duplicate){duplicates++;rows[i].textContent=(i+1)+'. '+chosen.name+' · Ya estaba archivado';}
           else{saved++;rows[i].textContent=(i+1)+'. '+chosen.name+' · Guardado correctamente'+(result.backup?' con respaldo':' · Respaldo externo pendiente');}
         }catch(error){
