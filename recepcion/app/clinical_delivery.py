@@ -2035,22 +2035,71 @@ def delivery_status(user=core.Depends(core.current_user)):
     return {"ok":True,**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path()),"privacy":"private-bucket-presigned-link"}
 
 
-def _patient_file_delivery_history(pid):
+_RECEIPT_REFRESH = {}
+_RECEIPT_REFRESH_LOCK = threading.Lock()
+
+
+def _clinical_receipt_statuses(pid, message_ids, force=False):
+    """Read only the exact hashes of real sends for this verified local chart."""
+    if not message_ids:
+        return {}
+    hashes = [hashlib.sha256(mid.encode("utf-8")).hexdigest() for mid in message_ids]
+    with sqlite3.connect(AUDIT_DB, timeout=3) as conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS receipt_cache (
+            message_hash TEXT PRIMARY KEY, status TEXT NOT NULL)""")
+        cached = {}
+        for digest in hashes:
+            row = conn.execute("SELECT status FROM receipt_cache WHERE message_hash=?",(digest,)).fetchone()
+            if row:
+                cached[digest] = row[0]
+        now = time.monotonic()
+        with _RECEIPT_REFRESH_LOCK:
+            last = _RECEIPT_REFRESH.get(pid,0)
+            due = force or now-last > 60
+            if due:
+                if len(_RECEIPT_REFRESH)>500:
+                    _RECEIPT_REFRESH.clear()
+                _RECEIPT_REFRESH[pid] = now
+        factory = getattr(core,"CloudSessionLocal",None)
+        if due and factory and not getattr(core,"FORCE_OFFLINE",False):
+            try:
+                with factory() as session:
+                    # Explicitly bounded query; never fetch other recipients' records.
+                    result = session.execute(core.text(
+                        "SELECT message_hash,status FROM whatsapp_cloud.clinical_message_receipts "
+                        "WHERE message_hash = ANY(:hashes)"),{"hashes":hashes}).fetchall()
+                for digest,status in result:
+                    if status not in ("sent","delivered","read","failed"):
+                        continue
+                    old = cached.get(digest)
+                    if old == "read" or (old == "delivered" and status != "read") or (old == "failed" and status == "sent"):
+                        continue
+                    cached[digest] = status
+                    conn.execute("INSERT INTO receipt_cache(message_hash,status) VALUES(?,?) "
+                                 "ON CONFLICT(message_hash) DO UPDATE SET status=excluded.status",
+                                 (digest,status))
+            except Exception:
+                # Offline or Worker not yet deployed: cached statuses remain valid.
+                pass
+        return {mid:cached.get(digest,"sent") for mid,digest in zip(message_ids,hashes)}
+
+
+def _patient_file_delivery_history(pid, refresh=False):
     # Old video audit entries cannot distinguish patient sends from tests.
-    # Never turn an ambiguous historical record into a green check.
     if not AUDIT_DB.is_file():
         return []
     try:
         with sqlite3.connect(AUDIT_DB, timeout=3) as conn:
             rows = conn.execute(
-                "SELECT kind,document_id,sent_at,expires_at FROM deliveries "
+                "SELECT kind,document_id,sent_at,expires_at,message_id FROM deliveries "
                 "WHERE patient_id=? AND document_id IS NOT NULL "
                 "AND message_id<>'' ORDER BY id DESC", (pid,)).fetchall()
     except sqlite3.Error:
         return None
     seen = set()
     out = []
-    for kind, doc_id, sent_at, expires_at in rows:
+    chosen = []
+    for kind, doc_id, sent_at, expires_at, mid in rows:
         if kind == "video_test":
             continue
         status = "sent"
@@ -2062,8 +2111,17 @@ def _patient_file_delivery_history(pid):
         if key in seen:
             continue
         seen.add(key)
-        out.append({"kind":kind,"id":doc_id,"status":status,
-                    "sent_at":sent_at,"expires_at":expires_at})
+        item = {"kind":kind,"id":doc_id,"status":status,
+                "sent_at":sent_at,"expires_at":expires_at}
+        out.append(item)
+        if status == "sent":
+            chosen.append((item,mid))
+    try:
+        receipts = _clinical_receipt_statuses(pid,[mid for _,mid in chosen[:100]],refresh)
+        for item,mid in chosen[:100]:
+            item["status"] = receipts.get(mid,"sent")
+    except Exception:
+        pass
     return out
 
 
@@ -2073,7 +2131,7 @@ def delivery_documents(pid:int,refresh:bool=False,db=core.Depends(core.get_db),u
     try:
         docs,_,clinical_id=_documents(pid,refresh=refresh)
         from clinical_video_library import _records
-        return {"ok":True,"documents":docs,"videos":_records(clinical_id),"delivery_history":_patient_file_delivery_history(pid),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
+        return {"ok":True,"documents":docs,"videos":_records(clinical_id),"delivery_history":_patient_file_delivery_history(pid,refresh),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
     except core.HTTPException:raise
     except Exception:
         return {"ok":False,"documents":[],"error":"No se pudo consultar Historia Clínica; vuelve a intentarlo"}
