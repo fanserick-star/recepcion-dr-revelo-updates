@@ -238,20 +238,20 @@
     return Array.isArray(state.delivery_history)?state.delivery_history.find(x=>x.kind===kind&&String(x.id)===String(id)):null;
   }
   function deliveryMark(kind,id){
-    const item=deliveryHistory(kind,id),sent=item?.status==='sent';
-    const stamp=sent?new Date(item.sent_at).toLocaleString('es-EC',{timeZone:'America/Guayaquil'}):'';
-    const label=sent?'✓ Enviado a WhatsApp · '+stamp:item?.status==='unknown_legacy'?
-      'Registro anterior · destinatario sin verificar':state.delivery_history===null?'Estado no disponible':'Sin constancia de envío';
+    const item=deliveryHistory(kind,id),status=item?.status;
+    const stamp=item?.sent_at?new Date(item.sent_at).toLocaleString('es-EC',{timeZone:'America/Guayaquil'}):'';
+    const labels={sent:'✓ Enviado a WhatsApp',delivered:'✓✓ Entregado al teléfono',read:'✓✓ Leído',failed:'No entregado · Meta informó un fallo',unknown_legacy:'Registro anterior · destinatario sin verificar'};
+    const label=(labels[status]|| (state.delivery_history===null?'Estado no disponible':'Sin constancia de envío'))+(stamp?' · '+stamp:'');
     const mark=cell('small',label,'rp-clinical-delivery-mark');
-    mark.style.cssText='display:block;font-weight:700;margin-top:4px;color:'+(sent?'#167044':'#65748a');
-    if(sent)mark.title='WhatsApp aceptó el mensaje. La entrega al teléfono no está confirmada.';
+    mark.style.cssText='display:block;font-weight:700;margin-top:4px;color:'+(['sent','delivered','read'].includes(status)?'#167044':status==='failed'?'#b42318':'#65748a');
+    if(status==='sent')mark.title='WhatsApp aceptó el mensaje. La entrega al teléfono no está confirmada.';
     return mark;
   }
   function repeatApproved(kind,id){
     const old=deliveryHistory(kind,id);
     if(!old&&state.delivery_history!==null)return true;
-    return window.confirm(old?.status==='sent'?'Este archivo ya fue enviado. ¿Deseas iniciar otro envío manual?':
-      'No se puede confirmar el historial anterior. Verifica WhatsApp antes de repetir. ¿Continuar?');
+    return window.confirm(['sent','delivered','read'].includes(old?.status)?'Este archivo ya fue enviado. ¿Deseas iniciar otro envío manual?':
+      'Verifica el estado en WhatsApp antes de repetir. ¿Continuar?');
   }
   function openOriginalVideo(pid,id){
     if(Number(state.pid)!==pid||!/^[0-9a-f]{32}$/.test(id))return;
@@ -309,12 +309,12 @@
           info.append(label);row.append(info);
           const actions=cell('div','','rp-clinical-actions');
           if(item.supported&&item.token){
-            addButton(actions,'Importar al paciente',()=>{
+            addButton(actions,item.needs_conversion?'Preparar MP4 e importar':'Importar al paciente',()=>{
               if(state.pid!==pid||!status.isConnected)return;
               saveVideo({files:[{name:item.name,size:item.size,usb_token:item.token}]});
             },state.sending||state.saving_video||state.benchmarking);
           }else{
-            actions.append(cell('small','Formato o tamaño no admitido','rp-clinical-warning'));
+            actions.append(cell('small','Formato o tamaño no admitido; para convertir instala FFmpeg en Herramientas técnicas','rp-clinical-warning'));
           }
           row.append(actions);list.append(row);
         }
@@ -351,6 +351,9 @@
       'Envíos al paciente pendientes de activación local y verificación de plantillas Meta. La consulta y el archivo local siguen disponibles.',
       'rp-clinical-status '+(data.ready_document&&data.ready_video?'is-ready':'is-pending'));
     host.append(status);
+    const receiptRefresh=cell('div','','rp-clinical-actions');
+    addButton(receiptRefresh,'Actualizar estados de WhatsApp',()=>load(state.pid,state.phone,state.name,true),state.sending||state.saving_video||state.benchmarking);
+    host.append(receiptRefresh);
     const docSection=clinicalSection('Documentos médicos',docs.length,'Recetas, informes y certificados guardados por el doctor');
     if(!docs.length)docSection.append(cell('p','Todavía no hay documentos médicos en esta ficha.','rp-clinical-empty'));
     for(const doc of docs){
@@ -991,7 +994,7 @@
     const selected=Array.from(file.files||[]);
     if(!selected.length){notice('Selecciona los videos MP4 que deseas archivar.','error');return;}
     if(selected.length>20){notice('Puedes guardar hasta 20 videos por lote.','error');return;}
-    const invalid=selected.find(f=>!/\.mp4$/i.test(f.name)||f.size<1024||f.size>2*1024*1024*1024);
+    const invalid=selected.find(f=>(!f.usb_token&&!/\.mp4$/i.test(f.name))||f.size<1024||f.size>2*1024*1024*1024);
     if(invalid){notice('Hay un archivo no válido o que supera 2 GB. Selecciona únicamente MP4 de máximo 2 GB cada uno.','error');return;}
     const total=selected.reduce((sum,f)=>sum+f.size,0);
     if(total>10*1024*1024*1024){notice('Este lote supera 10 GB. Divídelo en dos grupos para proteger el espacio de esta PC.','error');return;}
