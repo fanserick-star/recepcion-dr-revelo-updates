@@ -836,7 +836,7 @@ def _progress_snapshot(job_id):
                 "r2_verified":bool(job.get("r2_verified",False)),
                 "r2_deleted":bool(job.get("r2_deleted",False)),
                 "whatsapp_accepted":bool(job.get("whatsapp_accepted",False)),
-                "mode":job["mode"],"expires_at":str(job.get("expires_at","")) if stage=="complete" else ""}
+                "mode":job["mode"],"audit_warning":bool(job.get("audit_warning",False)),"expires_at":str(job.get("expires_at","")) if stage=="complete" else ""}
 
 
 def _upload_progress_hook(job_id):
@@ -1664,12 +1664,13 @@ def _send_archived_video_to_patient(job_id,source,patient_id,video_id,phone,
         _progress_set(job_id,stage="enviando_whatsapp")
         mid=_send_template(phone,patient_name,"video",
                            expiry_dt.strftime("%d/%m/%Y a las %H:%M"),short)
-        _progress_set(job_id,stage="complete",whatsapp_accepted=True,
-                      expires_at=expiry_dt.isoformat())
+        audit_warning=False
         try:
             _audit(patient_id,"video_patient",video_id,mid,expiry_dt.isoformat(),username)
         except Exception:
-            _progress_set(job_id,audit_warning=True)
+            audit_warning=True
+        _progress_set(job_id,stage="complete",whatsapp_accepted=True,
+                      expires_at=expiry_dt.isoformat(),audit_warning=audit_warning)
     except Exception:
         if not meta_attempted:
             try:
