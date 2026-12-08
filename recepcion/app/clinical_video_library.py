@@ -342,6 +342,8 @@ def _usb_regular(path, root):
 def reception_usb_recordings(request: Request, user=core.Depends(core.current_user)):
     _require_reception_loopback(request)
     roots = _usb_roots()
+    from clinical_delivery import _faststart_ffmpeg_path
+    can_convert = bool(_faststart_ffmpeg_path())
     found, tokens = [], {}
     deadline = time.monotonic()+5
     visited = 0
@@ -369,14 +371,14 @@ def reception_usb_recordings(request: Request, user=core.Depends(core.current_us
                             if not _usb_stat.S_ISREG(info.st_mode) or ext not in _USB_FORMATS:
                                 continue
                             token = secrets.token_urlsafe(24)
-                            ready = ext == ".mp4" and 1024 <= info.st_size <= MAX_VIDEO
+                            ready = (ext == ".mp4" or can_convert) and 1024 <= info.st_size <= MAX_VIDEO
                             if ready:
                                 tokens[token] = (root, entry.path, info.st_size, info.st_mtime_ns, time.monotonic()+3600)
                             found.append({"token":token if ready else None, "name":entry.name,
                                 "folder":str(Path(entry.path).parent.relative_to(Path(root))),
                                 "drive":root,"size":info.st_size,
                                 "modified":datetime.fromtimestamp(info.st_mtime,timezone.utc).isoformat(),
-                                "supported":ready})
+                                "supported":ready,"needs_conversion":ext != ".mp4"})
                         except OSError:
                             continue
             except OSError:
@@ -434,8 +436,94 @@ async def reception_import_usb(pid:int, token:str, request:Request,
         info = os.fstat(source.fileno())
         if info.st_size != size or info.st_mtime_ns != mtime:
             raise core.HTTPException(409,"El archivo cambió; actualiza la lista")
-        return await import_video(pid,_UsbImportStream(source,size,mtime),
-                                  filename=Path(path).name,db=db,user=user)
+        if Path(path).suffix.lower() == ".mp4":
+            return await import_video(pid,_UsbImportStream(source,size,mtime),
+                                      filename=Path(path).name,db=db,user=user)
+        return await _import_other_usb_video(pid,source,path,size,mtime,db,user)
+
+
+def _remux_usb_copy(source, size, mtime, original, playable, ffmpeg):
+    import subprocess
+    digest = hashlib.sha256()
+    copied = 0
+    with original.open("xb") as target:
+        while True:
+            piece = source.read(CHUNK)
+            if not piece:
+                break
+            copied += len(piece)
+            if copied > size:
+                raise OSError("El archivo cambió")
+            target.write(piece)
+            digest.update(piece)
+        target.flush()
+        os.fsync(target.fileno())
+    info = os.fstat(source.fileno())
+    if copied != size or info.st_size != size or info.st_mtime_ns != mtime:
+        raise OSError("El archivo cambió")
+    # Local-only remux; never recompress, run shell commands or use network media.
+    subprocess.run([ffmpeg,"-nostdin","-hide_banner","-loglevel","error",
+                    "-protocol_whitelist","file","-i",str(original),
+                    "-map","0:v:0","-map","0:a?","-c","copy","-movflags","+faststart",
+                    "-f","mp4","-fs",str(MAX_VIDEO+1),str(playable)],
+                   stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL,check=True,timeout=600,
+                   creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+    if not playable.is_file() or not 1024 <= playable.stat().st_size <= MAX_VIDEO:
+        raise OSError("MP4 fuera de tamaño")
+    from clinical_delivery import _mp4_atom_details
+    if not _mp4_atom_details(playable).get("moov_found"):
+        raise OSError("MP4 sin índice")
+    return digest.hexdigest()
+
+
+async def _import_other_usb_video(pid,source,path,size,mtime,db,user):
+    from clinical_delivery import _faststart_ffmpeg_path, _linked_patient
+    import subprocess
+    # Validate the patient before expensive disk work.
+    _,_,conn = _linked_patient(pid)
+    conn.close()
+    ffmpeg = _faststart_ffmpeg_path()
+    if not ffmpeg:
+        raise core.HTTPException(415,"Instala FFmpeg desde Herramientas técnicas para preparar este formato")
+    STORE.mkdir(parents=True,exist_ok=True)
+    if shutil.disk_usage(STORE).free < size*3+128*1024*1024:
+        raise core.HTTPException(507,"Espacio insuficiente para conservar el original y preparar el MP4")
+    ext = Path(path).suffix.lower()
+    if ext not in _USB_FORMATS:
+        raise core.HTTPException(415,"Formato no admitido")
+    with tempfile.TemporaryDirectory(prefix="usb-remux-",dir=STORE) as folder:
+        original = Path(folder)/("original"+ext)
+        playable = Path(folder)/"playable.mp4"
+        try:
+            digest = await _usb_asyncio.to_thread(_remux_usb_copy,source,size,mtime,original,playable,ffmpeg)
+        except (OSError,subprocess.SubprocessError,ValueError):
+            raise core.HTTPException(415,"No se pudo preparar un MP4 sin recomprimir. El original permanece en el USB")
+        # Preserve original in private local storage before publishing the MP4.
+        originals = BASE/"source_originals"
+        originals.mkdir(parents=True,exist_ok=True)
+        stored = digest+ext
+        destination = originals/stored
+        if destination.exists():
+            with destination.open("rb") as verify:
+                if hashlib.file_digest(verify,"sha256").hexdigest()!=digest:
+                    raise core.HTTPException(409,"No se pudo verificar el original local")
+        else:
+            os.replace(original,destination)
+        with playable.open("rb") as stream:
+            info = os.fstat(stream.fileno())
+            result = await import_video(pid,_UsbImportStream(stream,info.st_size,info.st_mtime_ns),
+                                       filename=Path(path).stem+".mp4",db=db,user=user)
+        with _db() as index:
+            index.execute("""CREATE TABLE IF NOT EXISTS video_sources(
+                video_id TEXT NOT NULL,source_sha256 TEXT NOT NULL,stored_name TEXT NOT NULL,
+                filename TEXT NOT NULL,size_bytes INTEGER NOT NULL,
+                PRIMARY KEY(video_id,source_sha256))""")
+            index.execute("INSERT OR IGNORE INTO video_sources VALUES(?,?,?,?,?)",
+                          (result["video"]["id"],digest,stored,Path(path).name,size))
+        result["source_preserved"] = True
+        result["source_backup_pending"] = True
+        return result
 
 
 @app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
