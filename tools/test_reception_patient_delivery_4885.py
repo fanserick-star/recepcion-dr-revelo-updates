@@ -81,7 +81,7 @@ assert checks and checks[0][1]["expected_name"]==video
 assert uploads[0][2]==video and uploads[0][1]=="video/mp4"
 assert len(sent)==1 and sent[0][0][1]=="PACIENTE FICTICIO" and sent[0][0][2]=="video"
 assert sent[0][1].get("test_mode") is not True
-assert audits[0][0]==1 and not deletes
+assert audits[0][0]==1 and audits[0][1]=="video_patient" and not deletes
 
 # No message goes to Meta if private storage verification fails.
 jobs["fail"]={"pid":1,"size":1111,"stage":"preparando","r2_bytes":0}
