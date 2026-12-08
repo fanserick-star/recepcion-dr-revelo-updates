@@ -293,21 +293,149 @@ def _require_reception_loopback(request):
         raise core.HTTPException(403, "Disponible únicamente en la PC de Recepción")
 
 
-@app.get("/api/clinical-videos/usb")
-def reception_usb_drives(request: Request, user=core.Depends(core.current_user)):
-    _require_reception_loopback(request)
+def _usb_roots():
     if os.name != "nt":
-        return {"ok": True, "drives": [], "supported": False}
+        return []
     import ctypes
     kernel = ctypes.windll.kernel32
     mask = kernel.GetLogicalDrives()
-    drives = []
-    for i in range(26):
-        if mask & (1 << i):
-            root = chr(65 + i) + ":\\"
-            if kernel.GetDriveTypeW(ctypes.c_wchar_p(root)) == 2:
-                drives.append(root)
-    return {"ok": True, "drives": drives, "supported": True}
+    return [chr(65+i)+":\\" for i in range(26)
+            if mask & (1<<i) and kernel.GetDriveTypeW(
+                ctypes.c_wchar_p(chr(65+i)+":\\")) == 2]
+
+
+@app.get("/api/clinical-videos/usb")
+def reception_usb_drives(request: Request, user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    return {"ok": True, "drives": _usb_roots(), "supported": os.name == "nt"}
+
+
+# Scan only removable media, with bounded work and opaque short-lived selections.
+# No path supplied by the browser is ever opened.
+import threading as _usb_threading
+import stat as _usb_stat
+import asyncio as _usb_asyncio
+
+_USB_LOCK = _usb_threading.Lock()
+_USB_SELECTIONS = {}
+_USB_FORMATS = {".mp4", ".mov", ".avi", ".mkv", ".mts", ".m2ts", ".mpg", ".mpeg", ".ts", ".m4v"}
+
+
+def _usb_regular(path, root):
+    root = Path(root).resolve(strict=True)
+    path = Path(path)
+    if not path.resolve(strict=True).is_relative_to(root):
+        raise OSError("Ruta fuera del USB")
+    relative = path.relative_to(root)
+    current = root
+    for part in relative.parts:
+        current = current / part
+        info = current.lstat()
+        if _usb_stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 1024:
+            raise OSError("Acceso a enlace no permitido")
+    if not _usb_stat.S_ISREG(info.st_mode):
+        raise OSError("No es un archivo")
+    return info
+
+
+@app.get("/api/clinical-videos/usb/recordings")
+def reception_usb_recordings(request: Request, user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    roots = _usb_roots()
+    found, tokens = [], {}
+    deadline = time.monotonic()+5
+    visited = 0
+    truncated = False
+    for root in roots:
+        stack = [Path(root)]
+        while stack and not truncated:
+            folder = stack.pop()
+            try:
+                with os.scandir(folder) as entries:
+                    for entry in entries:
+                        visited += 1
+                        if visited > 15000 or len(found) >= 300 or time.monotonic() > deadline:
+                            truncated = True
+                            break
+                        try:
+                            info = entry.stat(follow_symlinks=False)
+                            if entry.is_symlink() or getattr(info,"st_file_attributes",0) & 1024:
+                                continue
+                            if _usb_stat.S_ISDIR(info.st_mode):
+                                if entry.name.lower() not in ("system volume information", "$recycle.bin"):
+                                    stack.append(Path(entry.path))
+                                continue
+                            ext = Path(entry.name).suffix.lower()
+                            if not _usb_stat.S_ISREG(info.st_mode) or ext not in _USB_FORMATS:
+                                continue
+                            token = secrets.token_urlsafe(24)
+                            ready = ext == ".mp4" and 1024 <= info.st_size <= MAX_VIDEO
+                            if ready:
+                                tokens[token] = (root, entry.path, info.st_size, info.st_mtime_ns, time.monotonic()+3600)
+                            found.append({"token":token if ready else None, "name":entry.name,
+                                "folder":str(Path(entry.path).parent.relative_to(Path(root))),
+                                "drive":root,"size":info.st_size,
+                                "modified":datetime.fromtimestamp(info.st_mtime,timezone.utc).isoformat(),
+                                "supported":ready})
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+        if truncated:
+            break
+    with _USB_LOCK:
+        now = time.monotonic()
+        for token,item in list(_USB_SELECTIONS.items()):
+            if item[4] < now or item[0] not in roots:
+                _USB_SELECTIONS.pop(token,None)
+        _USB_SELECTIONS.update(tokens)
+        while len(_USB_SELECTIONS)>1800:
+            _USB_SELECTIONS.pop(next(iter(_USB_SELECTIONS)))
+    found.sort(key=lambda row:row["modified"],reverse=True)
+    return {"ok":True,"drives":roots,"recordings":found,"truncated":truncated}
+
+
+class _UsbImportStream:
+    headers = {"content-type":"video/mp4"}
+
+    def __init__(self, source, size, mtime):
+        self.source,self.size,self.mtime = source,size,mtime
+
+    async def stream(self):
+        while True:
+            piece = await _usb_asyncio.to_thread(self.source.read,CHUNK)
+            if not piece:
+                break
+            yield piece
+        info = os.fstat(self.source.fileno())
+        if info.st_size != self.size or info.st_mtime_ns != self.mtime:
+            raise core.HTTPException(409,"El archivo cambió durante la importación")
+
+
+@app.post("/api/clinical-videos/patients/{pid}/import-usb/{token}")
+async def reception_import_usb(pid:int, token:str, request:Request,
+                               db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    with _USB_LOCK:
+        item = _USB_SELECTIONS.get(token)
+    if not item or item[4] < time.monotonic():
+        raise core.HTTPException(409,"Actualiza la lista de grabaciones USB")
+    root,path,size,mtime,_ = item
+    if root not in _usb_roots():
+        raise core.HTTPException(409,"La memoria USB fue retirada")
+    try:
+        info = _usb_regular(path,root)
+        if info.st_size != size or info.st_mtime_ns != mtime:
+            raise OSError("Archivo modificado")
+        source = open(path,"rb")
+    except OSError:
+        raise core.HTTPException(409,"El archivo cambió o no está disponible; actualiza la lista")
+    with source:
+        info = os.fstat(source.fileno())
+        if info.st_size != size or info.st_mtime_ns != mtime:
+            raise core.HTTPException(409,"El archivo cambió; actualiza la lista")
+        return await import_video(pid,_UsbImportStream(source,size,mtime),
+                                  filename=Path(path).name,db=db,user=user)
 
 
 @app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
