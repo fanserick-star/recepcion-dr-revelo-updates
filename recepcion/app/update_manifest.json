@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.42",
-  "app_version": "5.0.42",
-  "runtime_version": "5.0.42",
+  "version": "5.0.43",
+  "app_version": "5.0.43",
+  "runtime_version": "5.0.43",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -898,7 +898,11 @@
     "billing_cancelled_not_issued": true,
     "billing_fullscreen_5024": true,
     "billing_report_separate_view": true,
-    "billing_list_screen_paging": true
+    "billing_list_screen_paging": true,
+    "clinical_usb_auto_discovery": true,
+    "clinical_usb_lossless_remux": true,
+    "clinical_local_video_player": true,
+    "clinical_message_receipts": true
   },
   "channel": "launcher-v1-stable"
 }
