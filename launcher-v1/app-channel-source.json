@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.42: Nueva atención con un solo indicador clínico nativo, sin tarjetas heredadas repetidas; protege el estado de respuestas antiguas y conserva servicios, facturación y pagos. Conserva la tarjeta directa del expediente y su validación. Sin cambios en datos ni esquema de Neon."
+  "notes": "Recepción 5.0.43: detección de grabaciones USB en Archivo clínico, importación confirmada, reproducción local, preparación MP4 sin recomprimir con FFmpeg, estados de envío y entrega por Meta. No cambia las historias clínicas ni reenvía automáticamente."
 }
