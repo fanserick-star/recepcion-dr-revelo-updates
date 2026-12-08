@@ -5908,6 +5908,40 @@ async function applyResponse(env, p2, messageId, phone) {
     return String(r.rows?.[0]?.result || "UNKNOWN");
   });
 }
+// Clinical receipts carry only a SHA-256 of Meta's opaque message id.
+// No patient, document, recipient, link, or content is stored here.
+async function rememberClinicalReceipt(env, mid) {
+  const digest = await sha256(mid);
+  await withClient(env, async client => {
+    await client.query(`CREATE TABLE IF NOT EXISTS whatsapp_cloud.clinical_message_receipts (
+      message_hash text PRIMARY KEY, status text NOT NULL,
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      created_at timestamptz NOT NULL DEFAULT now())`);
+    await client.query(`INSERT INTO whatsapp_cloud.clinical_message_receipts(message_hash,status)
+      VALUES($1,'sent') ON CONFLICT(message_hash) DO NOTHING`, [digest]);
+    await client.query(`DELETE FROM whatsapp_cloud.clinical_message_receipts
+      WHERE created_at < now()-interval '30 days'`);
+  });
+}
+async function updateClinicalReceipts(env, statuses) {
+  const events = await Promise.all(statuses.map(async s => ({
+    hash: await sha256(String(s.id).trim()), status: String(s.status).toLowerCase()
+  })));
+  await withClient(env, async client => {
+    const ready = await client.query("SELECT to_regclass('whatsapp_cloud.clinical_message_receipts') AS present");
+    if (!ready.rows?.[0]?.present) return;
+    for (const e of events) {
+      await client.query(`UPDATE whatsapp_cloud.clinical_message_receipts SET
+        status=CASE WHEN status='read' THEN status
+          WHEN $2='read' THEN 'read'
+          WHEN status='delivered' THEN status
+          WHEN $2='delivered' THEN 'delivered'
+          WHEN status='failed' THEN status
+          ELSE $2 END, updated_at=now()
+        WHERE message_hash=$1`, [e.hash,e.status]);
+    }
+  });
+}
 async function updateStatuses(env, statuses) {
   // Los webhooks de Meta son la fuente de verdad. Persistir entregado/leído
   // además de fallido y NUNCA degradar un estado posterior con un evento tardío.
@@ -5941,6 +5975,8 @@ async function updateStatuses(env, statuses) {
       }
     }
   });
+  // Clinical tracking must never affect appointment status handling.
+  try { await updateClinicalReceipts(env, valid); } catch (_) {}
 }
 async function serveInboundAudio(request, env, u) {
   if (request.method !== "GET") return text("Method not allowed", 405);
@@ -7305,6 +7341,11 @@ async function serveClinicalDispatch(request, env) {
     }, env);
     const mid = String(result?.messages?.[0]?.id || "");
     if (!mid) return json({ok:false,error:"meta_unconfirmed_no_retry"},502);
+    if (mode === "patient") {
+      try { await rememberClinicalReceipt(env, mid); } catch (_) {
+        // Meta already accepted; never retry or turn this into a send error.
+      }
+    }
     return json({ok:true,accepted_by_meta:true,message_id:mid,no_automatic_retry:true});
   } catch (err) {
     const code = Number(err?.code);
