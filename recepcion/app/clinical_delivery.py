@@ -732,6 +732,27 @@ def _audit(pid,kind,doc_id,message_id,expiry,username):
                                  datetime.now(TZ).isoformat(timespec="seconds"),username))
 
 
+def _patient_delivery_history(pid):
+    """Only confirmed patient sends; historical video records mixed test and real sends."""
+    if not AUDIT_DB.is_file():
+        return []
+    try:
+        with sqlite3.connect(AUDIT_DB,timeout=2) as conn:
+            rows=conn.execute("""SELECT kind,document_id,sent_at,expires_at
+                FROM deliveries WHERE patient_id=? AND document_id IS NOT NULL
+                AND kind NOT IN ('video','video_test')
+                ORDER BY id DESC""",(pid,)).fetchall()
+        latest={}
+        for kind,doc_id,sent_at,expires_at in rows:
+            kind="video" if kind=="video_patient" else kind
+            key=(kind,str(doc_id))
+            if key not in latest:
+                latest[key]={"kind":kind,"id":str(doc_id),"sent_at":sent_at,"expires_at":expires_at}
+        return list(latest.values())
+    except sqlite3.Error:
+        return None
+
+
 class DeliverDocument(BaseModel):
     document_id:str
     kind:str
@@ -769,8 +790,12 @@ def _deliver_temp(pid,kind,doc_id,file_path,media_type,patient,user):
         short_url=_short_r2_link(url,expiry_dt)
         phone=_phone(patient)
         message_id=_send_template(phone,name,kind,expiry,short_url)
-        _audit(pid,kind,doc_id,message_id,expiry_dt.isoformat(),str(getattr(user,"username","recepcion")))
-        return {"ok":True,"sent":True,"message_id":message_id,"expires_at":expiry_dt.isoformat()}
+        audit_warning=False
+        try:
+            _audit(pid,kind,doc_id,message_id,expiry_dt.isoformat(),str(getattr(user,"username","recepcion")))
+        except Exception:
+            audit_warning=True  # Meta already accepted; never encourage a duplicate send.
+        return {"ok":True,"sent":True,"message_id":message_id,"expires_at":expiry_dt.isoformat(),"audit_warning":audit_warning}
     finally:
         with _MUTEX:
             _BUSY.discard(lock_id)
@@ -1513,7 +1538,7 @@ def _send_archived_video_to_test_phone(job_id,source,patient_id,video_id,phone,u
         _progress_set(job_id,stage="complete",whatsapp_accepted=True,
                       expires_at=expiry_dt.isoformat())
         try:
-            _audit(patient_id,"video",video_id,message_id,expiry_dt.isoformat(),
+            _audit(patient_id,"video_test",video_id,message_id,expiry_dt.isoformat(),
                    username)
         except Exception:
             # A local audit failure must not falsely claim the already accepted
@@ -1642,7 +1667,7 @@ def _send_archived_video_to_patient(job_id,source,patient_id,video_id,phone,
         _progress_set(job_id,stage="complete",whatsapp_accepted=True,
                       expires_at=expiry_dt.isoformat())
         try:
-            _audit(patient_id,"video",video_id,mid,expiry_dt.isoformat(),username)
+            _audit(patient_id,"video_patient",video_id,mid,expiry_dt.isoformat(),username)
         except Exception:
             _progress_set(job_id,audit_warning=True)
     except Exception:
@@ -2041,7 +2066,7 @@ def delivery_documents(pid:int,refresh:bool=False,db=core.Depends(core.get_db),u
     try:
         docs,_,clinical_id=_documents(pid,refresh=refresh)
         from clinical_video_library import _records
-        return {"ok":True,"documents":docs,"videos":_records(clinical_id),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
+        return {"ok":True,"documents":docs,"videos":_records(clinical_id),"patient_deliveries":_patient_delivery_history(pid),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
     except core.HTTPException:raise
     except Exception:
         return {"ok":False,"documents":[],"error":"No se pudo consultar Historia Clínica; vuelve a intentarlo"}
