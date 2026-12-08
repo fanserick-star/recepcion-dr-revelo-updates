@@ -234,6 +234,66 @@
     header.append(text,cell('span',String(count),'rp-clinical-count'));
     section.append(header);return section;
   }
+  function deliveryHistory(kind,id){
+    return Array.isArray(state.delivery_history)?state.delivery_history.find(x=>x.kind===kind&&String(x.id)===String(id)):null;
+  }
+  function deliveryMark(kind,id){
+    const item=deliveryHistory(kind,id),sent=item?.status==='sent';
+    const stamp=sent?new Date(item.sent_at).toLocaleString('es-EC',{timeZone:'America/Guayaquil'}):'';
+    const label=sent?'✓ Enviado a WhatsApp · '+stamp:item?.status==='unknown_legacy'?
+      'Registro anterior · destinatario sin verificar':state.delivery_history===null?'Estado no disponible':'Sin constancia de envío';
+    const mark=cell('small',label,'rp-clinical-delivery-mark');
+    mark.style.cssText='display:block;font-weight:700;margin-top:4px;color:'+(sent?'#167044':'#65748a');
+    if(sent)mark.title='WhatsApp aceptó el mensaje. La entrega al teléfono no está confirmada.';
+    return mark;
+  }
+  function repeatApproved(kind,id){
+    const old=deliveryHistory(kind,id);
+    if(!old&&state.delivery_history!==null)return true;
+    return window.confirm(old?.status==='sent'?'Este archivo ya fue enviado. ¿Deseas iniciar otro envío manual?':
+      'No se puede confirmar el historial anterior. Verifica WhatsApp antes de repetir. ¿Continuar?');
+  }
+  function openOriginalVideo(pid,id){
+    if(Number(state.pid)!==pid||!/^[0-9a-f]{32}$/.test(id))return;
+    if(closeClinicalPreview)closeClinicalPreview();
+    const shade=document.createElement('div');
+    shade.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#0b1425cf;display:grid;place-items:center;padding:16px';
+    shade.setAttribute('role','dialog');shade.setAttribute('aria-modal','true');
+    shade.setAttribute('aria-label','Reproductor de videocistoscopia');
+    const panel=document.createElement('section');
+    panel.style.cssText='background:#fff;border-radius:14px;width:min(1000px,94vw);padding:15px;display:grid;gap:12px;box-sizing:border-box';
+    const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;gap:12px;align-items:center';
+    const title=cell('strong','Videocistoscopia · '+state.name);
+    const close=cell('button','Cerrar');close.type='button';
+    const player=document.createElement('video');player.controls=true;player.preload='metadata';player.playsInline=true;
+    player.style.cssText='width:100%;max-height:70vh;background:#111;border-radius:8px';
+    const hint=cell('small','Reproducción local del original. No se sube a internet.');
+    player.addEventListener('error',()=>{hint.textContent='No se pudo reproducir este archivo. Comprueba el códec, la conexión local o la disponibilidad del original.'});
+    let closed=false;
+    const onKey=e=>{if(e.key==='Escape')dismiss()};
+    function dismiss(){if(closed)return;closed=true;player.pause();player.removeAttribute('src');player.load();shade.remove();document.removeEventListener('keydown',onKey);if(closeClinicalPreview===dismiss)closeClinicalPreview=null;}
+    close.onclick=dismiss;shade.addEventListener('click',e=>{if(e.target===shade)dismiss()});
+    top.append(title,close);panel.append(top,player,hint);shade.append(panel);document.body.append(shade);
+    document.addEventListener('keydown',onKey);closeClinicalPreview=dismiss;close.focus();
+    player.src='/api/clinical-videos/patients/'+pid+'/play/'+id;
+  }
+  function monitorUsb(status,details){
+    let running=false,timer=null;
+    async function check(){
+      if(!status.isConnected){if(timer)clearInterval(timer);return;}
+      if(running||document.hidden||!status.getClientRects().length)return;
+      running=true;
+      try{
+        const r=await api('/api/clinical-videos/usb');
+        status.textContent=r.drives?.length?'USB detectado: '+r.drives.join(', ')+' · selecciona las grabaciones MP4 en esa unidad.':
+          'No se detectó una unidad extraíble. También puedes seleccionar archivos manualmente.';
+      }catch(e){status.textContent='Detección automática no disponible. Usa el selector manual.';}
+      finally{running=false;}
+    }
+    timer=setInterval(check,3000);
+    details.addEventListener('toggle',check);
+    setTimeout(check,0);
+  }
   function draw(data={}){
     const host=container();if(!host)return;
     host.replaceChildren();
@@ -269,6 +329,7 @@
       const labelBox=document.createElement('div');
       labelBox.append(cell('strong',doc.label+' · '+state.name),
         cell('small',(doc.date||'Fecha no disponible')+' · Firma electrónica: se comprueba al abrir','rp-clinical-signature-state'));
+      labelBox.append(deliveryMark(doc.kind,doc.id));
       info.append(icon,labelBox);row.append(info);
       const actions=document.createElement('div');actions.className='rp-clinical-actions';
       const kind=safeId(doc.kind),id=safeId(doc.id),pid=Number(state.pid);
@@ -290,8 +351,11 @@
       const mb=(Number(v.size_bytes||0)/1048576).toFixed(1);
       detail.append(cell('strong','Videocistoscopia '+(archived.length-i)+' · '+state.name),
         cell('small',(stamp||'Sin fecha')+' · '+mb+' MiB · '+(v.backup?'Con respaldo':'Respaldo pendiente')));
+      detail.append(deliveryMark('video',v.id));
       info.append(detail);row.append(info);
       const actions=document.createElement('div');actions.className='rp-clinical-actions';
+      const play=addButton(actions,'▶ Reproducir',()=>openOriginalVideo(Number(state.pid),safeId(v.id)));
+      play.classList.add('rp-clinical-secondary-button');
       const send=addButton(actions,'Enviar MP4 al paciente',()=>sendArchivedVideoPatient(v),
         !state.ready_video||state.sending||state.saving_video||state.benchmarking);
       send.classList.add('rp-clinical-send-video-patient');
@@ -303,7 +367,9 @@
     uploadBody.append(cell('p','Guarda archivos MP4 originales en esta PC y en la ficha de Historia Clínica (hasta 20 por lote). No se suben a internet al archivarlos.','rp-clinical-help'));
     const file=document.createElement('input');file.type='file';file.accept='.mp4,video/mp4';
     file.id='rpClinicalVideoFile';file.multiple=true;file.disabled=state.sending||state.saving_video||state.benchmarking;
-    uploadBody.append(file);
+    const usbStatus=cell('p','Comprobando unidades USB…','rp-clinical-help');
+    uploadBody.append(usbStatus,file);
+    monitorUsb(usbStatus,upload);
     addButton(uploadBody,'Guardar videos en Recepción',()=>saveVideo(file),
       state.sending||state.saving_video||state.benchmarking);
     upload.append(uploadBody);videoSection.append(upload);
@@ -355,7 +421,7 @@
     try{
       const data=await api('/api/clinical-delivery/patients/'+state.pid+'/documents'+(refresh?'?refresh=true':''));
       if(!container()||state.pid!==Number(pid))return;
-      Object.assign(state,{documents:data.documents||[],videos:data.videos||[],ready_document:!!data.ready_document,ready_video:!!data.ready_video,ready_r2:!!data.ready_r2,ready_test:!!status.ready_test,test_missing:status.test_missing||[]});
+      Object.assign(state,{delivery_history:data.delivery_history??null,documents:data.documents||[],videos:data.videos||[],ready_document:!!data.ready_document,ready_video:!!data.ready_video,ready_r2:!!data.ready_r2,ready_test:!!status.ready_test,test_missing:status.test_missing||[]});
       draw({...status,...data});
     }catch(e){
       draw({...status,ok:false,error:e.message||'Historia no está disponible'});
@@ -442,6 +508,7 @@
   async function sendDoc(doc){
     if(state.sending||!state.ready_document)return;
     const pid=state.pid;
+    if(!repeatApproved(doc.kind,doc.id))return;
     const approval=await confirmDelivery(doc.label);if(!approval||!approval.identity_confirmed||!approval.consent_confirmed||state.pid!==pid||state.sending)return;
     state.sending=true;
     try{
@@ -451,7 +518,7 @@
       });
       notice('Mensaje aceptado por WhatsApp. Vence el '+new Date(r.expires_at).toLocaleString('es-EC')+'.','success');
     }catch(e){notice(e.message||'No se envió el documento','error');}
-    finally{state.sending=false;draw({ok:true,documents:state.documents,missing:[],...state});}
+    finally{state.sending=false;if(state.pid===pid&&container())await load(pid,state.phone,state.name);}
   }
   // Independent patient-identity gate for local MP4 archive. Never uses the
   // browser's native confirm/alert or sends data until the operator accepts.
@@ -742,6 +809,7 @@
     if(state.sending||state.saving_video||state.benchmarking||!state.ready_video)return;
     const id=safeId(video&&video.id),pid=Number(state.pid);
     if(!/^[0-9a-f]{32}$/.test(id)){notice('Video no válido','error');return;}
+    if(!repeatApproved('video',id))return;
     const approval=await confirmDelivery('Videocistoscopia archivada · '+state.name);
     if(!approval)return;
     const host=container();if(!host)return;
@@ -768,6 +836,7 @@
           timer=null;state.sending=false;
           if(progress.stage==='complete'&&progress.whatsapp_accepted){
             notice('WhatsApp aceptó la videocistoscopia descargable. El enlace dura 7 días.','success');
+            if(state.pid===pid&&container())await load(pid,state.phone,state.name);
           }else{
             display.fail(progress.error||'No se confirmó la entrega. Antes de repetir, verifica WhatsApp.');
             notice('Comprueba WhatsApp antes de reenviar para evitar duplicados.','error');
