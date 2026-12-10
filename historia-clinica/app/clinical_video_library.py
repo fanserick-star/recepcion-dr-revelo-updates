@@ -124,12 +124,16 @@ def install(app, root: Path, db_path: Path, lan_service):
                         vid = str(item.get("id") or "")
                         if not _SAFE.fullmatch(vid):
                             continue
-                        videos.append({
+                        video = {
                             "id": vid,
                             "recorded_at": str(item.get("recorded_at") or "")[:32],
                             "size_bytes": max(0, int(item.get("size_bytes") or 0)),
                             "backup": bool(item.get("backup")),
-                        })
+                        }
+                        study = item.get("study")
+                        if isinstance(study, dict) and _SAFE.fullmatch(str(study.get("id") or "")):
+                            video["study"] = {"id": study["id"], "title": str(study.get("title") or "Estudio")[:80], "performed_at": str(study.get("performed_at") or "")[:32]}
+                        videos.append(video)
                     return {"ok": True, "videos": videos}
             except urllib.error.HTTPError as exc:
                 if exc.code == 403:
