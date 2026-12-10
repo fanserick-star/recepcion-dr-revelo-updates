@@ -1,0 +1,7 @@
+# Entrega privada de estudios — borrador
+La demostración /estudio/demo no se modifica. Esta rama no instala la ruta real ni envía mensajes.
+- Contrato de manifiesto R2 privado: identificadores aleatorios, siete días, archivos explícitamente permitidos.
+- Código de acceso independiente de alta entropía; se entrega por un canal separado (por ejemplo en recepción). Nunca incluirlo en la misma URL ni usar cédula/fecha de nacimiento como clave.
+- Cookie segura de una hora, autorización por archivo, expiración y revocación en cada petición nueva. Las descargas ya hechas y respuestas en curso no pueden recuperarse.
+- Plantilla enviada a Meta: entrega_estudio_clinico, es_EC, dos parámetros cuerpo, parámetro URL independiente, sin encabezado multimedia según última captura visible; verificar la plantilla aprobada antes de activar.
+- Pendiente: selector y validación de todos los archivos por paciente en Recepción; PDFs firmados desde Historia; construir ZIP local sin duplicar originales; preflight de capacidad R2 total (incluye ZIP); subir y verificar objetos antes de manifiesto; borrado/rollback de subidas incompletas; guardas de consentimiento y teléfono; capacidad de envío de un solo uso; consulta de aprobación de plantilla y prueba ficticia controlada; registro de entrega/recepción y revocación; integración real y auditoría. Revisar límites de Workers/R2 antes de activar. No copiar datos clínicos a GitHub ni Neon.

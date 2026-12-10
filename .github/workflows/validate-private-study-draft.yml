@@ -1,0 +1,26 @@
+name: Validate private study delivery draft
+on:
+  pull_request:
+    paths:
+      - 'cloudflare/clinical_study_private.mjs'
+      - 'recepcion/app/clinical_study_delivery_plan.py'
+      - 'tools/test_private_study_portal.mjs'
+      - 'tools/test_clinical_study_delivery_plan.py'
+      - '.github/workflows/validate-private-study-draft.yml'
+  push:
+    branches: ['feature/entrega-estudios-privada-20261210']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: node --check cloudflare/clinical_study_private.mjs && node tools/test_private_study_portal.mjs
+      - run: python tools/test_clinical_study_delivery_plan.py
