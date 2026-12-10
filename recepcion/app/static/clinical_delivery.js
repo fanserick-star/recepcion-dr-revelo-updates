@@ -265,17 +265,29 @@
     const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;gap:12px;align-items:center';
     const title=cell('strong','Videocistoscopia · '+state.name);
     const close=cell('button','Cerrar');close.type='button';
-    const player=document.createElement('video');player.controls=true;player.preload='metadata';player.playsInline=true;
+    const player=document.createElement('video');player.controls=true;player.preload='auto';player.playsInline=true;
     player.style.cssText='width:100%;max-height:70vh;background:#111;border-radius:8px';
-    const hint=cell('small','Reproducción local del original. No se sube a internet.');
+    const hint=cell('small','Verificando ficha una sola vez para reproducción local…');
+    const perf=cell('small','');
+    const base='/api/clinical-videos/patients/'+pid+'/play/'+id;
+    let grant='';
+    const revoke=token=>{if(token)fetch(base+'/authorize?token='+encodeURIComponent(token),{method:'DELETE',keepalive:true}).catch(()=>{});};
+    player.addEventListener('waiting',()=>{hint.textContent='Cargando segmento local…';});
+    player.addEventListener('playing',()=>{hint.textContent='Reproducción local del original · sin consultas repetidas a Neon.';});
+    player.addEventListener('timeupdate',()=>{const q=player.getVideoPlaybackQuality?.();if(q&&q.totalVideoFrames>0)perf.textContent=player.videoWidth+' × '+player.videoHeight+' · fotogramas perdidos: '+q.droppedVideoFrames+' de '+q.totalVideoFrames;});
     player.addEventListener('error',()=>{hint.textContent='No se pudo reproducir este archivo. Comprueba el códec, la conexión local o la disponibilidad del original.'});
     let closed=false;
     const onKey=e=>{if(e.key==='Escape')dismiss()};
-    function dismiss(){if(closed)return;closed=true;player.pause();player.removeAttribute('src');player.load();shade.remove();document.removeEventListener('keydown',onKey);if(closeClinicalPreview===dismiss)closeClinicalPreview=null;}
+    function dismiss(){if(closed)return;closed=true;player.pause();player.removeAttribute('src');player.load();revoke(grant);grant='';shade.remove();document.removeEventListener('keydown',onKey);if(closeClinicalPreview===dismiss)closeClinicalPreview=null;}
     close.onclick=dismiss;shade.addEventListener('click',e=>{if(e.target===shade)dismiss()});
-    top.append(title,close);panel.append(top,player,hint);shade.append(panel);document.body.append(shade);
+    top.append(title,close);panel.append(top,player,hint,perf);shade.append(panel);document.body.append(shade);
     document.addEventListener('keydown',onKey);closeClinicalPreview=dismiss;close.focus();
-    player.src='/api/clinical-videos/patients/'+pid+'/play/'+id;
+    api(base+'/authorize',{method:'POST'}).then(result=>{
+      if(closed||state.pid!==pid){revoke(result.token);return;}
+      if(!result.token)throw Error('No se pudo autorizar la reproducción');
+      grant=result.token;hint.textContent='Video original local · pulsa reproducir.';
+      player.src=base+'?token='+encodeURIComponent(grant);
+    }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
   function monitorUsb(status,details,list,refresh){
     let running=false,timer=null,signature=null;

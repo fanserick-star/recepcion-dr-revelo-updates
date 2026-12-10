@@ -23,7 +23,7 @@ from pathlib import Path
 import core_runtime as core
 import clinical_study_index as studies
 from fastapi import Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse, Response
 
 app = core.app
 BASE = Path(core.DATA_DIR).resolve() / "clinical_videos"
@@ -716,21 +716,102 @@ async def _import_other_usb_video(pid,source,path,size,mtime,db,user):
         return result
 
 
+# Short-lived playback authorization, scoped to the verified patient, video,
+# authenticated local user and browser session. Never stored in Neon or on disk.
+_PLAYBACK_LOCK = _usb_threading.Lock()
+_PLAYBACK_GRANTS = {}
+_PLAYBACK_TTL = 20 * 60
+
+def _playback_identity(request, user):
+    return (str(user.id),str(user.username),str(request.cookies.get("rp_session") or ""))
+
+def _playback_grant(pid,video_id,clinical_id,request,user):
+    token = secrets.token_urlsafe(32)
+    now = time.monotonic()
+    with _PLAYBACK_LOCK:
+        for k,item in list(_PLAYBACK_GRANTS.items()):
+            if item[0] <= now:
+                _PLAYBACK_GRANTS.pop(k,None)
+        while len(_PLAYBACK_GRANTS)>=128:
+            _PLAYBACK_GRANTS.pop(next(iter(_PLAYBACK_GRANTS)))
+        _PLAYBACK_GRANTS[token] = (now+_PLAYBACK_TTL,pid,video_id,clinical_id,_playback_identity(request,user))
+    return token
+
+def _playback_patient(pid,video_id,token,request,user):
+    if token:
+        with _PLAYBACK_LOCK:
+            item = _PLAYBACK_GRANTS.get(token)
+        if not item or item[0]<=time.monotonic() or item[1:3]!=(pid,video_id) or item[4]!=_playback_identity(request,user):
+            raise core.HTTPException(403,"Sesión de reproducción vencida o no autorizada. Cierra y vuelve a abrir el video.")
+        return item[3]
+    # Compatibility with an older browser UI: still verify each request.
+    from clinical_delivery import _linked_patient
+    clinical_id,_,conn = _linked_patient(pid)
+    conn.close()
+    return clinical_id
+
+@app.post("/api/clinical-videos/patients/{pid}/play/{video_id}/authorize")
+def authorize_reception_playback(pid:int,video_id:str,request:Request,user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    if not re.fullmatch(r"[0-9a-f]{32}",video_id):
+        raise core.HTTPException(404,"Video no encontrado")
+    clinical_id = _playback_patient(pid,video_id,"",request,user)
+    try:
+        _local_file(_row_by_id(video_id,clinical_id))
+    except OSError:
+        raise core.HTTPException(503,"El original no está disponible") from None
+    return {"ok":True,"token":_playback_grant(pid,video_id,clinical_id,request,user)}
+
+@app.delete("/api/clinical-videos/patients/{pid}/play/{video_id}/authorize")
+def revoke_reception_playback(pid:int,video_id:str,request:Request,token:str,user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    with _PLAYBACK_LOCK:
+        item = _PLAYBACK_GRANTS.get(token)
+        if item and item[1:3]==(pid,video_id) and item[4]==_playback_identity(request,user):
+            _PLAYBACK_GRANTS.pop(token,None)
+    return {"ok":True}
+
+def _local_mp4_response(source,range_header):
+    # Explicit byte-range support even on installations with older Starlette.
+    total = source.stat().st_size
+    headers = {"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff","Accept-Ranges":"bytes"}
+    if not range_header:
+        response = FileResponse(source,media_type="video/mp4",content_disposition_type="inline",headers=headers)
+        response.chunk_size = 512*1024
+        return response
+    match = re.fullmatch(r"bytes=(\d*)-(\d*)",range_header.strip())
+    if not match or len(range_header)>100 or not any(match.groups()) or total<=0:
+        return Response(status_code=416,headers={**headers,"Content-Range":f"bytes */{total}"})
+    first,last = match.groups()
+    if first:
+        start,end = int(first),min(int(last),total-1) if last else total-1
+    else:
+        start,end = max(0,total-int(last)),total-1
+    if start>=total or start>end:
+        return Response(status_code=416,headers={**headers,"Content-Range":f"bytes */{total}"})
+    count = end-start+1
+    def chunks():
+        with source.open("rb") as stream:
+            stream.seek(start)
+            remaining = count
+            while remaining:
+                block = stream.read(min(512*1024,remaining))
+                if not block:
+                    break
+                remaining -= len(block)
+                yield block
+    return StreamingResponse(chunks(),status_code=206,media_type="video/mp4",headers={**headers,"Content-Range":f"bytes {start}-{end}/{total}","Content-Length":str(count)})
+
 @app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
 def reception_play_video(pid: int, video_id: str, request: Request,
-                         user=core.Depends(core.current_user)):
+                         token: str = "", user=core.Depends(core.current_user)):
     _require_reception_loopback(request)
     if not re.fullmatch(r"[0-9a-f]{32}", video_id):
         raise core.HTTPException(404, "Video no encontrado")
-    from clinical_delivery import _linked_patient
-    clinical_id, _, conn = _linked_patient(pid)
-    conn.close()
+    clinical_id = _playback_patient(pid,video_id,token,request,user)
     row = _row_by_id(video_id, clinical_id)
     try:
         source = _local_file(row)
     except (FileNotFoundError, OSError):
         raise core.HTTPException(503, "El original no está disponible")
-    return FileResponse(source, media_type="video/mp4",
-                        content_disposition_type="inline",
-                        headers={"Cache-Control": "private, no-store",
-                                 "X-Content-Type-Options": "nosniff"})
+    return _local_mp4_response(source,request.headers.get("range",""))

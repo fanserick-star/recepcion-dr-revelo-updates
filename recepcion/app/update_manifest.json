@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.46",
-  "app_version": "5.0.46",
-  "runtime_version": "5.0.46",
+  "version": "5.0.47",
+  "app_version": "5.0.47",
+  "runtime_version": "5.0.47",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -241,8 +241,8 @@
     "clinical_study_index.py"
   ],
   "notes": {
-    "purpose": "USB: importación privada de imágenes JPG/PNG/BMP y asociación explícita a estudios; originales preservados.",
-    "previous_version": "5.0.45",
+    "purpose": "Reproducción MP4 local optimizada: autorización clínica por sesión, rangos de bytes y diagnóstico de fotogramas.",
+    "previous_version": "5.0.46",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -911,7 +911,9 @@
     "clinical_usb_finalized_mp4_check": true,
     "clinical_study_video_grouping": true,
     "clinical_study_images": true,
-    "clinical_study_patient_portal": false
+    "clinical_study_patient_portal": false,
+    "clinical_video_local_session": true,
+    "clinical_video_original_preserved": true
   },
   "channel": "launcher-v1-stable"
 }
