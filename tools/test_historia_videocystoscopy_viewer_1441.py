@@ -24,7 +24,9 @@ ast.parse(backend)
 
 # Counter: no stale count or false '0' when Reception is disconnected.
 assert "open.append(counter)" in js
-assert "setCount(videos.length)" in js
+assert "setCount(videos.length+clinicalImages.length)" in js
+assert "clinicalImages=[];" in js
+assert "url+'/image/'+encodeURIComponent(image.id)" in js
 assert "setCount(null,true)" in js
 assert "open.dataset.videoState=state" in js
 assert "open.dataset.videoState='loading'" in js

@@ -41,9 +41,9 @@
     open.dataset.videoState=state;
     counter.textContent=available?String(count):'—';
     open.setAttribute('aria-label',available?
-      'Abrir videocistoscopías del paciente: '+count+' video'+(count===1?'':'s'):
+      'Abrir archivos clínicos del paciente: '+count+' archivo'+(count===1?'':'s'):
       'Abrir videocistoscopías: recuento no disponible. Consultar Recepción.');
-    counter.title=available?'Videos de esta ficha':'No se pudo consultar el catálogo';
+    counter.title=available?'Archivos de esta ficha':'No se pudo consultar el catálogo';
     label.textContent=available?'🎥 Videocistoscopías ('+count+')':'🎥 Videocistoscopías';
   }
   open.dataset.videoState='loading';

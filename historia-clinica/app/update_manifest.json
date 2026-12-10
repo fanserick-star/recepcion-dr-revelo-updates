@@ -688,6 +688,7 @@
     "neon_period_copy_only": true,
     "clinical_study_video_grouping": true,
     "clinical_study_images": true,
-    "clinical_study_patient_portal": false
+    "clinical_study_patient_portal": false,
+    "clinical_study_images_counter": true
   }
 }
