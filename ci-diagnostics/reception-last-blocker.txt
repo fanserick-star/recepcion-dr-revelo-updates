@@ -1,4 +1,4 @@
-source_sha=fa3fb41ab90e2b2344b8a8b6b11675407d49b09d
+source_sha=fc507fbbbb26cdf5b4ce50e111c9fcdece1b9ee2
 workflow=reception
-failed_command=python tools/test_reception_sidebar_fiscal_settings_4895.py
+failed_command=python tools/test_clinical_videocystoscopy_library_20261023.py
 
