@@ -5,7 +5,7 @@
   const $=(s,r=document)=>r.querySelector(s);
   const escText=v=>String(v==null?'':v);
   const safeId=v=>String(v||'').replace(/[^a-zA-Z0-9_-]/g,'');
-  const state={pid:0,name:'',phone:'',documents:[],videos:[],ready_document:false,ready_video:false,ready_r2:false,sending:false,saving_video:false,benchmarking:false};
+  const state={pid:0,name:'',phone:'',documents:[],videos:[],images:[],ready_document:false,ready_video:false,ready_r2:false,sending:false,saving_video:false,benchmarking:false};
   async function api(path,options={}){
     const response=await fetch(path,{cache:'no-store',...options});
     const data=await response.json().catch(()=>({}));
@@ -289,6 +289,44 @@
       player.src=base+'?token='+encodeURIComponent(grant);
     }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
+  let clinicalTab='usb';
+  function clinicalDate(value){
+    const date=new Date(value);
+    return Number.isFinite(date.getTime())?date.toLocaleString('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}):String(value||'Sin fecha');
+  }
+  function clinicalSize(n){return n>=1048576?(n/1048576).toFixed(1)+' MiB':Math.round(n/1024)+' KiB';}
+  function galleryPreview(token,label){
+    const thumb=cell('div',label,'rp-gallery-thumb');
+    if(token){
+      const image=document.createElement('img');image.alt='Vista previa local';image.loading='lazy';image.decoding='async';
+      image.src='/api/clinical-videos/usb/preview/'+encodeURIComponent(token);
+      image.onerror=()=>image.remove();
+      thumb.prepend(image);
+    }
+    return thumb;
+  }
+  async function importUsbSelection(items,pid){
+    if(!items.length||state.pid!==pid||state.sending||state.saving_video||state.benchmarking)return;
+    const videos=items.filter(x=>x.kind==='video'),images=items.filter(x=>x.kind==='image');
+    if(videos.length>20||images.length>100||items.reduce((n,x)=>n+x.size,0)>10*1024**3){notice('Reduce el lote: máximo 20 videos, 100 imágenes y 10 GiB.','error');return;}
+    const selected=items.map(x=>({name:x.name,size:x.size,usb_token:x.token}));
+    if(!await confirmVideoArchive(selected)||state.pid!==pid||state.sending||state.saving_video||state.benchmarking)return;
+    const phone=state.phone,name=state.name;
+    state.saving_video=true;
+    const progress=cell('div','Preparando importación…','rp-clinical-batch-progress');progress.setAttribute('role','status');container()?.prepend(progress);
+    let saved=0,duplicates=0,failed=0;
+    try{
+      for(const [i,item] of items.entries()){
+        if(state.pid!==pid){failed+=items.length-i;break;}
+        progress.textContent='Importando '+(i+1)+' de '+items.length+' · '+item.name;
+        try{
+          const r=await api('/api/clinical-videos/patients/'+pid+'/import-usb/'+encodeURIComponent(item.token),{method:'POST'});
+          if(r.duplicate)duplicates++;else saved++;
+        }catch(e){failed++;}
+      }
+    }finally{state.saving_video=false;}
+    if(state.pid===pid){clinicalTab='studies';await load(pid,phone,name,true);notice(saved+' guardados · '+duplicates+' ya existían · '+failed+' errores. Selecciona los archivos guardados para crear un estudio.',failed?'error':'success');}
+  }
   function monitorUsb(status,details,list,refresh){
     let running=false,timer=null,signature=null;
     const pid=Number(state.pid);
@@ -314,16 +352,30 @@
         details.open=true;
         if(recordings.length)list.append(cell('p','ClearClick: detén REC antes de retirar el USB. Verifica el paciente y la fecha; importar no consume Cloudflare.','rp-clinical-help'));
         if(!recordings.length)list.append(cell('p','No se encontraron videos ni imágenes. Actualiza la búsqueda o elige los archivos manualmente.','rp-clinical-help'));
-        for(const item of recordings){
-          const row=cell('div','','rp-clinical-row');
+        const technical=Number(result.technical_thumbnails||0);
+        const main=recordings.filter(item=>!/_ths\.jpe?g$/i.test(item.name));
+        status.textContent='USB detectado: '+signature+' · '+main.filter(x=>x.kind==='video').length+' videos · '+main.filter(x=>x.kind==='image').length+' imágenes'+(technical?' · '+technical+' miniaturas técnicas ocultas':'')+(result.truncated?' · búsqueda parcial':'');
+        const toolbar=cell('div','','rp-gallery-toolbar'),grid=cell('div','','rp-gallery-grid'),selected=new Map();
+        const count=cell('strong','0 seleccionados');
+        const choose=addButton(toolbar,'Seleccionar todos',()=>{const checks=grid.querySelectorAll('input[type=checkbox]:not(:disabled)');const all=Array.from(checks).every(c=>c.checked);checks.forEach(c=>{c.checked=!all;c.dispatchEvent(new Event('change'));});});
+        const batch=addButton(toolbar,'Importar seleccionados',()=>importUsbSelection([...selected.values()],pid),true);
+        toolbar.prepend(count);list.append(toolbar,grid);
+        const update=()=>{count.textContent=selected.size+' seleccionados · '+clinicalSize([...selected.values()].reduce((n,x)=>n+x.size,0));batch.disabled=!selected.size||state.sending||state.saving_video||state.benchmarking;};
+        for(const item of main){
+          const row=cell('article','','rp-gallery-card');
+          const thumb=galleryPreview(item.kind==='image'?item.token:item.preview_token,item.kind==='image'?'IMAGEN':'▶ VIDEO');
+          const mark=document.createElement('input');mark.type='checkbox';mark.disabled=!item.supported||!item.token;mark.setAttribute('aria-label','Seleccionar '+item.name);
+          mark.onchange=()=>{if(mark.checked)selected.set(item.token,item);else selected.delete(item.token);row.classList.toggle('is-selected',mark.checked);update();};
+          thumb.append(mark);row.append(thumb);
           const info=cell('div','','rp-clinical-info');
           const label=cell('div','');
-          label.append(cell('strong',item.name),cell('small',item.drive+' '+item.folder+' · '+(item.size/1048576).toFixed(1)+' MiB · '+new Date(item.modified).toLocaleString('es-EC')));
+          label.append(cell('strong',item.kind==='image'?'Fotografía clínica':'Grabación de video'),cell('small',clinicalDate(item.modified)+' · '+clinicalSize(item.size)),cell('small',item.name,'rp-gallery-filename'));
           if(item.size>550*1048576)label.append(cell('small','Archivo local permitido · supera 550 MiB para WhatsApp','rp-clinical-warning'));
           info.append(label);row.append(info);
           const actions=cell('div','','rp-clinical-actions');
           if(item.supported&&item.token){
-            addButton(actions,item.needs_conversion?'Preparar MP4 e importar':'Importar al paciente',()=>{
+            if(item.kind==='image'||item.preview_token)addButton(actions,'Ver imagen',()=>{if(state.pid!==pid)return;window.open('/api/clinical-videos/usb/preview/'+encodeURIComponent(item.kind==='image'?item.token:item.preview_token),'_blank','noopener,noreferrer');});
+            addButton(actions,item.needs_conversion?'Preparar MP4 e importar':'Importar',()=>{
               if(state.pid!==pid||!status.isConnected)return;
               if(item.kind==='image')saveImages([{name:item.name,size:item.size,usb_token:item.token}]);
               else saveVideo({files:[{name:item.name,size:item.size,usb_token:item.token}]});
@@ -331,7 +383,7 @@
           }else{
             actions.append(cell('small','Formato o tamaño no admitido; para convertir instala FFmpeg en Herramientas técnicas','rp-clinical-warning'));
           }
-          row.append(actions);list.append(row);
+          row.append(actions);grid.append(row);
         }
       }catch(e){signature=null;status.textContent='No se pudo detectar el USB. Actualiza o usa el selector manual.';list.replaceChildren();}
       finally{running=false;refresh.disabled=false;}
@@ -345,13 +397,15 @@
     host.replaceChildren();
     const docs=Array.isArray(data.documents)?data.documents:[];
     const archived=Array.isArray(data.videos)?data.videos:state.videos;
+    const images=Array.isArray(data.images)?data.images:state.images||[];
+    host.classList.add('rp-clinical-gallery');
     const hero=document.createElement('header');hero.className='rp-clinical-hero';
     const heading=document.createElement('div');heading.className='rp-clinical-hero-title';
     heading.append(cell('span','ARCHIVO CLÍNICO · DOCUMENTOS Y VIDEOS','rp-clinical-eyebrow'),
       cell('h2',state.name||'Paciente'),cell('p','Archivos vinculados a esta ficha, organizados para consulta y entrega privada.','rp-clinical-help'));
     hero.append(heading);
     const metrics=document.createElement('div');metrics.className='rp-clinical-metrics';
-    metrics.append(cell('strong',data.ok?docs.length+' documentos':'— documentos'),cell('strong',data.ok?archived.length+' videos':'— videos'));
+    metrics.append(cell('strong',data.ok?docs.length+' documentos':'— documentos'),cell('strong',data.ok?archived.length+' videos':'— videos'),cell('strong',data.ok?images.length+' imágenes':'— imágenes'));
     hero.append(metrics);host.append(hero);
     if(!data.ok){
       host.append(cell('p',data.error||'No se pudo consultar la ficha clínica.','rp-clinical-error'));
@@ -366,17 +420,24 @@
       'Envíos al paciente pendientes de activación local y verificación de plantillas Meta. La consulta y el archivo local siguen disponibles.',
       'rp-clinical-status '+(data.ready_document&&data.ready_video?'is-ready':'is-pending'));
     host.append(status);
+    const tabs=cell('nav','','rp-gallery-tabs');tabs.setAttribute('aria-label','Archivos clínicos');host.append(tabs);
+    const panels={usb:cell('section','','rp-gallery-panel'),studies:cell('section','','rp-gallery-panel'),deliveries:cell('section','','rp-gallery-panel')};
+    const tabButtons={};
+    function showTab(key){clinicalTab=key;for(const [id,panel] of Object.entries(panels)){panel.hidden=id!==key;tabButtons[id].classList.toggle('is-active',id===key);tabButtons[id].setAttribute('aria-pressed',String(id===key));}}
+    for(const [key,label] of [['usb','USB detectado'],['studies','Estudios del paciente'],['deliveries','Entregas']])tabButtons[key]=addButton(tabs,label,()=>showTab(key));
+    host.append(...Object.values(panels));
     const receiptRefresh=cell('div','','rp-clinical-actions');
     addButton(receiptRefresh,'Actualizar estados de WhatsApp',()=>load(state.pid,state.phone,state.name,true),state.sending||state.saving_video||state.benchmarking);
-    host.append(receiptRefresh);
+    panels.deliveries.append(receiptRefresh);
     const docSection=clinicalSection('Documentos médicos',docs.length,'Recetas, informes y certificados guardados por el doctor');
     if(!docs.length)docSection.append(cell('p','Todavía no hay documentos médicos en esta ficha.','rp-clinical-empty'));
+    const docGrid=cell('div','','rp-gallery-grid rp-gallery-docs');docSection.append(docGrid);
     for(const doc of docs){
-      const row=document.createElement('div');row.className='rp-clinical-row';
+      const row=document.createElement('div');row.className='rp-clinical-row rp-gallery-card';
       const info=document.createElement('div');info.className='rp-clinical-info';
       const icon=cell('span','PDF','rp-clinical-file-type');
       const labelBox=document.createElement('div');
-      labelBox.append(cell('strong',doc.label+' · '+state.name),
+      labelBox.append(cell('strong',doc.label),
         cell('small',(doc.date||'Fecha no disponible')+' · Firma electrónica: se comprueba al abrir','rp-clinical-signature-state'));
       labelBox.append(deliveryMark(doc.kind,doc.id));
       info.append(icon,labelBox);row.append(info);
@@ -386,24 +447,28 @@
       view.classList.add('rp-clinical-secondary-button');
       const send=addButton(actions,'Enviar al paciente',()=>sendDoc(doc),!state.ready_document||state.sending);
       send.classList.add('rp-clinical-send-document');
-      row.append(actions);docSection.append(row);
+      row.append(actions);docGrid.append(row);
     }
-    host.append(docSection);
+    const studySection=clinicalSection('Estudios clínicos',new Set([...archived,...images].filter(x=>x.study).map(x=>x.study.id)).size,'Agrupados por fecha y estudio confirmado');
+    const groups=new Map();
+    const groupGrid=(study)=>{if(groups.has(study.id))return groups.get(study.id);const block=cell('article','','rp-gallery-study');const header=cell('div','','rp-gallery-study-head');header.append(cell('strong',study.title+' · '+clinicalDate(study.performed_at)),cell('small','Estudio guardado'));const grid=cell('div','','rp-gallery-grid');block.append(header,grid);studySection.append(block);groups.set(study.id,grid);return grid;};
+    panels.studies.append(studySection);
     const videoSection=clinicalSection('Videocistoscopias',archived.length,'Videos MP4 originales: descarga directa sin pérdida de calidad');
     if(!archived.length)videoSection.append(cell('p','Este paciente aún no tiene videocistoscopias archivadas.','rp-clinical-empty'));
     const studyPid=state.pid;
     const studyChecks=[];
     const imageChecks=[];
-    const images=Array.isArray(data.images)?data.images:[];
     const studyControls=cell('div','','rp-clinical-actions');
+    const videoGrid=cell('div','','rp-gallery-grid');videoSection.append(videoGrid);
     archived.forEach((v,i)=>{
-      const row=document.createElement('div');row.className='rp-clinical-row';
+      const row=document.createElement('div');row.className='rp-clinical-row rp-gallery-card';
+      row.append(galleryPreview(null,'▶ VIDEO ORIGINAL'));
       const info=document.createElement('div');info.className='rp-clinical-info';
       info.append(cell('span','MP4','rp-clinical-file-type is-video'));
       const detail=document.createElement('div');
       const stamp=String(v.recorded_at||'').slice(0,16).replace('T',' ');
       const mb=(Number(v.size_bytes||0)/1048576).toFixed(1);
-      detail.append(cell('strong','Videocistoscopia '+(archived.length-i)+' · '+state.name),
+      detail.append(cell('strong','Videocistoscopia '+(archived.length-i)),
         cell('small',(stamp||'Sin fecha')+' · '+mb+' MiB · '+(v.backup?'Con respaldo':'Respaldo pendiente')));
       if(v.study){detail.append(cell('small','Estudio: '+v.study.title+' · '+String(v.study.performed_at||'').slice(0,10)));}
       else{const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Seleccionar video para estudio');studyChecks.push({check,id:v.id});info.append(check);}
@@ -415,19 +480,22 @@
       const send=addButton(actions,'Enviar MP4 al paciente',()=>sendArchivedVideoPatient(v),
         !state.ready_video||state.sending||state.saving_video||state.benchmarking);
       send.classList.add('rp-clinical-send-video-patient');
-      row.append(actions);videoSection.append(row);
+      row.append(actions);(v.study?groupGrid(v.study):videoGrid).append(row);
     });
     const imageSection=clinicalSection('Imágenes clínicas',images.length,'Fotografías originales del grabador');
+    const imageGrid=cell('div','','rp-gallery-grid');imageSection.append(imageGrid);
     for(const image of images){
-      const row=cell('div','','rp-clinical-row'), info=cell('div','','rp-clinical-info');
+      const row=cell('div','','rp-clinical-row rp-gallery-card'), info=cell('div','','rp-clinical-info');
+      const thumb=galleryPreview(null,'FOTOGRAFÍA');const preview=addButton(thumb,'Cargar vista previa',()=>{if(state.pid!==studyPid)return;const img=document.createElement('img');img.alt='Fotografía clínica';img.loading='lazy';img.src='/api/clinical-videos/patients/'+studyPid+'/image/'+safeId(image.id);img.onerror=()=>{img.remove();preview.hidden=false;};thumb.prepend(img);preview.hidden=true;});row.append(thumb);
       if(!image.study){const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Seleccionar fotografía');imageChecks.push({check,id:image.id});info.append(check);}
       info.append(cell('strong','Fotografía · '+String(image.recorded_at||'').slice(0,16).replace('T',' ')));
       if(image.study)info.append(cell('small','Estudio: '+image.study.title));
       const actions=cell('div','','rp-clinical-actions');
       addButton(actions,'Ver imagen',()=>{if(state.pid!==studyPid)return;window.open('/api/clinical-videos/patients/'+studyPid+'/image/'+safeId(image.id),'_blank','noopener,noreferrer');});
-      row.append(info,actions);imageSection.append(row);
+      row.append(info,actions);(image.study?groupGrid(image.study):imageGrid).append(row);
     }
-    host.append(imageSection);
+    if(!groups.size)studySection.append(cell('p','Todavía no hay estudios agrupados. Selecciona archivos guardados para crear uno.','rp-clinical-help'));
+    panels.studies.append(videoSection,imageSection,docSection);
     if(studyChecks.length||imageChecks.length){
       const kind=document.createElement('select');
       for(const [value,label] of [['cistoscopia','Cistoscopia'],['ecografia','Ecografía'],['otro','Otro estudio']]){
@@ -457,7 +525,7 @@
         }catch(e){notice(String(e.message||'No se pudo crear el estudio'),'error');}
         finally{group.disabled=false;}
       });
-      videoSection.append(studyControls);
+      studyControls.classList.add('rp-gallery-toolbar');studySection.after(studyControls);
     }
     const upload=document.createElement('details');upload.className='rp-clinical-tools';
     upload.append(cell('summary','＋ Agregar videos e imágenes desde USB'));
@@ -477,8 +545,11 @@
     photos.setAttribute('aria-label','Seleccionar imágenes');
     uploadBody.append(cell('p','Importar fotografías JPG, PNG o BMP','rp-clinical-help'),photos);
     addButton(uploadBody,'Guardar imágenes',()=>saveImages(Array.from(photos.files||[])),state.sending||state.saving_video||state.benchmarking);
-    upload.append(uploadBody);videoSection.append(upload);
-    host.append(videoSection);
+    upload.append(uploadBody);upload.open=true;panels.usb.append(upload);
+    const deliveryList=clinicalSection('Registro de entregas individuales',Array.isArray(state.delivery_history)?state.delivery_history.length:0,'Estado confirmado por WhatsApp, cuando está disponible');
+    for(const item of (Array.isArray(state.delivery_history)?state.delivery_history:[])){const card=cell('div','','rp-clinical-row rp-gallery-card');card.append(cell('strong',item.kind==='video'?'Video':item.kind==='receta'?'Receta':item.kind==='informe'?'Informe':'Documento'),deliveryMark(item.kind,item.id));deliveryList.append(card);}
+    panels.deliveries.append(deliveryList,cell('p','La entrega conjunta por portal está en preparación. Los envíos individuales continúan disponibles en Estudios del paciente.','rp-clinical-help'));
+    showTab(clinicalTab);
     const foot=cell('p','Los enlaces de entrega duran 7 días y pueden abrirse por quien los reciba. La subida comprueba el espacio del bucket: 8 GB para videos, 9 GB para otras copias. Los originales permanecen en Historia Clínica. Nunca compartas un archivo sin verificar el número y la autorización del paciente.','rp-clinical-footnote');
     host.append(foot);
     const maintenance=document.createElement('details');maintenance.className='rp-clinical-maintenance';
@@ -519,6 +590,7 @@
   }
   async function load(pid,phone,name,refresh=false){
     const root=container();if(!root)return;
+    if(state.pid!==Number(pid)){clinicalTab='usb';state.images=[];}
     state.pid=Number(pid);state.phone=String(phone||'');state.name=String(name||'');
     root.replaceChildren(cell('p','Consultando documentos de Historia Clínica...','rp-clinical-help'));
     let status={ready_test:false,test_missing:[]};
@@ -526,7 +598,7 @@
     try{
       const data=await api('/api/clinical-delivery/patients/'+state.pid+'/documents'+(refresh?'?refresh=true':''));
       if(!container()||state.pid!==Number(pid))return;
-      Object.assign(state,{delivery_history:data.delivery_history??null,documents:data.documents||[],videos:data.videos||[],ready_document:!!data.ready_document,ready_video:!!data.ready_video,ready_r2:!!data.ready_r2,ready_test:!!status.ready_test,test_missing:status.test_missing||[]});
+      Object.assign(state,{delivery_history:data.delivery_history??null,documents:data.documents||[],videos:data.videos||[],images:data.images||[],ready_document:!!data.ready_document,ready_video:!!data.ready_video,ready_r2:!!data.ready_r2,ready_test:!!status.ready_test,test_missing:status.test_missing||[]});
       draw({...status,...data});
     }catch(e){
       draw({...status,ok:false,error:e.message||'Historia no está disponible'});
@@ -1059,7 +1131,7 @@
   }
   async function saveImages(selected){
     if(state.saving_video||state.sending||state.benchmarking)return;
-    if(!selected.length||selected.length>100||selected.some(f=>!/\.(jpg|jpeg|png|bmp)$/i.test(f.name)||f.size<16||f.size>25*1048576)){
+    if(!selected.length||selected.length>100||selected.some(f=>/_ths\.jpe?g$/i.test(f.name)||!/\.(jpg|jpeg|png|bmp)$/i.test(f.name)||f.size<16||f.size>25*1048576)){
       notice('Selecciona hasta 100 fotografías JPG, PNG o BMP de máximo 25 MiB.','error');return;
     }
     const pid=state.pid,phone=state.phone,name=state.name;

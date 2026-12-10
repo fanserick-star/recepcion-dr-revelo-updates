@@ -1574,3 +1574,30 @@ button{border:1px solid transparent}.primary{background:linear-gradient(135deg,#
     grid-template-columns:94px repeat(4,minmax(205px,1fr))!important;
   }
 }
+
+/* Archivos clínicos 5.0.48: galería limitada al módulo de la ficha. */
+.rp-clinical-gallery .rp-gallery-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.rp-clinical-gallery .rp-gallery-tabs button{border:1px solid #cbdde6;background:#f7fafc;color:#24516a;border-radius:10px;min-height:42px;font-weight:650;padding:8px}
+.rp-clinical-gallery .rp-gallery-tabs button.is-active{background:#d6eaf2;border-color:#36849c;box-shadow:inset 0 -3px #18728b;color:#123b50}
+.rp-clinical-gallery .rp-gallery-panel[hidden]{display:none!important}
+.rp-clinical-gallery .rp-gallery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px;margin:10px 0;align-items:start}
+.rp-clinical-gallery .rp-gallery-card{min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:10px;border:1px solid #d3e2ea;border-radius:13px;padding:11px;background:#fff;box-shadow:0 2px 8px #123c5010;overflow:hidden;margin:0}
+.rp-clinical-gallery .rp-gallery-card.is-selected{border:2px solid #08748a;background:#f0f9fb;padding:10px}
+.rp-clinical-gallery .rp-gallery-card .rp-clinical-info{width:100%;min-width:0;align-items:flex-start}
+.rp-clinical-gallery .rp-gallery-card strong,.rp-clinical-gallery .rp-gallery-card small{overflow-wrap:anywhere}
+.rp-clinical-gallery .rp-gallery-card .rp-clinical-actions{display:flex;flex-wrap:wrap;gap:6px;margin:0;justify-content:flex-start}
+.rp-clinical-gallery .rp-gallery-card .rp-clinical-actions button{flex:1 1 auto;font-size:12px;padding:7px 10px;border-radius:8px;min-height:34px}
+.rp-clinical-gallery .rp-gallery-thumb{position:relative;aspect-ratio:16/9;display:grid;place-items:center;overflow:hidden;border-radius:9px;background:linear-gradient(135deg,#15394c,#2b677a);color:white;font-size:12px;font-weight:700;isolation:isolate}
+.rp-clinical-gallery .rp-gallery-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0c202b;z-index:-1}
+.rp-clinical-gallery .rp-gallery-thumb:has(img){color:transparent}
+.rp-clinical-gallery .rp-gallery-thumb input[type=checkbox]{position:absolute;top:8px;left:8px;width:22px;height:22px;accent-color:#08748a;cursor:pointer}
+.rp-clinical-gallery .rp-gallery-thumb button{font-size:12px;position:absolute;bottom:8px;padding:6px 10px}
+.rp-clinical-gallery .rp-gallery-filename{font-size:11px;color:#6b8190;word-break:break-all}
+.rp-clinical-gallery .rp-gallery-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 12px;background:#e9f3f7;border:1px solid #cce1eb;border-radius:10px;margin:10px 0}
+.rp-clinical-gallery .rp-gallery-toolbar strong{margin-right:auto;color:#1a536a}
+.rp-clinical-gallery .rp-gallery-study{border:1px solid #c8dce7;border-radius:12px;padding:10px;background:#f6fafc;margin:10px 0}
+.rp-clinical-gallery .rp-gallery-study-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px;border-radius:8px;background:#deedf4;color:#153d53}
+.rp-clinical-gallery .rp-gallery-study-head small{color:#306378}
+.rp-clinical-gallery .rp-gallery-docs .rp-clinical-file-type{font-size:14px;min-width:44px}
+.rp-clinical-gallery .rp-clinical-usb-list{display:block;max-height:none;overflow:visible}
+@media(max-width:800px){.rp-clinical-gallery .rp-gallery-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr))}.rp-clinical-gallery .rp-gallery-tabs button{font-size:12px}}

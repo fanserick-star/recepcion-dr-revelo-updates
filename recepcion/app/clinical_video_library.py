@@ -318,6 +318,8 @@ async def _import_image(pid, stream, filename, recorded_at, db):
     clinical_id,_,conn = _linked_patient(pid)
     conn.close()
     ext = Path(filename).suffix.lower()
+    if _usb_thumbnail_name(filename):
+        raise core.HTTPException(415,"La miniatura del grabador no es una fotografía clínica")
     if ext not in _IMAGE_TYPES:
         raise core.HTTPException(415,"Formato de imagen no admitido")
     STORE.mkdir(parents=True,exist_ok=True)
@@ -506,6 +508,30 @@ def _usb_regular(path, root):
     return info
 
 
+def _usb_thumbnail_name(name):
+    return bool(re.search(r"_ths\.jpe?g$",str(name),re.IGNORECASE))
+
+def _pair_usb_thumbnails(found):
+    """Only exact same drive, directory and stem; never infer clinical sessions."""
+    previews = {}
+    visible = []
+    technical = 0
+    for item in found:
+        name = str(item["name"])
+        if _usb_thumbnail_name(name):
+            technical += 1
+            if item.get("token") and item.get("supported") and item["size"] <= 2*1024*1024:
+                key = (item["drive"],item["folder"],re.sub(r"_ths\.jpe?g$","",name,flags=re.I).casefold())
+                previews[key] = item["token"]
+        else:
+            visible.append(item)
+    for item in visible:
+        if item["kind"]=="video":
+            key = (item["drive"],item["folder"],Path(item["name"]).stem.casefold())
+            if key in previews:
+                item["preview_token"]=previews[key]
+    return visible,technical
+
 @app.get("/api/clinical-videos/usb/recordings")
 def reception_usb_recordings(request: Request, user=core.Depends(core.current_user)):
     _require_reception_loopback(request)
@@ -572,8 +598,35 @@ def reception_usb_recordings(request: Request, user=core.Depends(core.current_us
         while len(_USB_SELECTIONS)>1800:
             _USB_SELECTIONS.pop(next(iter(_USB_SELECTIONS)))
     found.sort(key=lambda row:row["modified"],reverse=True)
-    return {"ok":True,"drives":roots,"recordings":found,"truncated":truncated}
+    visible,technical = _pair_usb_thumbnails(found)
+    return {"ok":True,"drives":roots,"recordings":visible,"technical_thumbnails":technical,"truncated":truncated}
 
+
+@app.get("/api/clinical-videos/usb/preview/{token}")
+def reception_usb_preview(token:str,request:Request,user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    with _USB_LOCK:
+        item=_USB_SELECTIONS.get(token)
+    if not item or item[4] <= time.monotonic():
+        raise core.HTTPException(404,"Vista previa caducada")
+    root,path,size,mtime,_=item
+    if root not in _usb_roots() or not 16<=size<=25*1024*1024:
+        raise core.HTTPException(404,"Vista previa no disponible")
+    ext=Path(path).suffix.lower()
+    if ext not in _IMAGE_TYPES:
+        raise core.HTTPException(415,"Solo se permiten vistas previas de imágenes")
+    try:
+        info=_usb_regular(path,root)
+        if info.st_size!=size or info.st_mtime_ns!=mtime:
+            raise OSError("Archivo cambiado")
+        with open(path,"rb") as source:
+            data=source.read(size+1)
+            info=os.fstat(source.fileno())
+        if len(data)!=size or info.st_mtime_ns!=mtime or not _image_magic(ext,data[:32]):
+            raise OSError("Imagen no válida")
+    except OSError:
+        raise core.HTTPException(409,"Actualiza la memoria USB") from None
+    return Response(data,media_type=_IMAGE_TYPES[ext],headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
 
 class _UsbImportStream:
     headers = {"content-type":"video/mp4"}
@@ -601,6 +654,8 @@ async def reception_import_usb(pid:int, token:str, request:Request,
     if not item or item[4] < time.monotonic():
         raise core.HTTPException(409,"Actualiza la lista de grabaciones USB")
     root,path,size,mtime,_ = item
+    if _usb_thumbnail_name(Path(path).name):
+        raise core.HTTPException(415,"Miniatura técnica: solo sirve como vista previa")
     if root not in _usb_roots():
         raise core.HTTPException(409,"La memoria USB fue retirada")
     try:
