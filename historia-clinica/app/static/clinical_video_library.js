@@ -264,7 +264,7 @@
       .normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     if(!term)return true;
     const raw=String(item.recorded_at||'');
-    const searchable=('videocistoscopia video grabacion '+raw+' '+videoDate(item))
+    const searchable=('videocistoscopia video grabacion '+(item.study?.title||'')+' '+raw+' '+videoDate(item))
       .normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     return searchable.includes(term);
   }
@@ -290,7 +290,7 @@
     if(found)clock.textContent=found[1];
     heading.append(date,clock);
     const origin=document.createElement('small');
-    origin.textContent='Videocistoscopía · Archivo de Recepción';
+    origin.textContent=item.study?'Estudio clínico · Archivo de Recepción':'Videocistoscopía · Archivo de Recepción';
     const body=document.createElement('div');
     body.className='cp-video-timeline-body';
     const thumb=document.createElement('div');
@@ -306,10 +306,10 @@
     const info=document.createElement('div');
     info.className='cp-video-timeline-info';
     const title=document.createElement('strong');
-    title.textContent='Grabación de cistoscopía';
+    title.textContent=item.study?'Estudio de '+item.study.title:'Grabación de cistoscopía';
     const meta=document.createElement('small');
     const mb=(Math.max(0,Number(item.size_bytes)||0)/1048576).toFixed(1);
-    meta.textContent=mb+' MB · Video original disponible en Recepción (LAN)';
+    meta.textContent=item.studyCount?item.studyCount+' video(s) · Abrir biblioteca del paciente (LAN)':mb+' MB · Video original disponible en Recepción (LAN)';
     info.append(title,meta);
     // Toda la tarjeta se comporta como botón accesible, sin controles
     // anidados ni llamadas adicionales al catálogo de Recepción.
@@ -340,7 +340,15 @@
 
   function renderTimeline(videos){
     if(!timeline)return;
-    const shown=videos.filter(visibleInSearch);
+    const grouped=new Map(), timelineItems=[];
+    for(const item of videos){
+      if(!item.study){timelineItems.push(item);continue;}
+      const existing=grouped.get(item.study.id);
+      if(existing){existing.studyCount++;continue;}
+      const representative={...item,recorded_at:item.study.performed_at||item.recorded_at,studyCount:1};
+      grouped.set(item.study.id,representative);timelineItems.push(representative);
+    }
+    const shown=timelineItems.filter(visibleInSearch);
     let wrapper=timeline.querySelector('.cp-flat-history');
     let root=wrapper?.querySelector('.cp-history-content');
     const empty=timeline.querySelector(':scope > .empty');
