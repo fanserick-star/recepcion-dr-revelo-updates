@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.44",
-  "app_version": "5.0.44",
-  "runtime_version": "5.0.44",
+  "version": "5.0.45",
+  "app_version": "5.0.45",
+  "runtime_version": "5.0.45",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -117,7 +117,8 @@
     "static/reception_home_reference_504.js",
     "static/reception_new_attention_507.css",
     "static/reception_new_attention_507.js",
-    "dr-revelo-tv.apk"
+    "dr-revelo-tv.apk",
+    "clinical_study_index.py"
   ],
   "installation_prerequisites": [],
   "copy": [
@@ -236,11 +237,12 @@
     "static/reception_home_reference_504.js",
     "static/reception_new_attention_507.css",
     "static/reception_new_attention_507.js",
-    "dr-revelo-tv.apk"
+    "dr-revelo-tv.apk",
+    "clinical_study_index.py"
   ],
   "notes": {
-    "purpose": "ClearClick USB: prioridad carpeta video, fecha del archivo y validación MP4; protección de capacidad R2 antes de subidas.",
-    "previous_version": "5.0.43",
+    "purpose": "Agrupación explícita de videocistoscopias archivadas por estudio clínico; consulta LAN.",
+    "previous_version": "5.0.44",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -906,7 +908,10 @@
     "clinical_r2_video_budget_bytes": 8000000000,
     "clinical_r2_bucket_budget_bytes": 9000000000,
     "clinical_r2_read_only_capacity_check": true,
-    "clinical_usb_finalized_mp4_check": true
+    "clinical_usb_finalized_mp4_check": true,
+    "clinical_study_video_grouping": true,
+    "clinical_study_images": false,
+    "clinical_study_patient_portal": false
   },
   "channel": "launcher-v1-stable"
 }
