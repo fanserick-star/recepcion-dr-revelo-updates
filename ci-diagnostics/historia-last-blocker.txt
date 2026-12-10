@@ -1,4 +1,4 @@
-source_sha=fa3fb41ab90e2b2344b8a8b6b11675407d49b09d
+source_sha=db19dd871a831ac80a08288760274fa793f950a8
 workflow=historia
-failed_command=python tools/test_reception_clinical_delivery_4858.py
+failed_command=python tools/test_historia_videocystoscopy_viewer_1441.py
 
