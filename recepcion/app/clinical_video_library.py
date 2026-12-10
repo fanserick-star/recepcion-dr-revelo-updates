@@ -56,6 +56,13 @@ def _db():
     )""")
     db.execute("CREATE INDEX IF NOT EXISTS ix_videos_clinical ON videos(clinical_patient_id,recorded_at DESC)")
     studies.init_schema(db)
+    db.execute("""CREATE TABLE IF NOT EXISTS clinical_images(
+        id TEXT PRIMARY KEY, clinical_patient_id TEXT NOT NULL,
+        stored_name TEXT NOT NULL UNIQUE, sha256 TEXT NOT NULL,
+        size_bytes INTEGER NOT NULL, recorded_at TEXT NOT NULL,
+        study_id TEXT, UNIQUE(clinical_patient_id,sha256)
+    )""")
+    db.execute("CREATE INDEX IF NOT EXISTS ix_images_patient ON clinical_images(clinical_patient_id,recorded_at)")
     db.commit()
     try:
         with db:
@@ -262,6 +269,113 @@ async def import_video(pid: int, request: Request, filename: str = "Videocistosc
     finally:
         Path(part_name).unlink(missing_ok=True)
 
+_IMAGE_TYPES = {".jpg":"image/jpeg", ".jpeg":"image/jpeg", ".png":"image/png", ".bmp":"image/bmp"}
+MAX_IMAGE = 25 * 1024 * 1024
+
+def _image_file(row):
+    name = str(row["stored_name"])
+    if not re.fullmatch(r"[0-9a-f]{32}\.(jpg|jpeg|png|bmp)", name):
+        raise FileNotFoundError("Imagen inválida")
+    path = (STORE / name).resolve()
+    if not path.is_relative_to(STORE.resolve()) or not path.is_file() or path.stat().st_size != row["size_bytes"]:
+        raise FileNotFoundError("Imagen original no disponible")
+    return path, _IMAGE_TYPES[path.suffix]
+
+def _image_row(image_id, clinical_id):
+    with _db() as db:
+        row = db.execute("SELECT * FROM clinical_images WHERE id=? AND clinical_patient_id=?", (image_id, clinical_id)).fetchone()
+    if not row:
+        raise core.HTTPException(404,"Imagen no disponible en esta ficha")
+    return row
+
+def _image_records(clinical_id):
+    with _db() as db:
+        rows = db.execute("""SELECT i.*,s.study_type,s.performed_at FROM clinical_images i
+            LEFT JOIN clinical_studies s ON s.id=i.study_id AND s.clinical_patient_id=i.clinical_patient_id
+            WHERE i.clinical_patient_id=? ORDER BY i.recorded_at DESC LIMIT 300""", (clinical_id,)).fetchall()
+    out = []
+    for row in rows:
+        try:
+            _image_file(row)
+        except OSError:
+            continue
+        item = {"id":row["id"],"recorded_at":row["recorded_at"],"size_bytes":row["size_bytes"],"backup":_has_backup(row)}
+        if row["study_type"]:
+            item["study"] = {"id":row["study_id"],"title":studies.STUDY_TYPES[row["study_type"]],"performed_at":row["performed_at"]}
+        out.append(item)
+    return out
+
+def _image_magic(ext, header):
+    if ext in (".jpg",".jpeg"):
+        return header.startswith(b"\xff\xd8\xff")
+    if ext == ".png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    return ext == ".bmp" and header.startswith(b"BM")
+
+async def _import_image(pid, stream, filename, recorded_at, db):
+    from clinical_delivery import _linked_patient, _patient
+    _patient(db,pid)
+    clinical_id,_,conn = _linked_patient(pid)
+    conn.close()
+    ext = Path(filename).suffix.lower()
+    if ext not in _IMAGE_TYPES:
+        raise core.HTTPException(415,"Formato de imagen no admitido")
+    STORE.mkdir(parents=True,exist_ok=True)
+    fd,tmp = tempfile.mkstemp(prefix=".image-",suffix=".part",dir=STORE)
+    digest = hashlib.sha256()
+    total = 0
+    try:
+        with os.fdopen(fd,"wb") as out:
+            async for piece in stream.stream():
+                total += len(piece)
+                if total > MAX_IMAGE:
+                    raise core.HTTPException(413,"Imagen superior a 25 MiB")
+                out.write(piece)
+                digest.update(piece)
+            out.flush()
+            os.fsync(out.fileno())
+        with open(tmp,"rb") as probe:
+            if total < 16 or not _image_magic(ext,probe.read(32)):
+                raise core.HTTPException(415,"La imagen no corresponde al formato indicado")
+        sha = digest.hexdigest()
+        with _db() as index:
+            index.execute("BEGIN IMMEDIATE")
+            old = index.execute("SELECT * FROM clinical_images WHERE clinical_patient_id=? AND sha256=?", (clinical_id,sha)).fetchone()
+            if old:
+                return {"ok":True,"duplicate":True,"image":{"id":old["id"]}}
+            image_id, stored = secrets.token_hex(16), secrets.token_hex(16)+ext
+            dest = STORE / stored
+            os.replace(tmp,dest)
+            try:
+                index.execute("INSERT INTO clinical_images(id,clinical_patient_id,stored_name,sha256,size_bytes,recorded_at) VALUES(?,?,?,?,?,?)",
+                    (image_id,clinical_id,stored,sha,total,recorded_at))
+                index.commit()
+            except Exception:
+                dest.unlink(missing_ok=True)
+                raise
+            row = index.execute("SELECT * FROM clinical_images WHERE id=?",(image_id,)).fetchone()
+        return {"ok":True,"duplicate":False,"image":{"id":image_id},"backup":_backup_copy(row,dest)}
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+@app.post("/api/clinical-videos/patients/{pid}/import-image")
+async def import_image(pid:int,request:Request,filename:str,db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    return await _import_image(pid,request,filename,datetime.now(timezone.utc).isoformat(),db)
+
+@app.get("/api/clinical-videos/patients/{pid}/image/{image_id}")
+def reception_image(pid:int,image_id:str,request:Request,db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    from clinical_delivery import _linked_patient,_patient
+    _patient(db,pid)
+    clinical_id,_,conn = _linked_patient(pid)
+    conn.close()
+    try:
+        source,mime = _image_file(_image_row(image_id,clinical_id))
+    except OSError:
+        raise core.HTTPException(503,"Imagen original no disponible") from None
+    return FileResponse(source,media_type=mime,content_disposition_type="inline",headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+
 @app.get("/api/clinical-videos/patients/{pid}")
 def video_list(pid: int, db=core.Depends(core.get_db), user=core.Depends(core.current_user)):
     from clinical_delivery import _linked_patient, _patient
@@ -279,27 +393,40 @@ def create_video_study(pid: int, payload: dict, request: Request,
     _patient(db, pid)
     clinical_id, _, conn = _linked_patient(pid)
     conn.close()
-    ids = payload.get("video_ids")
-    if not isinstance(ids, list) or not 1 <= len(ids) <= 20 or any(
-            not isinstance(v, str) or not _UUID.fullmatch(v) for v in ids):
+    ids = payload.get("video_ids", [])
+    image_ids = payload.get("image_ids", [])
+    if not isinstance(ids,list) or not isinstance(image_ids,list) or len(ids)>20 or len(image_ids)>100 or not (ids or image_ids) or any(
+            not isinstance(v, str) or not _UUID.fullmatch(v) for v in ids+image_ids):
         raise core.HTTPException(400, "Selecciona entre 1 y 20 videos de esta ficha")
-    if len(set(ids)) != len(ids):
+    if len(set(ids)) != len(ids) or len(set(image_ids)) != len(image_ids):
         raise core.HTTPException(400, "Selección repetida")
     try:
         with _db() as index:
             index.execute("BEGIN IMMEDIATE")
-            sid = studies.create_study(index, clinical_id, payload.get("type"),
-                                       payload.get("performed_at"))
+            sid = payload.get("study_id")
+            if sid:
+                if not isinstance(sid,str) or not _UUID.fullmatch(sid) or not index.execute("SELECT 1 FROM clinical_studies WHERE id=? AND clinical_patient_id=?",(sid,clinical_id)).fetchone():
+                    raise ValueError("Estudio ajeno")
+            else:
+                sid = studies.create_study(index, clinical_id, payload.get("type"),payload.get("performed_at"))
             for vid in ids:
                 studies.attach_video(index, clinical_id, sid, vid)
+            for image_id in image_ids:
+                changed = index.execute("UPDATE clinical_images SET study_id=? WHERE id=? AND clinical_patient_id=? AND (study_id IS NULL OR study_id=?)",(sid,image_id,clinical_id,sid))
+                if changed.rowcount != 1:
+                    raise ValueError("Imagen no pertenece a la ficha o ya agrupada")
     except (ValueError, TypeError, AttributeError):
         raise core.HTTPException(409, "Fecha, tipo o selección inválidos; no se creó ningún estudio") from None
     # Keep the independent backup index current after grouping; originals
     # are immutable. If backup fails the local study remains available.
     backup = False
     try:
-        row = _row_by_id(ids[0], clinical_id)
-        backup = _backup_copy(row, _local_file(row))
+        if ids:
+            row = _row_by_id(ids[0], clinical_id)
+            backup = _backup_copy(row, _local_file(row))
+        else:
+            row = _image_row(image_ids[0],clinical_id)
+            backup = _backup_copy(row,_image_file(row)[0])
     except (OSError, ValueError, core.HTTPException):
         pass
     return {"ok": True, "study_id": sid, "backup": backup}
@@ -418,17 +545,18 @@ def reception_usb_recordings(request: Request, user=core.Depends(core.current_us
                                     stack.append(Path(entry.path))
                                 continue
                             ext = Path(entry.name).suffix.lower()
-                            if not _usb_stat.S_ISREG(info.st_mode) or ext not in _USB_FORMATS:
+                            if not _usb_stat.S_ISREG(info.st_mode) or ext not in _USB_FORMATS and ext not in _IMAGE_TYPES:
                                 continue
                             token = secrets.token_urlsafe(24)
-                            ready = (ext == ".mp4" or can_convert) and 1024 <= info.st_size <= MAX_VIDEO
+                            is_image = ext in _IMAGE_TYPES
+                            ready = (16 <= info.st_size <= MAX_IMAGE) if is_image else (ext == ".mp4" or can_convert) and 1024 <= info.st_size <= MAX_VIDEO
                             if ready:
                                 tokens[token] = (root, entry.path, info.st_size, info.st_mtime_ns, time.monotonic()+3600)
                             found.append({"token":token if ready else None, "name":entry.name,
                                 "folder":str(Path(entry.path).parent.relative_to(Path(root))),
                                 "drive":root,"size":info.st_size,
                                 "modified":datetime.fromtimestamp(info.st_mtime,timezone.utc).isoformat(),
-                                "supported":ready,"needs_conversion":ext != ".mp4"})
+                                "supported":ready,"kind":"image" if is_image else "video","needs_conversion":not is_image and ext != ".mp4"})
                         except OSError:
                             continue
             except OSError:
@@ -486,6 +614,8 @@ async def reception_import_usb(pid:int, token:str, request:Request,
         info = os.fstat(source.fileno())
         if info.st_size != size or info.st_mtime_ns != mtime:
             raise core.HTTPException(409,"El archivo cambió; actualiza la lista")
+        if Path(path).suffix.lower() in _IMAGE_TYPES:
+            return await _import_image(pid,_UsbImportStream(source,size,mtime),Path(path).name,datetime.fromtimestamp(mtime/1e9,timezone.utc).isoformat(),db)
         if Path(path).suffix.lower() == ".mp4":
             from clinical_delivery import _mp4_atom_details
             STORE.mkdir(parents=True,exist_ok=True)

@@ -2216,8 +2216,8 @@ def delivery_documents(pid:int,refresh:bool=False,db=core.Depends(core.get_db),u
     _patient(db,pid)
     try:
         docs,_,clinical_id=_documents(pid,refresh=refresh)
-        from clinical_video_library import _records
-        return {"ok":True,"documents":docs,"videos":_records(clinical_id),"delivery_history":_patient_file_delivery_history(pid,refresh),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
+        from clinical_video_library import _records, _image_records
+        return {"ok":True,"documents":docs,"images":_image_records(clinical_id),"videos":_records(clinical_id),"delivery_history":_patient_file_delivery_history(pid,refresh),**_setup(),"ffmpeg_available":bool(_faststart_ffmpeg_path())}
     except core.HTTPException:raise
     except Exception:
         return {"ok":False,"documents":[],"error":"No se pudo consultar Historia Clínica; vuelve a intentarlo"}

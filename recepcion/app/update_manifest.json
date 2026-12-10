@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.45",
-  "app_version": "5.0.45",
-  "runtime_version": "5.0.45",
+  "version": "5.0.46",
+  "app_version": "5.0.46",
+  "runtime_version": "5.0.46",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -241,8 +241,8 @@
     "clinical_study_index.py"
   ],
   "notes": {
-    "purpose": "Agrupación explícita de videocistoscopias archivadas por estudio clínico; consulta LAN.",
-    "previous_version": "5.0.44",
+    "purpose": "USB: importación privada de imágenes JPG/PNG/BMP y asociación explícita a estudios; originales preservados.",
+    "previous_version": "5.0.45",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -910,7 +910,7 @@
     "clinical_r2_read_only_capacity_check": true,
     "clinical_usb_finalized_mp4_check": true,
     "clinical_study_video_grouping": true,
-    "clinical_study_images": false,
+    "clinical_study_images": true,
     "clinical_study_patient_portal": false
   },
   "channel": "launcher-v1-stable"

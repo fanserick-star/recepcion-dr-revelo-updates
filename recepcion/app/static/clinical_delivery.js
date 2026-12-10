@@ -298,10 +298,10 @@
         signature=(result.drives||[]).join(', ');
         list.replaceChildren();
         const recordings=result.recordings||[];
-        status.textContent='USB detectado: '+signature+' · '+recordings.length+' grabación(es)'+(result.truncated?' · búsqueda parcial, usa el selector manual si falta alguna.':'');
+        status.textContent='USB detectado: '+signature+' · '+recordings.length+' archivo(s)'+(result.truncated?' · búsqueda parcial, usa el selector manual si falta alguna.':'');
         details.open=true;
         if(recordings.length)list.append(cell('p','ClearClick: detén REC antes de retirar el USB. Verifica el paciente y la fecha; importar no consume Cloudflare.','rp-clinical-help'));
-        if(!recordings.length)list.append(cell('p','No se encontraron videos. Actualiza la búsqueda o elige los archivos manualmente.','rp-clinical-help'));
+        if(!recordings.length)list.append(cell('p','No se encontraron videos ni imágenes. Actualiza la búsqueda o elige los archivos manualmente.','rp-clinical-help'));
         for(const item of recordings){
           const row=cell('div','','rp-clinical-row');
           const info=cell('div','','rp-clinical-info');
@@ -313,7 +313,8 @@
           if(item.supported&&item.token){
             addButton(actions,item.needs_conversion?'Preparar MP4 e importar':'Importar al paciente',()=>{
               if(state.pid!==pid||!status.isConnected)return;
-              saveVideo({files:[{name:item.name,size:item.size,usb_token:item.token}]});
+              if(item.kind==='image')saveImages([{name:item.name,size:item.size,usb_token:item.token}]);
+              else saveVideo({files:[{name:item.name,size:item.size,usb_token:item.token}]});
             },state.sending||state.saving_video||state.benchmarking);
           }else{
             actions.append(cell('small','Formato o tamaño no admitido; para convertir instala FFmpeg en Herramientas técnicas','rp-clinical-warning'));
@@ -380,6 +381,8 @@
     if(!archived.length)videoSection.append(cell('p','Este paciente aún no tiene videocistoscopias archivadas.','rp-clinical-empty'));
     const studyPid=state.pid;
     const studyChecks=[];
+    const imageChecks=[];
+    const images=Array.isArray(data.images)?data.images:[];
     const studyControls=cell('div','','rp-clinical-actions');
     archived.forEach((v,i)=>{
       const row=document.createElement('div');row.className='rp-clinical-row';
@@ -402,7 +405,18 @@
       send.classList.add('rp-clinical-send-video-patient');
       row.append(actions);videoSection.append(row);
     });
-    if(studyChecks.length){
+    const imageSection=clinicalSection('Imágenes clínicas',images.length,'Fotografías originales del grabador');
+    for(const image of images){
+      const row=cell('div','','rp-clinical-row'), info=cell('div','','rp-clinical-info');
+      if(!image.study){const check=document.createElement('input');check.type='checkbox';check.setAttribute('aria-label','Seleccionar fotografía');imageChecks.push({check,id:image.id});info.append(check);}
+      info.append(cell('strong','Fotografía · '+String(image.recorded_at||'').slice(0,16).replace('T',' ')));
+      if(image.study)info.append(cell('small','Estudio: '+image.study.title));
+      const actions=cell('div','','rp-clinical-actions');
+      addButton(actions,'Ver imagen',()=>{if(state.pid!==studyPid)return;window.open('/api/clinical-videos/patients/'+studyPid+'/image/'+safeId(image.id),'_blank','noopener,noreferrer');});
+      row.append(info,actions);imageSection.append(row);
+    }
+    host.append(imageSection);
+    if(studyChecks.length||imageChecks.length){
       const kind=document.createElement('select');
       for(const [value,label] of [['cistoscopia','Cistoscopia'],['ecografia','Ecografía'],['otro','Otro estudio']]){
         const o=cell('option',label);o.value=value;kind.append(o);
@@ -410,17 +424,23 @@
       const date=document.createElement('input');date.type='datetime-local';
       const now=new Date();date.value=new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,16);
       date.setAttribute('aria-label','Fecha y hora del estudio');
-      studyControls.append(kind,date);
-      const group=addButton(studyControls,'Crear estudio con videos seleccionados',async()=>{
+      const existing=document.createElement('select');
+      const blank=cell('option','Nuevo estudio');blank.value='';existing.append(blank);
+      const found=new Map();
+      for(const item of [...archived,...images])if(item.study)found.set(item.study.id,item.study);
+      for(const [sid,s] of found){const o=cell('option',s.title+' · '+String(s.performed_at).slice(0,16));o.value=sid;existing.append(o);}
+      studyControls.append(existing,kind,date);
+      const group=addButton(studyControls,'Guardar archivos seleccionados en estudio',async()=>{
         if(state.pid!==studyPid||state.sending||state.saving_video||state.benchmarking)return;
         const pid=studyPid,name=state.name,phone=state.phone;
         const ids=studyChecks.filter(x=>x.check.checked).map(x=>x.id);
-        if(!ids.length||!date.value){notice('Selecciona videos y fecha del estudio.','error');return;}
-        if(!window.confirm('Agrupar '+ids.length+' video(s) en el estudio de '+name+'?'))return;
+        const imageIds=imageChecks.filter(x=>x.check.checked).map(x=>x.id);
+        if((!ids.length&&!imageIds.length)||!date.value){notice('Selecciona archivos y fecha del estudio.','error');return;}
+        if(!window.confirm('Agrupar '+(ids.length+imageIds.length)+' archivo(s) en el estudio de '+name+'?'))return;
         if(state.pid!==pid)return;
         group.disabled=true;
         try{
-          await api('/api/clinical-videos/patients/'+pid+'/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:kind.value,performed_at:new Date(date.value).toISOString(),video_ids:ids})});
+          await api('/api/clinical-videos/patients/'+pid+'/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:kind.value,performed_at:new Date(date.value).toISOString(),video_ids:ids,image_ids:imageIds,study_id:existing.value||null})});
           if(state.pid===pid){await load(pid,phone,name,true);notice('Estudio creado. Disponible en el historial de Historia.','success');}
         }catch(e){notice(String(e.message||'No se pudo crear el estudio'),'error');}
         finally{group.disabled=false;}
@@ -428,7 +448,7 @@
       videoSection.append(studyControls);
     }
     const upload=document.createElement('details');upload.className='rp-clinical-tools';
-    upload.append(cell('summary','＋ Agregar videocistoscopias desde USB'));
+    upload.append(cell('summary','＋ Agregar videos e imágenes desde USB'));
     const uploadBody=document.createElement('div');uploadBody.className='rp-clinical-tool-content';
     uploadBody.append(cell('p','Guarda archivos MP4 originales en esta PC y en la ficha de Historia Clínica (hasta 20 por lote). No se suben a internet al archivarlos.','rp-clinical-help'));
     const file=document.createElement('input');file.type='file';file.accept='.mp4,video/mp4';
@@ -441,6 +461,10 @@
     monitorUsb(usbStatus,upload,usbList,usbRefresh);
     addButton(uploadBody,'Guardar videos en Recepción',()=>saveVideo(file),
       state.sending||state.saving_video||state.benchmarking);
+    const photos=document.createElement('input');photos.type='file';photos.multiple=true;photos.accept='.jpg,.jpeg,.png,.bmp';
+    photos.setAttribute('aria-label','Seleccionar imágenes');
+    uploadBody.append(cell('p','Importar fotografías JPG, PNG o BMP','rp-clinical-help'),photos);
+    addButton(uploadBody,'Guardar imágenes',()=>saveImages(Array.from(photos.files||[])),state.sending||state.saving_video||state.benchmarking);
     upload.append(uploadBody);videoSection.append(upload);
     host.append(videoSection);
     const foot=cell('p','Los enlaces de entrega duran 7 días y pueden abrirse por quien los reciba. La subida comprueba el espacio del bucket: 8 GB para videos, 9 GB para otras copias. Los originales permanecen en Historia Clínica. Nunca compartas un archivo sin verificar el número y la autorización del paciente.','rp-clinical-footnote');
@@ -1020,6 +1044,27 @@
       panel.style.background='#fff5f2';
       notice(e.message||'Falló el diagnóstico de video','error');
     }finally{state.benchmarking=false;}
+  }
+  async function saveImages(selected){
+    if(state.saving_video||state.sending||state.benchmarking)return;
+    if(!selected.length||selected.length>100||selected.some(f=>!/\.(jpg|jpeg|png|bmp)$/i.test(f.name)||f.size<16||f.size>25*1048576)){
+      notice('Selecciona hasta 100 fotografías JPG, PNG o BMP de máximo 25 MiB.','error');return;
+    }
+    const pid=state.pid,phone=state.phone,name=state.name;
+    if(!await confirmVideoArchive(selected)||state.pid!==pid||state.saving_video||state.sending||state.benchmarking)return;
+    state.saving_video=true;
+    let saved=0,failed=0,duplicates=0;
+    try{
+      for(const photo of selected){
+        if(state.pid!==pid)break;
+        try{
+          const result=photo.usb_token?await api('/api/clinical-videos/patients/'+pid+'/import-usb/'+encodeURIComponent(photo.usb_token),{method:'POST'}):
+            await api('/api/clinical-videos/patients/'+pid+'/import-image?filename='+encodeURIComponent(photo.name),{method:'POST',body:photo});
+          if(result.duplicate)duplicates++;else saved++;
+        }catch(e){failed++;notice(photo.name+': '+String(e.message),'error');}
+      }
+    }finally{state.saving_video=false;}
+    if(state.pid===pid){await load(pid,phone,name,true);notice(saved+' imágenes guardadas · '+duplicates+' duplicadas · '+failed+' errores',failed?'error':'success');}
   }
   async function saveVideo(file){
     if(state.saving_video||state.sending||state.benchmarking)return;
