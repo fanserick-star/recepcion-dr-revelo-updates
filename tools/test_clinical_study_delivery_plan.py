@@ -1,0 +1,16 @@
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"recepcion/app"))
+from clinical_study_delivery_plan import prepare_manifest,template_components
+import hashlib
+p=prepare_manifest("Cistoscopia","2026-12-10",[{"kind":"video","size":400},{"kind":"receta","size":100}],1800000000)
+m=p["manifest"]
+assert m["expires_epoch"]==1800604800
+assert m["access_digest"]==hashlib.sha256((m["slug"]+"|"+p["access_code"]).encode()).hexdigest()
+assert p["access_code"] not in str(m)
+assert all(f["key"]=="clinical-temp/studies/"+m["slug"]+"/"+f["id"] for f in m["files"])
+t=template_components("PACIENTE DE PRUEBA","17/12/2026",m["slug"])
+assert t["language"]["code"]=="es_EC"
+assert len(t["components"][0]["parameters"])==2
+assert t["components"][1]["parameters"][0]["text"]==m["slug"]
+print("STUDY MANIFEST AND META TEMPLATE CONTRACT OK")
