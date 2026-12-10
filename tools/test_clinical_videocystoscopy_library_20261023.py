@@ -23,6 +23,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/"recepcion/app"))
+import clinical_study_index as studies
 rs=(root/"recepcion/app/clinical_video_library.py").read_text(encoding="utf-8")
 hs=(root/"historia-clinica/app/clinical_video_library.py").read_text(encoding="utf-8")
 js=(root/"historia-clinica/app/static/clinical_video_library.js").read_text(encoding="utf-8")
@@ -73,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix="private_clinical_video_synthetic_") as 
     store=base/"objects"
     backup=Path(folder)/"separate-backup"
     index=base/"library.sqlite3"
-    scope=dict(core=fakecore, Request=object, BASE=base, STORE=store, INDEX=index,
+    scope=dict(studies=studies,core=fakecore, Request=object, BASE=base, STORE=store, INDEX=index,
          MAX_VIDEO=2*1024*1024*1024, CHUNK=1024*1024, _UUID=re.compile(r"^[A-Za-z0-9_-]{1,100}$"),
          _FILENAME=re.compile(r"[^a-zA-Z0-9_. -]"), Path=Path,sqlite3=sqlite3,contextmanager=contextmanager,closing=closing,
          os=os,re=re,hmac=hmac,hashlib=hashlib,secrets=secrets,ipaddress=ipaddress,
