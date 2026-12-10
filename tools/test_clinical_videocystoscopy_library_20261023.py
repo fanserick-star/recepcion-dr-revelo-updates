@@ -61,7 +61,7 @@ fakecore=SimpleNamespace(Depends=Depends,get_db=None,current_user=None,
 
 tree=ast.parse(rs)
 names={"_db","_safe_row","_local_file","_backup_path","_has_backup","_backup_copy",
-       "_secret","_verify_lan","_records","_row_by_id","import_video","create_video_study","_require_reception_loopback"}
+       "_secret","_verify_lan","_records","_row_by_id","import_video","create_video_study","_require_reception_loopback","_image_file","_image_row","_image_records","_image_magic","_import_image"}
 nodes=[]
 for child in tree.body:
     if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef)) and child.name in names:
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix="private_clinical_video_synthetic_") as 
     store=base/"objects"
     backup=Path(folder)/"separate-backup"
     index=base/"library.sqlite3"
-    scope=dict(studies=studies,core=fakecore, Request=object, BASE=base, STORE=store, INDEX=index,
+    scope=dict(_IMAGE_TYPES={".jpg":"image/jpeg",".jpeg":"image/jpeg",".png":"image/png",".bmp":"image/bmp"},MAX_IMAGE=25*1024*1024,studies=studies,core=fakecore, Request=object, BASE=base, STORE=store, INDEX=index,
          MAX_VIDEO=2*1024*1024*1024, CHUNK=1024*1024, _UUID=re.compile(r"^[A-Za-z0-9_-]{1,100}$"),
          _FILENAME=re.compile(r"[^a-zA-Z0-9_. -]"), Path=Path,sqlite3=sqlite3,contextmanager=contextmanager,closing=closing,
          os=os,re=re,hmac=hmac,hashlib=hashlib,secrets=secrets,ipaddress=ipaddress,
@@ -147,6 +147,20 @@ with tempfile.TemporaryDirectory(prefix="private_clinical_video_synthetic_") as 
         assert study["ok"]
         assert scope["_records"]("clinical-A")[0]["study"]["id"]==study["study_id"]
         assert "study" not in scope["_records"]("clinical-B")[0]
+        picture=b"\xff\xd8\xff"+b"synthetic-picture"*20
+        photo=asyncio.run(scope["_import_image"](42,RequestFake(picture),"capture.jpg","2026-12-10T10:00:00-05:00",object()))
+        iid=photo["image"]["id"]
+        assert scope["_image_file"](scope["_image_row"](iid,"clinical-A"))[0].read_bytes()==picture
+        assert not scope["_image_records"]("clinical-B")
+        duplicate=asyncio.run(scope["_import_image"](42,RequestFake(picture),"capture.jpg","2026-12-10T10:00:00-05:00",object()))
+        assert duplicate["duplicate"] and duplicate["image"]["id"]==iid
+        attach={"study_id":study["study_id"],"image_ids":[iid]}
+        scope["create_video_study"](42,attach,RequestFake(ip="127.0.0.1"),db=object(),user=object())
+        assert scope["_image_records"]("clinical-A")[0]["study"]["id"]==study["study_id"]
+        try:
+            scope["create_video_study"](43,attach,RequestFake(ip="127.0.0.1"),db=object(),user=object())
+        except Denied as exc:assert exc.status_code==409
+        else:raise AssertionError("Cross-patient photograph exposed")
         timestamp=str(int(time.time()))
         sig=hmac.new(fake_delivery._clinical_setting("CLINICAL_DELIVERY_LAN_SECRET").encode(),
               f"stream|clinical-A|{a['video']['id']}|{timestamp}".encode(),hashlib.sha256).hexdigest()

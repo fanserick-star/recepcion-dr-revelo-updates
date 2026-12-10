@@ -134,7 +134,16 @@ def install(app, root: Path, db_path: Path, lan_service):
                         if isinstance(study, dict) and _SAFE.fullmatch(str(study.get("id") or "")):
                             video["study"] = {"id": study["id"], "title": str(study.get("title") or "Estudio")[:80], "performed_at": str(study.get("performed_at") or "")[:32]}
                         videos.append(video)
-                    return {"ok": True, "videos": videos}
+                    images = []
+                    for item in (payload.get("images") or [])[:300]:
+                        if not isinstance(item,dict) or not _SAFE.fullmatch(str(item.get("id") or "")):
+                            continue
+                        image = {"id":item["id"],"recorded_at":str(item.get("recorded_at") or "")[:32],"size_bytes":max(0,int(item.get("size_bytes") or 0))}
+                        study = item.get("study")
+                        if isinstance(study,dict) and _SAFE.fullmatch(str(study.get("id") or "")):
+                            image["study"] = {"id":study["id"],"title":str(study.get("title") or "Estudio")[:80],"performed_at":str(study.get("performed_at") or "")[:32]}
+                        images.append(image)
+                    return {"ok": True, "videos": videos,"images":images}
             except urllib.error.HTTPError as exc:
                 if exc.code == 403:
                     message = ("Recepción respondió, pero rechazó la clave privada de videos. "
@@ -166,6 +175,29 @@ def install(app, root: Path, db_path: Path, lan_service):
                 "error": "Historia no pudo leer el catálogo de videos. "
                          "Reinicia Historia y vuelve a comprobar la conexión LAN."},
                 status_code=503)
+
+    @app.get("/api/clinical-videos/patient/{patient_id}/image/{image_id}")
+    def view_image(patient_id:str,image_id:str,request:Request):
+        _local_only(request)
+        _existing_patient(patient_id)
+        if not _SAFE.fullmatch(image_id):
+            raise HTTPException(400,"Identificador inválido")
+        url = _url("image",patient_id,image_id,"/api/clinical-videos/lan/image/"+image_id)
+        try:
+            upstream = _fetch(url,timeout=15)
+        except (OSError,urllib.error.URLError):
+            raise HTTPException(503,"Imagen no disponible en Recepción") from None
+        mime = str(upstream.headers.get("Content-Type") or "").split(";")[0].strip()
+        if mime not in {"image/jpeg","image/png","image/bmp"}:
+            upstream.close()
+            raise HTTPException(503,"Formato de imagen inesperado")
+        def stream():
+            try:
+                while block := upstream.read(256*1024):
+                    yield block
+            finally:
+                upstream.close()
+        return StreamingResponse(stream(),media_type=mime,headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
 
     @app.get("/api/clinical-videos/patient/{patient_id}/play/{video_id}")
     def play_video(patient_id: str, video_id: str, request: Request):

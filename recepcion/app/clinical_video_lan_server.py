@@ -104,6 +104,9 @@ class PrivateVideoLanServer:
                         action = ""
                         if parts.path == "/api/clinical-videos/lan/catalog":
                             action = "catalog"
+                        elif re.fullmatch(r"/api/clinical-videos/lan/image/[A-Za-z0-9_-]{1,100}",parts.path):
+                            action = "image"
+                            v_id = parts.path.rsplit("/",1)[-1]
                         elif parts.path == "/api/clinical-videos/lan/speed":
                             action = "speed"
                         elif re.fullmatch(r"/api/clinical-videos/lan/stream/[A-Za-z0-9_-]{1,100}", parts.path):
@@ -128,13 +131,20 @@ class PrivateVideoLanServer:
                             for item in records:
                                 source = videos._row_by_id(item["id"], clinical_id)
                                 item["sha256"] = str(source["sha256"])
-                            self._json(200, {"ok": True, "videos": records})
+                            self._json(200, {"ok": True, "videos": records, "images": videos._image_records(clinical_id)})
                             return
                         if action == "speed":
                             if clinical_id != "-" or v_id != "-":
                                 self._json(403, {"ok": False, "error": "Prueba LAN inválida"})
                                 return
                             self._synthetic_speed()
+                            return
+                        if action == "image":
+                            source,mime = videos._image_file(videos._image_row(v_id,clinical_id))
+                            self._headers(200,source.stat().st_size,mime)
+                            with source.open("rb") as stream:
+                                while block := stream.read(256*1024):
+                                    self.wfile.write(block)
                             return
                         record = videos._row_by_id(v_id, clinical_id)
                         source = videos._local_file(record)

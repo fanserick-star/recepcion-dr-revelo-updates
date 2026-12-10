@@ -55,6 +55,7 @@ with tempfile.TemporaryDirectory(prefix="clinical_video_private_listener_") as t
         status_code=404
     synthetic_video=SimpleNamespace(
         _verify_lan=check,
+        _image_records=lambda patient:[],
         _records=lambda patient: [{"id":"test-video-1","recorded_at":"2026-10-23T12:00:00",
                                    "size_bytes":len(contents),"backup":False}]
              if patient=="patient-1" else [],

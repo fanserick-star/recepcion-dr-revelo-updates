@@ -25,6 +25,7 @@
   const refresh=host.querySelector('.cp-video-refresh');
   const label=host.querySelector('.cp-video-section-head strong');
   const url='/api/clinical-videos/patient/'+encodeURIComponent(id);
+  let clinicalImages=[];
   const previewById=new Map(); // Session-only screenshots of a video *after* the doctor plays it.
   const durationById=new Map();
   let busy=false,loaded=false,activeVideo=null,activeId=null,activeCard=null,pendingId=null;
@@ -290,14 +291,14 @@
     if(found)clock.textContent=found[1];
     heading.append(date,clock);
     const origin=document.createElement('small');
-    origin.textContent=item.study?'Estudio clínico · Archivo de Recepción':'Videocistoscopía · Archivo de Recepción';
+    origin.textContent=item.study?'Estudio clínico · Archivo de Recepción':item.kind==='image'?'Fotografía clínica · Archivo de Recepción':'Videocistoscopía · Archivo de Recepción';
     const body=document.createElement('div');
     body.className='cp-video-timeline-body';
     const thumb=document.createElement('div');
     thumb.className='cp-video-timeline-thumb';
     thumb.dataset.videoThumb=item.id;
     const playIcon=document.createElement('span');
-    playIcon.textContent='▶';
+    playIcon.textContent=item.kind==='image'?'▧':'▶';
     thumb.append(playIcon);
     if(previewById.has(item.id)){
       thumb.style.backgroundImage='url('+JSON.stringify(previewById.get(item.id))+')';
@@ -306,10 +307,10 @@
     const info=document.createElement('div');
     info.className='cp-video-timeline-info';
     const title=document.createElement('strong');
-    title.textContent=item.study?'Estudio de '+item.study.title:'Grabación de cistoscopía';
+    title.textContent=item.study?'Estudio de '+item.study.title:item.kind==='image'?'Fotografía clínica':'Grabación de cistoscopía';
     const meta=document.createElement('small');
     const mb=(Math.max(0,Number(item.size_bytes)||0)/1048576).toFixed(1);
-    meta.textContent=item.studyCount?item.studyCount+' video(s) · Abrir biblioteca del paciente (LAN)':mb+' MB · Video original disponible en Recepción (LAN)';
+    meta.textContent=item.study?((item.studyCount||0)+' video(s) · '+(item.imageCount||0)+' imagen(es)'):mb+' MB · Original disponible en Recepción (LAN)';
     info.append(title,meta);
     // Toda la tarjeta se comporta como botón accesible, sin controles
     // anidados ni llamadas adicionales al catálogo de Recepción.
@@ -317,6 +318,7 @@
     row.tabIndex=0;
     row.setAttribute('aria-label','Reproducir videocistoscopía del '+videoDate(item));
     const openRecording=()=>{
+      if(item.kind==='image'||item.study){open.click();return;}
       pendingId=item.id;
       // El botón del encabezado abre el modal nativo y preserva el foco.
       // Si el catálogo ya se consultó, seleccionar inicia la reproducción
@@ -341,13 +343,13 @@
   function renderTimeline(videos){
     if(!timeline)return;
     const grouped=new Map(), timelineItems=[];
-    for(const item of videos){
+    for(const item of [...videos,...clinicalImages]){
       if(!item.study){timelineItems.push(item);continue;}
       const existing=grouped.get(item.study.id);
-      if(existing){existing.studyCount++;continue;}
+      if(existing){if(item.kind==='image')existing.imageCount++;else existing.studyCount++;continue;}
       const date=new Date(item.study.performed_at);
       const localStamp=Number.isFinite(date.getTime())?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,19):item.recorded_at;
-      const representative={...item,recorded_at:localStamp,studyCount:1};
+      const representative={...item,recorded_at:localStamp,studyCount:item.kind==='image'?0:1,imageCount:item.kind==='image'?1:0};
       grouped.set(item.study.id,representative);timelineItems.push(representative);
     }
     const shown=timelineItems.filter(visibleInSearch);
@@ -400,12 +402,19 @@
       const videos=(Array.isArray(data.videos)?data.videos:[]).filter(
         item=>item&&typeof item.id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(item.id)
       );
-      setCount(videos.length);
+      clinicalImages=(Array.isArray(data.images)?data.images:[]).filter(item=>item&&typeof item.id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(item.id)).map(item=>({...item,kind:'image'}));
+      setCount(videos.length+clinicalImages.length);
       if(activeVideo)stopPlayer();
       list.replaceChildren();
       // Reception returns latest-first, but sort to keep visual order stable.
       videos.sort((a,b)=>String(b.recorded_at||'').localeCompare(String(a.recorded_at||'')));
       videos.forEach((item,index)=>list.append(makeCard(item,index)));
+      for(const image of clinicalImages){
+        const card=document.createElement('button');card.type='button';card.className='cp-video-card';
+        card.textContent='▧ Fotografía · '+videoDate(image)+(image.study?' · '+image.study.title:'');
+        card.onclick=()=>{window.open(url+'/image/'+encodeURIComponent(image.id),'_blank','noopener,noreferrer');};
+        list.append(card);
+      }
       renderTimeline(videos);
       if(pendingId){
         const selected=videos.find(item=>item.id===pendingId);
@@ -413,14 +422,15 @@
         pendingId=null;
         if(selected&&card&&dialog.open)selectVideo(selected,card);
       }
-      status.textContent=videos.length?
-        videos.length+' video'+(videos.length===1?'':'s')+' · Selecciona un cuadro para reproducir':
+      status.textContent=(videos.length||clinicalImages.length)?
+        videos.length+' video(s) · '+clinicalImages.length+' imagen(es) · Selecciona un archivo':
         'Este paciente aún no tiene videocistoscopías guardadas en Recepción.';
       loaded=true;
     }catch(error){
       status.textContent=(error&&error.message)||'No se pudo conectar con Recepción. Pulsa Actualizar para reintentar.';
       if(activeVideo)stopPlayer();
       list.replaceChildren();
+      clinicalImages=[];
       renderTimeline([]);
       pendingId=null;
       loaded=false;

@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.119",
-  "app_version": "1.4.119",
-  "runtime_version": "1.4.119",
+  "version": "1.4.120",
+  "app_version": "1.4.120",
+  "runtime_version": "1.4.120",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Estudios de videos agrupados en la línea de tiempo del historial clínico.",
-    "previous_version": "1.4.118",
+    "purpose": "Fotografías y videos en el historial clínico por estudio, consulta LAN privada.",
+    "previous_version": "1.4.119",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -687,7 +687,7 @@
     "neon_incremental_copy_requires_local_verification_for_switch": true,
     "neon_period_copy_only": true,
     "clinical_study_video_grouping": true,
-    "clinical_study_images": false,
+    "clinical_study_images": true,
     "clinical_study_patient_portal": false
   }
 }
