@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "ClearClick: importación local de grabaciones finalizadas, prioridad carpeta video y protección de espacio R2 de 8 GB para video y 9 GB para otras copias. No se borran originales ni se reenvía automáticamente."
+  "notes": "ClearClick 5.0.44: importación local de grabaciones finalizadas, prioridad carpeta video y protección de espacio R2 de 8 GB para video y 9 GB para otras copias. No se borran originales ni se reenvía automáticamente."
 }
