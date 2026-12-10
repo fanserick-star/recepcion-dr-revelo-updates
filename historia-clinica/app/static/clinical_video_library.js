@@ -345,7 +345,9 @@
       if(!item.study){timelineItems.push(item);continue;}
       const existing=grouped.get(item.study.id);
       if(existing){existing.studyCount++;continue;}
-      const representative={...item,recorded_at:item.study.performed_at||item.recorded_at,studyCount:1};
+      const date=new Date(item.study.performed_at);
+      const localStamp=Number.isFinite(date.getTime())?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,19):item.recorded_at;
+      const representative={...item,recorded_at:localStamp,studyCount:1};
       grouped.set(item.study.id,representative);timelineItems.push(representative);
     }
     const shown=timelineItems.filter(visibleInSearch);
