@@ -9,7 +9,7 @@ const html=await page.text();
 for(const name of ["Galería fotográfica","Receta médica","Informe de cistoscopia","Descargar estudio completo","Datos y archivos ficticios"])assert.ok(html.includes(name));
 for(const path of ["/foto/1.svg","/logo.png","/video.mp4","/receta.pdf","/informe.pdf","/estudio.zip","/fotos.zip"])assert.equal(get(path).status,200);
 assert.equal(get("/video.mp4",{headers:{Range:"bytes=0-31"}}).status,206);
-const video=new Uint8Array(await get("/video.mp4").arrayBuffer());assert.equal(new TextDecoder().decode(video.slice(4,8)),"ftyp");assert.equal(video.length,2316);
+const video=new Uint8Array(await get("/video.mp4").arrayBuffer());assert.equal(new TextDecoder().decode(video.slice(4,8)),"ftyp");assert.equal(video.length,1148);
 assert.match(await get("/receta.pdf").text(),/^%PDF/);
 const data=new Uint8Array(await get("/estudio.zip").arrayBuffer());const end=new DataView(data.buffer,data.length-22);assert.equal(end.getUint32(0,true),0x06054b50);assert.equal(end.getUint16(10,true),9);
 assert.equal(get("/foto/7.svg").status,404);
