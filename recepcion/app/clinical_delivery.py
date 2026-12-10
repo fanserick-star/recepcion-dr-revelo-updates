@@ -503,14 +503,14 @@ def _setup():
             ] if not present]}
 
 
-def _r2_url(method, key, expires=604800, query=None):
+def _r2_url(method, key, expires=604800):
     cfg = _clinical_settings()
     account=cfg["CLINICAL_R2_ACCOUNT_ID"]
     bucket=cfg["CLINICAL_R2_BUCKET"]
     access=cfg["CLINICAL_R2_ACCESS_KEY_ID"]
     secret=cfg["CLINICAL_R2_SECRET_ACCESS_KEY"]
     host=f"{account}.r2.cloudflarestorage.com"
-    path="/"+urllib.parse.quote(bucket+("/"+key if key else ""),safe="/-_.~")
+    path="/"+urllib.parse.quote(bucket+"/"+key,safe="/-_.~")
     now=datetime.now(timezone.utc)
     stamp=now.strftime("%Y%m%dT%H%M%SZ")
     day=stamp[:8]
@@ -522,8 +522,6 @@ def _r2_url(method, key, expires=604800, query=None):
         "X-Amz-Expires":str(int(expires)),
         "X-Amz-SignedHeaders":"host",
     }
-    if query:
-        params.update(query)
     qs=urllib.parse.urlencode(sorted(params.items()),quote_via=urllib.parse.quote,safe="~")
     canonical=f"{method}\n{path}\n{qs}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD"
     digest=hashlib.sha256(canonical.encode()).hexdigest()
@@ -594,6 +592,27 @@ _R2_UPLOAD_LOCK = threading.Lock()
 _R2_VIDEO_BUDGET = 8_000_000_000
 _R2_TOTAL_BUDGET = 9_000_000_000
 
+def _r2_list_request(query):
+    # ListObjectsV2 uses standard SigV4 Authorization, not object presigning.
+    cfg=_clinical_settings()
+    host=cfg["CLINICAL_R2_ACCOUNT_ID"]+".r2.cloudflarestorage.com"
+    path="/"+urllib.parse.quote(cfg["CLINICAL_R2_BUCKET"],safe="-_.~")
+    qs=urllib.parse.urlencode(sorted(query.items()),quote_via=urllib.parse.quote,safe="~")
+    stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    day=stamp[:8]
+    scope=f"{day}/auto/s3/aws4_request"
+    payload=hashlib.sha256(b"").hexdigest()
+    signed_headers="host;x-amz-content-sha256;x-amz-date"
+    headers=f"host:{host}\nx-amz-content-sha256:{payload}\nx-amz-date:{stamp}\n"
+    canonical=f"GET\n{path}\n{qs}\n{headers}\n{signed_headers}\n{payload}"
+    to_sign=f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
+    sign=lambda key,msg:hmac.new(key,msg.encode(),hashlib.sha256).digest()
+    signing=sign(sign(sign(sign(("AWS4"+cfg["CLINICAL_R2_SECRET_ACCESS_KEY"]).encode(),day),"auto"),"s3"),"aws4_request")
+    signature=hmac.new(signing,to_sign.encode(),hashlib.sha256).hexdigest()
+    authorization=f"AWS4-HMAC-SHA256 Credential={cfg['CLINICAL_R2_ACCESS_KEY_ID']}/{scope}, SignedHeaders={signed_headers}, Signature={signature}"
+    return urllib.request.Request(f"https://{host}{path}?{qs}",method="GET",
+        headers={"Host":host,"x-amz-content-sha256":payload,"x-amz-date":stamp,"Authorization":authorization})
+
 def _r2_bucket_bytes():
     """Read-only S3 ListObjectsV2, fully paginated, fail closed on uncertainty."""
     import xml.etree.ElementTree as ET
@@ -604,8 +623,7 @@ def _r2_bucket_bytes():
         query={"list-type":"2","max-keys":"1000"}
         if token:
             query["continuation-token"]=token
-        url=_r2_url("GET","",180,query=query)
-        with urllib.request.urlopen(urllib.request.Request(url,method="GET"),timeout=25) as response:
+        with urllib.request.urlopen(_r2_list_request(query),timeout=25) as response:
             raw=response.read(4*1024*1024+1)
         if len(raw)>4*1024*1024:
             raise ValueError("R2 listing too large")
@@ -1583,13 +1601,13 @@ def _send_archived_video_to_test_phone(job_id,source,patient_id,video_id,phone,u
             # A local audit failure must not falsely claim the already accepted
             # message failed and tempt a second send.
             _progress_set(job_id,audit_warning=True)
-    except Exception:
+    except Exception as exc:
         if not meta_attempted:
             # No WhatsApp call occurred: remove the private R2 copy if possible.
             try:
                 _delete_benchmark_r2(key)
                 _progress_set(job_id,r2_deleted=True)
-            except Exception as exc:
+            except Exception:
                 pass
             error="No se pudo verificar la descarga del MP4 desde R2. No se envió WhatsApp."
             if str(getattr(exc,"detail","")).startswith("Protección R2:"):
@@ -1711,12 +1729,12 @@ def _send_archived_video_to_patient(job_id,source,patient_id,video_id,phone,
             _progress_set(job_id,audit_warning=True)
         _progress_set(job_id,stage="complete",whatsapp_accepted=True,
                       expires_at=expiry_dt.isoformat())
-    except Exception:
+    except Exception as exc:
         if not meta_attempted:
             try:
                 _delete_benchmark_r2(key)
                 _progress_set(job_id,r2_deleted=True)
-            except Exception as exc:
+            except Exception:
                 pass
             error="No se pudo verificar el MP4 descargable; no se envió WhatsApp."
             if str(getattr(exc,"detail","")).startswith("Protección R2:"):

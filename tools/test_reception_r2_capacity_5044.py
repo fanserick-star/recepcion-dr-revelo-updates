@@ -13,14 +13,14 @@ class HTTPError(Exception):
     def __init__(self,code,detail): self.status_code,self.detail=code,detail
 calls=[]
 pages=[]
-def fake_url(method,key,expires,query):
+def fake_request(query):
     calls.append(query)
-    return "https://invalid.example/"
+    return request.Request("https://invalid.example/")
 def fake_open(*a,**k): return io.BytesIO(pages.pop(0))
 ns={"Path":Path,"threading":threading,"_R2_UPLOAD_LOCK":threading.Lock(),
     "_R2_VIDEO_BUDGET":8_000_000_000,"_R2_TOTAL_BUDGET":9_000_000_000,
     "core":SimpleNamespace(HTTPException=HTTPError),
-    "_r2_url":fake_url,"urllib":SimpleNamespace(request=SimpleNamespace(Request=request.Request,urlopen=fake_open))}
+    "_r2_list_request":fake_request,"urllib":SimpleNamespace(request=SimpleNamespace(Request=request.Request,urlopen=fake_open))}
 exec(compile(ast.Module(body=[nodes["_r2_bucket_bytes"],nodes["_guarded_r2_upload"]],type_ignores=[]),"guard","exec"),ns)
 def page(size,truncated="false",token=""):
     return ('<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Contents><Size>'+str(size)+'</Size></Contents><IsTruncated>'+truncated+'</IsTruncated><NextContinuationToken>'+token+'</NextContinuationToken></ListBucketResult>').encode()
