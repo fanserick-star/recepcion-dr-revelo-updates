@@ -6,6 +6,8 @@ on:
     paths:
       - 'cloudflare/whatsapp_worker.js'
       - 'cloudflare/whatsapp_alarm_time.mjs'
+      - 'cloudflare/clinical_study_demo.mjs'
+      - 'tools/test_clinical_study_demo.mjs'
       - 'cloudflare/wrangler.whatsapp.jsonc'
       - 'tools/test_whatsapp_single_confirmation_policy.mjs'
       - '.github/workflows/deploy-whatsapp.yml'
@@ -104,6 +106,7 @@ jobs:
           node tools/test_whatsapp_unified_gateway.mjs
           node tools/test_whatsapp_clinical_gateway_4875.mjs
           node tools/test_whatsapp_clinical_shortlinks_4876.mjs
+          node tools/test_clinical_study_demo.mjs
           node tools/test_whatsapp_three_agendas_one_alarm.mjs
           node tools/test_whatsapp_autoagenda_formats.mjs
           node tools/test_whatsapp_single_confirmation_policy.mjs

@@ -1,0 +1,41 @@
+{
+  "name": "entrega_estudio_clinico",
+  "category": "UTILITY",
+  "language": "es",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "TEXT",
+      "text": "Resultados de su estudio"
+    },
+    {
+      "type": "BODY",
+      "text": "Estimado/a {{1}}:\n\nLos archivos de su atención médica ya están disponibles. Puede consultarlos y descargarlos mediante el botón de este mensaje.\n\nEl acceso estará disponible hasta el {{2}}.\n\nAtentamente,\nDr. Armando Revelo\nEspecialista en Urología",
+      "example": {
+        "body_text": [
+          [
+            "PACIENTE DE PRUEBA",
+            "17/12/2026"
+          ]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Información médica confidencial."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "URL",
+          "text": "Ver mi estudio",
+          "url": "https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/{{1}}",
+          "example": [
+            "https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/demo"
+          ]
+        }
+      ]
+    }
+  ]
+}
