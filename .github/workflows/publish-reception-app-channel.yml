@@ -72,6 +72,7 @@ jobs:
           python tools/test_reception_worker_clinical_4875.py
           python tools/test_reception_clinical_shortlinks_video_4876.py
           python tools/test_reception_r2_video_progress_4878.py
+          python tools/test_reception_r2_capacity_5044.py
           python tools/test_reception_archived_video_whatsapp_4879.py
           python tools/test_reception_iphone_mp4_diagnostic_4880.py
           python tools/test_reception_ios_faststart_4881.py

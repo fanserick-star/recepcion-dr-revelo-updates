@@ -503,14 +503,14 @@ def _setup():
             ] if not present]}
 
 
-def _r2_url(method, key, expires=604800):
+def _r2_url(method, key, expires=604800, query=None):
     cfg = _clinical_settings()
     account=cfg["CLINICAL_R2_ACCOUNT_ID"]
     bucket=cfg["CLINICAL_R2_BUCKET"]
     access=cfg["CLINICAL_R2_ACCESS_KEY_ID"]
     secret=cfg["CLINICAL_R2_SECRET_ACCESS_KEY"]
     host=f"{account}.r2.cloudflarestorage.com"
-    path="/"+urllib.parse.quote(bucket+"/"+key,safe="/-_.~")
+    path="/"+urllib.parse.quote(bucket+("/"+key if key else ""),safe="/-_.~")
     now=datetime.now(timezone.utc)
     stamp=now.strftime("%Y%m%dT%H%M%SZ")
     day=stamp[:8]
@@ -522,6 +522,8 @@ def _r2_url(method, key, expires=604800):
         "X-Amz-Expires":str(int(expires)),
         "X-Amz-SignedHeaders":"host",
     }
+    if query:
+        params.update(query)
     qs=urllib.parse.urlencode(sorted(params.items()),quote_via=urllib.parse.quote,safe="~")
     canonical=f"{method}\n{path}\n{qs}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD"
     digest=hashlib.sha256(canonical.encode()).hexdigest()
@@ -583,6 +585,68 @@ def _upload_r2(filename, key, media_type, progress_callback=None, download_name=
             raise RuntimeError(f"R2 rechazó la subida (HTTP {result.status})")
     finally:
         conn.close()
+
+
+
+# Conservative limits for this private bucket, not the account-wide billing quota.
+# Enumerate actual objects only before an explicitly requested upload; never poll.
+_R2_UPLOAD_LOCK = threading.Lock()
+_R2_VIDEO_BUDGET = 8_000_000_000
+_R2_TOTAL_BUDGET = 9_000_000_000
+
+def _r2_bucket_bytes():
+    """Read-only S3 ListObjectsV2, fully paginated, fail closed on uncertainty."""
+    import xml.etree.ElementTree as ET
+    total=0
+    token=None
+    seen=set()
+    for _ in range(100):
+        query={"list-type":"2","max-keys":"1000"}
+        if token:
+            query["continuation-token"]=token
+        url=_r2_url("GET","",180,query=query)
+        with urllib.request.urlopen(urllib.request.Request(url,method="GET"),timeout=25) as response:
+            raw=response.read(4*1024*1024+1)
+        if len(raw)>4*1024*1024:
+            raise ValueError("R2 listing too large")
+        root=ET.fromstring(raw)
+        ns="{http://s3.amazonaws.com/doc/2006-03-01/}"
+        if root.tag not in (ns+"ListBucketResult","ListBucketResult"):
+            raise ValueError("Invalid R2 listing")
+        prefix=ns if root.tag.startswith(ns) else ""
+        for item in root.findall(prefix+"Contents"):
+            size=int(item.findtext(prefix+"Size","-1"))
+            if size<0:
+                raise ValueError("Invalid R2 object size")
+            total+=size
+        truncated=root.findtext(prefix+"IsTruncated","").lower()
+        if truncated=="false":
+            return total
+        if truncated!="true":
+            raise ValueError("Incomplete R2 listing")
+        token=root.findtext(prefix+"NextContinuationToken","")
+        if not token or token in seen:
+            raise ValueError("Invalid R2 continuation token")
+        seen.add(token)
+    raise ValueError("R2 listing exceeds safe pagination limit")
+
+def _guarded_r2_upload(upload):
+    def guarded(filename,key,media_type,progress_callback=None,download_name=None):
+        # Serializes checks and PUTs in the Reception process. All application
+        # uploads (including tests and manifests) pass through the same gate.
+        with _R2_UPLOAD_LOCK:
+            size=Path(filename).stat().st_size
+            try:
+                used=_r2_bucket_bytes()
+            except Exception:
+                raise core.HTTPException(503,"Protección R2: no se pudo comprobar el espacio. El original sigue guardado localmente.") from None
+            limit=_R2_VIDEO_BUDGET if media_type=="video/mp4" else _R2_TOTAL_BUDGET
+            if used+size>limit:
+                raise core.HTTPException(507,"Protección R2: espacio preventivo agotado. Espera la caducidad de copias temporales; el original no se elimina.")
+            return upload(filename,key,media_type,progress_callback,download_name)
+    return guarded
+
+_upload_r2 = _guarded_r2_upload(_upload_r2)
 
 
 CLINICAL_WORKER_URL = "https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/clinical/dispatch"
@@ -1525,9 +1589,11 @@ def _send_archived_video_to_test_phone(job_id,source,patient_id,video_id,phone,u
             try:
                 _delete_benchmark_r2(key)
                 _progress_set(job_id,r2_deleted=True)
-            except Exception:
+            except Exception as exc:
                 pass
             error="No se pudo verificar la descarga del MP4 desde R2. No se envió WhatsApp."
+            if str(getattr(exc,"detail","")).startswith("Protección R2:"):
+                error=exc.detail
         else:
             # Keep the link if Meta's result is ambiguous: the recipient could
             # still receive it. Automatic R2 lifecycle removes it after 7 days.
@@ -1650,9 +1716,11 @@ def _send_archived_video_to_patient(job_id,source,patient_id,video_id,phone,
             try:
                 _delete_benchmark_r2(key)
                 _progress_set(job_id,r2_deleted=True)
-            except Exception:
+            except Exception as exc:
                 pass
             error="No se pudo verificar el MP4 descargable; no se envió WhatsApp."
+            if str(getattr(exc,"detail","")).startswith("Protección R2:"):
+                error=exc.detail
         else:
             error="Meta no confirmó el mensaje. Comprueba WhatsApp antes de repetir."
         _progress_set(job_id,stage="error",error=error)
@@ -1685,7 +1753,7 @@ async def delivery_send_archived_patient_video(
         raise core.HTTPException(415,"El MP4 no tiene índice válido")
     size=int(row["size_bytes"])
     if not (1024<=size<=LIMIT_VIDEO):
-        raise core.HTTPException(413,"Videocistoscopía mayor a 550 MiB")
+        raise core.HTTPException(413,"Videocistoscopía mayor a 550 MiB. El original queda archivado; configura el ClearClick a 10 Mbps para futuras grabaciones si el doctor aprueba la calidad.")
     with _PROGRESS_LOCK:
         current=time.monotonic()
         for jid,j in list(_PROGRESS_JOBS.items()):

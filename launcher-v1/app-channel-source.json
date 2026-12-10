@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.43: detección de grabaciones USB en Archivo clínico, importación confirmada, reproducción local, preparación MP4 sin recomprimir con FFmpeg, estados de envío y entrega por Meta. No cambia las historias clínicas ni reenvía automáticamente."
+  "notes": "ClearClick: importación local de grabaciones finalizadas, prioridad carpeta video y protección de espacio R2 de 8 GB para video y 9 GB para otras copias. No se borran originales ni se reenvía automáticamente."
 }

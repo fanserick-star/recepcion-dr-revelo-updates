@@ -349,7 +349,16 @@ def reception_usb_recordings(request: Request, user=core.Depends(core.current_us
     visited = 0
     truncated = False
     for root in roots:
+        preferred=Path(root)/"video"
+        # ClearClick uses /video. Scan it first while retaining other USB formats.
         stack = [Path(root)]
+        preferred_scanned=False
+        try:
+            if preferred.is_dir() and not preferred.is_symlink() and not (getattr(preferred.lstat(),"st_file_attributes",0)&1024):
+                stack.append(preferred)
+                preferred_scanned=True
+        except OSError:
+            pass
         while stack and not truncated:
             folder = stack.pop()
             try:
@@ -364,7 +373,7 @@ def reception_usb_recordings(request: Request, user=core.Depends(core.current_us
                             if entry.is_symlink() or getattr(info,"st_file_attributes",0) & 1024:
                                 continue
                             if _usb_stat.S_ISDIR(info.st_mode):
-                                if entry.name.lower() not in ("system volume information", "$recycle.bin"):
+                                if entry.name.lower() not in ("system volume information", "$recycle.bin") and not (preferred_scanned and folder==Path(root) and Path(entry.path)==preferred):
                                     stack.append(Path(entry.path))
                                 continue
                             ext = Path(entry.name).suffix.lower()
@@ -437,8 +446,18 @@ async def reception_import_usb(pid:int, token:str, request:Request,
         if info.st_size != size or info.st_mtime_ns != mtime:
             raise core.HTTPException(409,"El archivo cambió; actualiza la lista")
         if Path(path).suffix.lower() == ".mp4":
+            from clinical_delivery import _mp4_atom_details
+            STORE.mkdir(parents=True,exist_ok=True)
+            if shutil.disk_usage(STORE).free < size+128*1024*1024:
+                raise core.HTTPException(507,"Espacio local insuficiente. El original sigue en el USB.")
+            try:
+                valid=await _usb_asyncio.to_thread(_mp4_atom_details,path)
+                if not valid["moov_found"]:
+                    raise ValueError("MP4 sin índice")
+            except (OSError,ValueError):
+                raise core.HTTPException(415,"Grabación incompleta o MP4 inválido. Detén REC y vuelve a conectar el USB.") from None
             return await import_video(pid,_UsbImportStream(source,size,mtime),
-                                      filename=Path(path).name,db=db,user=user)
+                                      filename=Path(path).name,recorded_at=datetime.fromtimestamp(mtime/1e9,timezone.utc).isoformat(),db=db,user=user)
         return await _import_other_usb_video(pid,source,path,size,mtime,db,user)
 
 

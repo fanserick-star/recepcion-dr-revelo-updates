@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.43",
-  "app_version": "5.0.43",
-  "runtime_version": "5.0.43",
+  "version": "5.0.44",
+  "app_version": "5.0.44",
+  "runtime_version": "5.0.44",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -239,8 +239,8 @@
     "dr-revelo-tv.apk"
   ],
   "notes": {
-    "purpose": "TV: recupera prueba de publicidad y reposo sin llamados reales. APK 0.3.9 sin cambios.",
-    "previous_version": "5.0.40",
+    "purpose": "ClearClick USB: prioridad carpeta video, fecha del archivo y validación MP4; protección de capacidad R2 antes de subidas.",
+    "previous_version": "5.0.43",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -902,7 +902,11 @@
     "clinical_usb_auto_discovery": true,
     "clinical_usb_lossless_remux": true,
     "clinical_local_video_player": true,
-    "clinical_message_receipts": true
+    "clinical_message_receipts": true,
+    "clinical_r2_video_budget_bytes": 8000000000,
+    "clinical_r2_bucket_budget_bytes": 9000000000,
+    "clinical_r2_read_only_capacity_check": true,
+    "clinical_usb_finalized_mp4_check": true
   },
   "channel": "launcher-v1-stable"
 }

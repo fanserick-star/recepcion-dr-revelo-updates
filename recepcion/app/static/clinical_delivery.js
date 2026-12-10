@@ -300,12 +300,14 @@
         const recordings=result.recordings||[];
         status.textContent='USB detectado: '+signature+' · '+recordings.length+' grabación(es)'+(result.truncated?' · búsqueda parcial, usa el selector manual si falta alguna.':'');
         details.open=true;
+        if(recordings.length)list.append(cell('p','ClearClick: detén REC antes de retirar el USB. Verifica el paciente y la fecha; importar no consume Cloudflare.','rp-clinical-help'));
         if(!recordings.length)list.append(cell('p','No se encontraron videos. Actualiza la búsqueda o elige los archivos manualmente.','rp-clinical-help'));
         for(const item of recordings){
           const row=cell('div','','rp-clinical-row');
           const info=cell('div','','rp-clinical-info');
           const label=cell('div','');
           label.append(cell('strong',item.name),cell('small',item.drive+' '+item.folder+' · '+(item.size/1048576).toFixed(1)+' MiB · '+new Date(item.modified).toLocaleString('es-EC')));
+          if(item.size>550*1048576)label.append(cell('small','Archivo local permitido · supera 550 MiB para WhatsApp','rp-clinical-warning'));
           info.append(label);row.append(info);
           const actions=cell('div','','rp-clinical-actions');
           if(item.supported&&item.token){
@@ -411,7 +413,7 @@
       state.sending||state.saving_video||state.benchmarking);
     upload.append(uploadBody);videoSection.append(upload);
     host.append(videoSection);
-    const foot=cell('p','Los enlaces de entrega duran 7 días y pueden abrirse por quien los reciba. Los originales permanecen en Historia Clínica. Nunca compartas un archivo sin verificar el número y la autorización del paciente.','rp-clinical-footnote');
+    const foot=cell('p','Los enlaces de entrega duran 7 días y pueden abrirse por quien los reciba. La subida comprueba el espacio del bucket: 8 GB para videos, 9 GB para otras copias. Los originales permanecen en Historia Clínica. Nunca compartas un archivo sin verificar el número y la autorización del paciente.','rp-clinical-footnote');
     host.append(foot);
     const maintenance=document.createElement('details');maintenance.className='rp-clinical-maintenance';
     maintenance.append(cell('summary','Herramientas técnicas y pruebas (solo personal autorizado)'));
