@@ -378,6 +378,7 @@
     host.append(docSection);
     const videoSection=clinicalSection('Videocistoscopias',archived.length,'Videos MP4 originales: descarga directa sin pérdida de calidad');
     if(!archived.length)videoSection.append(cell('p','Este paciente aún no tiene videocistoscopias archivadas.','rp-clinical-empty'));
+    const studyPid=state.pid;
     const studyChecks=[];
     const studyControls=cell('div','','rp-clinical-actions');
     archived.forEach((v,i)=>{
@@ -411,7 +412,8 @@
       date.setAttribute('aria-label','Fecha y hora del estudio');
       studyControls.append(kind,date);
       const group=addButton(studyControls,'Crear estudio con videos seleccionados',async()=>{
-        const pid=state.pid,name=state.name,phone=state.phone;
+        if(state.pid!==studyPid||state.sending||state.saving_video||state.benchmarking)return;
+        const pid=studyPid,name=state.name,phone=state.phone;
         const ids=studyChecks.filter(x=>x.check.checked).map(x=>x.id);
         if(!ids.length||!date.value){notice('Selecciona videos y fecha del estudio.','error');return;}
         if(!window.confirm('Agrupar '+ids.length+' video(s) en el estudio de '+name+'?'))return;
