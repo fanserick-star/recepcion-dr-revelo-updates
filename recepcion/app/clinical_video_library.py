@@ -294,7 +294,15 @@ def create_video_study(pid: int, payload: dict, request: Request,
                 studies.attach_video(index, clinical_id, sid, vid)
     except (ValueError, TypeError, AttributeError):
         raise core.HTTPException(409, "Fecha, tipo o selección inválidos; no se creó ningún estudio") from None
-    return {"ok": True, "study_id": sid}
+    # Keep the independent backup index current after grouping; originals
+    # are immutable. If backup fails the local study remains available.
+    backup = False
+    try:
+        row = _row_by_id(ids[0], clinical_id)
+        backup = _backup_copy(row, _local_file(row))
+    except (OSError, ValueError, core.HTTPException):
+        pass
+    return {"ok": True, "study_id": sid, "backup": backup}
 
 
 @app.get("/api/clinical-videos/lan/catalog")
