@@ -21,6 +21,7 @@ from contextlib import contextmanager, closing
 from pathlib import Path
 
 import core_runtime as core
+import clinical_study_index as studies
 from fastapi import Request
 from fastapi.responses import FileResponse
 
@@ -54,6 +55,7 @@ def _db():
         UNIQUE(clinical_patient_id,sha256)
     )""")
     db.execute("CREATE INDEX IF NOT EXISTS ix_videos_clinical ON videos(clinical_patient_id,recorded_at DESC)")
+    studies.init_schema(db)
     db.commit()
     try:
         with db:
@@ -167,13 +169,17 @@ def _records(clinical_id):
         rows = conn.execute("""SELECT * FROM videos
             WHERE clinical_patient_id=? AND archived_at IS NULL
             ORDER BY recorded_at DESC, imported_at DESC LIMIT 150""", (clinical_id,)).fetchall()
+        groups = {v['id']: {'id': s['id'], 'title': s['title'], 'performed_at': s['performed_at']} for s in studies.list_studies(conn, clinical_id) for v in s['videos']}
     results = []
     for row in rows:
         try:
             _local_file(row)
         except (FileNotFoundError, OSError):
             continue
-        results.append(_safe_row(row))
+        item = _safe_row(row)
+        if item['id'] in groups:
+            item['study'] = groups[item['id']]
+        results.append(item)
     return results
 
 def _row_by_id(video_id, clinical_id):
@@ -263,6 +269,41 @@ def video_list(pid: int, db=core.Depends(core.get_db), user=core.Depends(core.cu
     clinical_id, _, conn = _linked_patient(pid)
     conn.close()
     return {"ok": True, "videos": _records(clinical_id)}
+
+@app.post("/api/clinical-videos/patients/{pid}/studies")
+def create_video_study(pid: int, payload: dict, request: Request,
+                       db=core.Depends(core.get_db), user=core.Depends(core.current_user)):
+    """Group already archived videos only after explicit patient confirmation."""
+    _require_reception_loopback(request)
+    from clinical_delivery import _linked_patient, _patient
+    _patient(db, pid)
+    clinical_id, _, conn = _linked_patient(pid)
+    conn.close()
+    ids = payload.get("video_ids")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 20 or any(
+            not isinstance(v, str) or not _UUID.fullmatch(v) for v in ids):
+        raise core.HTTPException(400, "Selecciona entre 1 y 20 videos de esta ficha")
+    if len(set(ids)) != len(ids):
+        raise core.HTTPException(400, "Selección repetida")
+    try:
+        with _db() as index:
+            index.execute("BEGIN IMMEDIATE")
+            sid = studies.create_study(index, clinical_id, payload.get("type"),
+                                       payload.get("performed_at"))
+            for vid in ids:
+                studies.attach_video(index, clinical_id, sid, vid)
+    except (ValueError, TypeError, AttributeError):
+        raise core.HTTPException(409, "Fecha, tipo o selección inválidos; no se creó ningún estudio") from None
+    # Keep the independent backup index current after grouping; originals
+    # are immutable. If backup fails the local study remains available.
+    backup = False
+    try:
+        row = _row_by_id(ids[0], clinical_id)
+        backup = _backup_copy(row, _local_file(row))
+    except (OSError, ValueError, core.HTTPException):
+        pass
+    return {"ok": True, "study_id": sid, "backup": backup}
+
 
 @app.get("/api/clinical-videos/lan/catalog")
 def video_lan_catalog(request: Request, clinical_id: str):

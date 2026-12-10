@@ -23,6 +23,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 root=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(root/"recepcion/app"))
+import clinical_study_index as studies
 rs=(root/"recepcion/app/clinical_video_library.py").read_text(encoding="utf-8")
 hs=(root/"historia-clinica/app/clinical_video_library.py").read_text(encoding="utf-8")
 js=(root/"historia-clinica/app/static/clinical_video_library.js").read_text(encoding="utf-8")
@@ -59,7 +61,7 @@ fakecore=SimpleNamespace(Depends=Depends,get_db=None,current_user=None,
 
 tree=ast.parse(rs)
 names={"_db","_safe_row","_local_file","_backup_path","_has_backup","_backup_copy",
-       "_secret","_verify_lan","_records","_row_by_id","import_video"}
+       "_secret","_verify_lan","_records","_row_by_id","import_video","create_video_study","_require_reception_loopback"}
 nodes=[]
 for child in tree.body:
     if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef)) and child.name in names:
@@ -73,7 +75,7 @@ with tempfile.TemporaryDirectory(prefix="private_clinical_video_synthetic_") as 
     store=base/"objects"
     backup=Path(folder)/"separate-backup"
     index=base/"library.sqlite3"
-    scope=dict(core=fakecore, Request=object, BASE=base, STORE=store, INDEX=index,
+    scope=dict(studies=studies,core=fakecore, Request=object, BASE=base, STORE=store, INDEX=index,
          MAX_VIDEO=2*1024*1024*1024, CHUNK=1024*1024, _UUID=re.compile(r"^[A-Za-z0-9_-]{1,100}$"),
          _FILENAME=re.compile(r"[^a-zA-Z0-9_. -]"), Path=Path,sqlite3=sqlite3,contextmanager=contextmanager,closing=closing,
          os=os,re=re,hmac=hmac,hashlib=hashlib,secrets=secrets,ipaddress=ipaddress,
@@ -134,6 +136,17 @@ with tempfile.TemporaryDirectory(prefix="private_clinical_video_synthetic_") as 
         assert (backup/"library.sqlite3").is_file()
         with sqlite3.connect(backup/"library.sqlite3") as bdb:
             assert bdb.execute("SELECT COUNT(*) FROM videos").fetchone()[0]==2
+        payload={"type":"cistoscopia","performed_at":"2026-12-10T10:00:00-05:00","video_ids":[a["video"]["id"]]}
+        try:
+            scope["create_video_study"](43,payload,RequestFake(ip="127.0.0.1"),db=object(),user=object())
+        except Denied as exc:assert exc.status_code==409
+        else:raise AssertionError("Cross-patient study accepted")
+        with scope["_db"]() as db:
+            assert db.execute("SELECT COUNT(*) FROM clinical_studies").fetchone()[0]==0
+        study=scope["create_video_study"](42,payload,RequestFake(ip="127.0.0.1"),db=object(),user=object())
+        assert study["ok"]
+        assert scope["_records"]("clinical-A")[0]["study"]["id"]==study["study_id"]
+        assert "study" not in scope["_records"]("clinical-B")[0]
         timestamp=str(int(time.time()))
         sig=hmac.new(fake_delivery._clinical_setting("CLINICAL_DELIVERY_LAN_SECRET").encode(),
               f"stream|clinical-A|{a['video']['id']}|{timestamp}".encode(),hashlib.sha256).hexdigest()
