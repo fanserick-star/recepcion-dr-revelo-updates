@@ -1,4 +1,4 @@
-source_sha=385b60a045d2dfe345e973860d0f01e2dc9ec339
+source_sha=fa3fb41ab90e2b2344b8a8b6b11675407d49b09d
 workflow=reception
 failed_command=python tools/test_reception_sidebar_fiscal_settings_4895.py
 
