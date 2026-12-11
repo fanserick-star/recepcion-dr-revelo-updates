@@ -914,7 +914,8 @@
     "clinical_study_patient_portal": false,
     "clinical_video_local_session": true,
     "clinical_video_original_preserved": true,
-    "clinical_gallery": true
+    "clinical_gallery": true,
+    "clinical_gallery_thumbnail_regression": true
   },
   "channel": "launcher-v1-stable"
 }

@@ -61,7 +61,7 @@ fakecore=SimpleNamespace(Depends=Depends,get_db=None,current_user=None,
 
 tree=ast.parse(rs)
 names={"_db","_safe_row","_local_file","_backup_path","_has_backup","_backup_copy",
-       "_secret","_verify_lan","_records","_row_by_id","import_video","create_video_study","_require_reception_loopback","_image_file","_image_row","_image_records","_image_magic","_import_image"}
+       "_secret","_verify_lan","_records","_row_by_id","import_video","create_video_study","_require_reception_loopback","_image_file","_image_row","_image_records","_image_magic","_import_image","_usb_thumbnail_name"}
 nodes=[]
 for child in tree.body:
     if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef)) and child.name in names:
