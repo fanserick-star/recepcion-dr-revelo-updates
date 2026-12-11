@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "product": "historia-launcher-dr-revelo",
-  "latestVersion": "1.0.9",
+  "latestVersion": "1.0.10",
   "mandatory": true,
-  "notes": "Launcher Historia 1.0.9: impresión directa nativa de recetas y certificados con WebView2, sin vista previa del navegador; corrige el vínculo about:blank.",
-  "installerUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.9/INSTALAR_LAUNCHER_HISTORIA_CLINICA_DR_REVELO_V1_0_9.exe",
-  "installerSha256": "393a8889a09120c40e7c36c212935d467b8de71b37eabdc1d997ddc209fcca5b",
-  "updaterUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.9/HistoriaLauncherUpdater.exe",
-  "updaterSha256": "1d606fd02dcd51466efd40a365f68cd4633378c6c3101de4c6eccd1164e297b5"
+  "notes": "Launcher Historia 1.0.10: impresión directa nativa de recetas y certificados con WebView2, sin vista previa del navegador; corrige el vínculo about:blank.",
+  "installerUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.10/INSTALAR_LAUNCHER_HISTORIA_CLINICA_DR_REVELO_V1_0_10.exe",
+  "installerSha256": "de51921dc0775c032d71f6382ab7502b996bd13bca48aea9cb9aa8748b34eed3",
+  "updaterUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.10/HistoriaLauncherUpdater.exe",
+  "updaterSha256": "e1a0a83a671a26ccb1486a43ccc14ec07982b7a3e04c3eff35630d3eb22bb7c2"
 }
