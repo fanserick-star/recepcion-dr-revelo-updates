@@ -175,3 +175,23 @@ assert front.index("request('/stream-vlc','POST')")<front.index("request('/prepa
 assert 'capability=token,expected_size=size' in code
 assert 'cache.native_streams.valid(capability)' in code
 print("HISTORIA_NATIVE_STREAM_CAPABILITIES_OK")
+
+# Recovery module is importable without starting downloads or changing data.
+import importlib.util
+recovery_path=ROOT/"historia-clinica/app/launcher_recovery.py"
+spec2=importlib.util.spec_from_file_location("launcher_recovery_test",recovery_path)
+recover=importlib.util.module_from_spec(spec2);spec2.loader.exec_module(recover)
+with tempfile.TemporaryDirectory() as d:
+    fake=Path(d)/"fixture.exe";fake.write_bytes(b"not an executable")
+    assert recover.checked_file(fake,len(b"not an executable"),hashlib.sha256(b"not an executable").hexdigest())
+    assert not recover.checked_file(fake,1,"0"*64)
+    rec=recover.LauncherRecovery(d)
+    assert rec.status()["state"]=="idle"
+    try:rec.install()
+    except RuntimeError:pass
+    else:raise AssertionError("unverified recovery install allowed")
+assert "Actualizar launcher" in front
+assert "recovery_guard" in path.read_text(encoding="utf-8")
+assert "WaitForSingleObject(handle,180000)" in recovery_path.read_text(encoding="utf-8")
+assert len(recover.ASSETS)==2 and all(len(v[1])==64 for v in recover.ASSETS.values())
+print("HISTORIA_LAUNCHER_RECOVERY_PINNED_ASSETS_AND_OPT_IN_OK")

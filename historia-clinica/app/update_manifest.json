@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.128",
-  "app_version": "1.4.128",
-  "runtime_version": "1.4.128",
+  "version": "1.4.129",
+  "app_version": "1.4.129",
+  "runtime_version": "1.4.129",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -97,11 +97,12 @@
     "neon_emergency_cutover.py",
     "neon_official_return.py",
     "neon_return_settings.py",
-    "clinical_vlc_player.py"
+    "clinical_vlc_player.py",
+    "launcher_recovery.py"
   ],
   "notes": {
-    "purpose": "VLC progresivo por LAN, autorización temporal nativa y copia SHA-256 completa opcional; sin modificar originales.",
-    "previous_version": "1.4.127",
+    "purpose": "Recuperación del launcher oficial 1.0.11 desde la aplicación, descarga SHA-256 fija y cierre voluntario antes de instalación autorizada.",
+    "previous_version": "1.4.128",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,

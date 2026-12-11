@@ -362,6 +362,24 @@ class LocalVideoCache:
 
 def install(app, root, url_for, fetch, local_only, existing_patient):
     cache = LocalVideoCache(root, url_for, fetch)
+    from launcher_recovery import LauncherRecovery
+    recovery=LauncherRecovery(root)
+
+    def recovery_guard(request):
+        local_only(request)
+        if request.headers.get("origin","").rstrip("/")!=str(request.base_url).rstrip("/") or request.headers.get("sec-fetch-site")!="same-origin" or request.headers.get("x-clinical-launcher-recovery")!="1":
+            raise HTTPException(403,"Actualización solo desde la aplicación local")
+
+    @app.post("/api/clinical-vlc/launcher-recovery/{action}")
+    def recover_launcher(action:str,request:Request):
+        recovery_guard(request)
+        try:
+            if action=="begin":recovery.begin()
+            elif action=="install":recovery.install()
+            elif action!="status":raise HTTPException(404,"Acción no disponible")
+            return recovery.status()
+        except (OSError,RuntimeError) as error:
+            raise HTTPException(409,str(error) if isinstance(error,RuntimeError) else "Windows no pudo preparar la actualización") from None
 
     @app.on_event("startup")
     def initialize_clinical_cache():

@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia 1.4.128: VLC por segmentos LAN, con copia completa opcional."
+  "notes": "Historia 1.4.129: recuperación del launcher desde la aplicación cuando no se actualiza automáticamente."
 }

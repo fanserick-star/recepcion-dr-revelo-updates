@@ -181,6 +181,36 @@
   const cacheButton=document.createElement('button');
   cacheButton.type='button';cacheButton.className='cp-video-gallery-fullscreen';cacheButton.textContent='Copia completa';cacheButton.hidden=true;viewerHead.append(cacheButton);
 
+  async function recoverVlcLauncher(button,detail,stillActive){
+    if(button.disabled||!stillActive())return;
+    if(!window.confirm('Descargar el launcher oficial 1.0.11 desde Historia Clínica? Puedes continuar trabajando mientras se descarga. No se instalará hasta que lo autorices y cierres Historia.'))return;
+    button.disabled=true;
+    const request=async(action)=>{
+      const response=await fetch('/api/clinical-vlc/launcher-recovery/'+action,{method:'POST',cache:'no-store',headers:{'X-Clinical-Launcher-Recovery':'1'}});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok)throw Error(data.detail||'No se pudo preparar la actualización');return data;
+    };
+    try{
+      let result=await request('begin');
+      while(stillActive()&&result.state==='downloading'){
+        detail.textContent='Descargando launcher verificado · '+Math.floor(100*result.bytes/result.total)+'%';
+        await new Promise(resolve=>setTimeout(resolve,800));
+        if(!stillActive())return;
+        result=await request('status');
+      }
+      if(!stillActive())return;
+      if(result.state==='waiting-close'){detail.textContent='Guarda la atención y cierra Historia normalmente para actualizar.';return;}
+      if(result.state!=='ready')throw Error(result.error||'Actualización no disponible');
+      detail.textContent='Launcher descargado y verificado. Listo para instalar.';
+      if(!window.confirm('El launcher oficial está verificado. Guarda cualquier atención pendiente antes de continuar. Después de aceptar, cierra Historia normalmente; Windows puede pedir autorización de administrador. ¿Preparar instalación?'))return;
+      await request('install');
+      if(stillActive())detail.textContent='Actualización preparada. Cierra Historia normalmente; acepta el permiso de Windows si aparece.';
+    }catch(error){if(stillActive())detail.textContent=String(error.message||'No se pudo actualizar el launcher');}
+    finally{button.disabled=false;}
+  }
+  const recoveryButton=document.createElement('button');
+  recoveryButton.type='button';recoveryButton.className='cp-video-gallery-fullscreen';recoveryButton.textContent='Actualizar launcher';recoveryButton.hidden=true;viewerHead.append(recoveryButton);
+
   function stopPlayer(){
     if(activeVideo){
       activeVideo._vlcRequest=(activeVideo._vlcRequest||0)+1;
@@ -197,7 +227,7 @@
     activeCard=null;
     fullscreen.hidden=true;
     nativeButton.hidden=true;nativeButton.disabled=false;
-    html5Button.hidden=true;cacheButton.hidden=true;cacheButton.disabled=false;
+    html5Button.hidden=true;cacheButton.hidden=true;cacheButton.disabled=false;recoveryButton.hidden=true;
     vlcButton.hidden=true;vlcButton.disabled=false;
     bigPlay.hidden=true;
     bigPlay.textContent='▶';
@@ -273,7 +303,7 @@
         // No local engine: retain the established automatic download and verified copy route.
         if(grant.available)throw Error('No se pudo iniciar la transmisión. Selecciona Copia completa.');
       }
-      detail.textContent='Preparando copia original por la red local…';
+      detail.textContent=engine==='vlc'&&window.__clinicalVlcStream!==1?'Launcher anterior · usando copia completa. Actualiza el launcher desde esta ventana.':'Preparando copia original por la red local…';
       let data=await request('/prepare','POST');
       const until=Date.now()+15*60*1000;
       while(stillActive()&&data.state==='downloading'&&Date.now()<until){
@@ -318,6 +348,8 @@
     viewerTitle.textContent=title;
     viewerMeta.textContent=mb+' MB · '+(when||'Grabación clínica')+' · Recepción (LAN)';
     nativeButton.hidden=false;vlcButton.hidden=false;html5Button.hidden=false;cacheButton.hidden=false;
+    recoveryButton.hidden=window.__clinicalVlcStream===1;
+    recoveryButton.onclick=()=>recoverVlcLauncher(recoveryButton,viewerMeta,()=>dialog.open&&activeId===item.id);
     nativeButton.onclick=()=>{if(activeVideo){activeVideo._vlcRequest=(activeVideo._vlcRequest||0)+1;activeVideo._stopInline?.();activeVideo.pause();}openVerifiedWindows(item,nativeButton,viewerMeta,()=>dialog.open&&activeId===item.id);};
     vlcButton.onclick=()=>{if(activeVideo){activeVideo.pause();openVerifiedWindows(item,vlcButton,viewerMeta,()=>dialog.open&&activeId===item.id,'vlc',activeVideo);}};
     const player=document.createElement('video');
@@ -459,6 +491,7 @@
       external.style.cssText='font-weight:700;color:#145da0;flex-shrink:0';
       const actions=studyEl('div','cp-study-note');actions.style.cssText='display:flex;justify-content:center;padding:6px';const vlc=studyButton('Reproducir con VLC',()=>{player.pause();openVerifiedWindows(item,vlc,detail,()=>studyDialog.open&&studyPlayer===player,'vlc',player);});
       vlc.style.cssText='font-weight:700;color:#145da0;flex-shrink:0';actions.style.gap='8px';const cached=studyButton('Copia completa',()=>openVerifiedWindows(item,cached,detail,()=>studyDialog.open&&studyPlayer===player,'vlc-cache',player));actions.style.flexWrap='wrap';actions.append(vlc,cached,external,html5);
+      if(window.__clinicalVlcStream!==1){const recover=studyButton('Actualizar launcher',()=>recoverVlcLauncher(recover,detail,()=>studyDialog.open&&studyPlayer===player));actions.append(recover);}
       player.onerror=()=>{if(!player._html5Enabled)return;detail.textContent=[3,4].includes(player.error?.code)?'El visor no decodifica este video. Pulsa Reproducir con VLC para ver el original verificado.':'No se pudo reproducir por LAN. Prueba Abrir en Windows con una copia verificada.';};
       player.onloadedmetadata=()=>{if(!player._html5Enabled)return;detail.textContent='Video original · '+player.videoWidth+' × '+player.videoHeight+' · Red LAN';};
       studyPlayer=player;stage.append(player);stage.after(actions);player._nativeActions=actions;
