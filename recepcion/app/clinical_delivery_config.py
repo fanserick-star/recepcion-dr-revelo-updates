@@ -30,6 +30,7 @@ ALLOWED = {
     "WHATSAPP_CLINICAL_LANGUAGE",
     "CLINICAL_DELIVERY_LAN_SECRET",
     "CLINICAL_DELIVERY_LIVE_ENABLED",
+    "CLINICAL_STUDY_LIVE_ENABLED",
     "WHATSAPP_CLINICAL_TEMPLATES_APPROVED",
 }
 # All values are single-line .env scalars. A newline would allow injecting other
@@ -51,7 +52,7 @@ def _validate(key: str, value: str) -> None:
         raise ValueError("Secret Access Key R2 inválida")
     if key == "CLINICAL_R2_7_DAY_LIFECYCLE_CONFIRMED" and value != "1":
         raise ValueError("La política privada R2 ya se verificó; no modificarla aquí")
-    if key in ("CLINICAL_DELIVERY_LIVE_ENABLED", "WHATSAPP_CLINICAL_TEMPLATES_APPROVED") and value not in ("0", "1"):
+    if key in ("CLINICAL_DELIVERY_LIVE_ENABLED", "WHATSAPP_CLINICAL_TEMPLATES_APPROVED","CLINICAL_STUDY_LIVE_ENABLED") and value not in ("0", "1"):
         raise ValueError("Indicador no válido: " + key)
     if key == "CLINICAL_DELIVERY_LAN_SECRET" and not re.fullmatch(r"[a-zA-Z0-9]{32,128}",value):
         raise ValueError("La clave LAN debe tener al menos 32 caracteres")
