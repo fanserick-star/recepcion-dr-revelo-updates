@@ -6,6 +6,7 @@ on:
     paths:
       - "historia-clinica/app/historia-version.json"
       - "historia-clinica/app/update_manifest.json"
+      - "historia-clinica/launcher-v1/app-channel-source.json"
       - ".github/workflows/publish-historia-app-channel.yml"
   workflow_dispatch:
 
