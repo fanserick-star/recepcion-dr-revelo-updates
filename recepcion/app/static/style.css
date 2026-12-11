@@ -1617,3 +1617,23 @@ button{border:1px solid transparent}.primary{background:linear-gradient(135deg,#
 .rp-gallery-viewer-media{display:block;width:100%;max-height:72vh;object-fit:contain;background:#101b28;border-radius:8px}
 .rp-gallery-viewer-panel small{color:#52697a}
 @media(max-width:540px){.rp-clinical-gallery .rp-usb-columns{grid-template-columns:1fr}}
+
+/* Confirmación nativa de estudios, sin cuadros del navegador. */
+.rp-study-confirm-dialog{box-sizing:border-box;width:min(520px,94vw);max-height:92vh;overflow:auto;border:1px solid #c6dce7;border-radius:17px;padding:22px;background:#fff;color:#203b50;box-shadow:0 20px 65px #102b4460}
+.rp-study-confirm-dialog::backdrop{background:#122a3f80;backdrop-filter:blur(5px)}
+.rp-study-confirm-head{display:flex;align-items:center;gap:12px;padding-bottom:12px}
+.rp-study-confirm-symbol{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:#e0f1f6;color:#176781;font-size:25px;font-weight:700}
+.rp-study-confirm-head small,.rp-study-confirm-patient small,.rp-study-confirm-destination small{display:block;font-size:11px;letter-spacing:.04em;color:#547688;font-weight:700}
+.rp-study-confirm-head h2{font-size:21px;line-height:1.2;margin:3px 0;color:#143f56}
+.rp-study-confirm-dialog p{font-size:13px;line-height:1.45;margin:0 0 12px}
+.rp-study-confirm-patient,.rp-study-confirm-destination{display:grid;gap:4px;padding:12px 14px;border:1px solid #d5e5ed;background:#f4f9fb;border-radius:10px;margin:8px 0;overflow-wrap:anywhere}
+.rp-study-confirm-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.rp-study-confirm-stats>div{display:grid;justify-items:center;gap:4px;padding:10px;border:1px solid #dce8ef;border-radius:10px}
+.rp-study-confirm-stats strong{font-size:22px;color:#176781}
+.rp-study-confirm-stats small{font-size:12px;color:#527385}
+.rp-study-confirm-note{color:#557182}
+.rp-study-confirm-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding-top:8px}
+.rp-study-confirm-dialog .rp-study-confirm-actions button{border-radius:9px;padding:10px 16px;min-height:40px;font-weight:700;cursor:pointer}
+.rp-study-confirm-dialog .rp-study-confirm-cancel{background:#fff;color:#33566b;border:1px solid #c5d8e2}
+.rp-study-confirm-dialog .rp-study-confirm-accept{background:#176781;color:#fff;border:1px solid #176781}
+.rp-study-confirm-dialog button:focus-visible{outline:3px solid #62a9c4;outline-offset:2px}

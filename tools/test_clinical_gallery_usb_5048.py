@@ -27,3 +27,6 @@ assert "grids[item.kind==='image'?'image':'video'].append(row)" in js
 assert "openLocalMedia('/api/clinical-videos/usb/play/" in js
 assert "openLocalMedia('/api/clinical-videos/usb/preview/" in js
 assert "documents,study_id:existing.value" in js
+assert "await confirmStudyArchive(snapshot)" in js and "dialog.showModal()" in js
+assert "window.confirm('Agrupar " not in js
+assert "JSON.stringify(payload)" in js and "state.pid===snapshot.pid" in js

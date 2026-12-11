@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.50",
-  "app_version": "5.0.50",
-  "runtime_version": "5.0.50",
+  "version": "5.0.51",
+  "app_version": "5.0.51",
+  "runtime_version": "5.0.51",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -241,8 +241,8 @@
     "clinical_study_index.py"
   ],
   "notes": {
-    "purpose": "Referencias de documentos vinculados a estudios por catálogo LAN privado.",
-    "previous_version": "5.0.49",
+    "purpose": "Confirmación visual nativa para crear o ampliar estudios clínicos, con resumen y selección inmutable.",
+    "previous_version": "5.0.50",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,

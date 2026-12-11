@@ -289,7 +289,46 @@
       player.src=base+'?token='+encodeURIComponent(grant);
     }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
-  let clinicalTab='usb';
+  let clinicalTab='usb',studyConfirmation=null;
+  function confirmStudyArchive(snapshot){
+    if(studyConfirmation||state.pid!==snapshot.pid)return Promise.resolve(false);
+    return new Promise(resolve=>{
+      const opener=document.activeElement;
+      const dialog=cell('dialog','','rp-study-confirm-dialog');
+      dialog.setAttribute('aria-labelledby','rpStudyConfirmTitle');
+      dialog.setAttribute('aria-describedby','rpStudyConfirmDesc');
+      const head=cell('div','','rp-study-confirm-head');
+      const symbol=cell('span','＋','rp-study-confirm-symbol');symbol.setAttribute('aria-hidden','true');
+      const title=cell('div');const heading=cell('h2',snapshot.study_id?'Agregar archivos al estudio':'Crear estudio clínico');heading.id='rpStudyConfirmTitle';
+      title.append(cell('small','ARCHIVO CLÍNICO'),heading);head.append(symbol,title);
+      const desc=cell('p','Revisa la ficha y los archivos seleccionados antes de guardar.');desc.id='rpStudyConfirmDesc';
+      const patient=cell('div','','rp-study-confirm-patient');patient.append(cell('small','PACIENTE'),cell('strong',snapshot.name||'Paciente'));
+      const study=cell('div','','rp-study-confirm-destination');study.append(cell('small','ESTUDIO'),cell('strong',snapshot.studyLabel));
+      if(!snapshot.study_id)study.append(cell('small',clinicalDate(snapshot.performed_at)));
+      const stats=cell('div','','rp-study-confirm-stats');
+      for(const [label,count] of [['Videos',snapshot.video_ids.length],['Imágenes',snapshot.image_ids.length],['Documentos',snapshot.documents.length]]){
+        const box=cell('div');box.append(cell('strong',String(count)),cell('small',label));stats.append(box);
+      }
+      const note=cell('p','Solo se agrupan archivos de esta ficha. No se envía WhatsApp ni se sube contenido a la nube.','rp-study-confirm-note');
+      const actions=cell('div','','rp-study-confirm-actions');
+      const cancel=addButton(actions,'Cancelar',()=>finish(false));
+      const accept=addButton(actions,snapshot.study_id?'Agregar archivos':'Crear estudio',()=>finish(true));
+      cancel.className='rp-study-confirm-cancel';accept.className='rp-study-confirm-accept';
+      let settled=false;
+      function finish(ok){
+        if(settled)return;settled=true;studyConfirmation=null;
+        if(dialog.open)dialog.close();dialog.remove();
+        if(opener?.isConnected)opener.focus();
+        resolve(Boolean(ok&&state.pid===snapshot.pid));
+      }
+      studyConfirmation=()=>finish(false);
+      dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});
+      dialog.addEventListener('close',()=>finish(false));
+      dialog.append(head,desc,patient,study,stats,note,actions);
+      document.body.append(dialog);
+      try{dialog.showModal();cancel.focus();}catch(e){finish(false);}
+    });
+  }
   function clinicalDate(value){
     const date=new Date(value);
     return Number.isFinite(date.getTime())?date.toLocaleString('es-EC',{timeZone:'America/Guayaquil',dateStyle:'short',timeStyle:'short'}):String(value||'Sin fecha');
@@ -546,14 +585,17 @@
         const documents=docChecks.filter(x=>x.check.checked).map(x=>({kind:x.kind,id:x.id}));
         if((!ids.length&&!imageIds.length&&!documents.length)||!date.value){notice('Selecciona archivos y fecha del estudio.','error');return;}
         if(!existing.value&&!ids.length&&!imageIds.length){notice('Para añadir solo documentos, selecciona un estudio existente.','error');return;}
-        if(!window.confirm('Agrupar '+(ids.length+imageIds.length+documents.length)+' archivo(s) en el estudio de '+name+'?'))return;
-        if(state.pid!==pid)return;
+        const snapshot={pid,name,type:kind.value,performed_at:new Date(date.value).toISOString(),video_ids:ids,image_ids:imageIds,documents,study_id:existing.value||null,studyLabel:existing.value?existing.selectedOptions[0].textContent:kind.selectedOptions[0].textContent};
+        if(!await confirmStudyArchive(snapshot))return;
+        if(state.pid!==pid||state.sending||state.saving_video||state.benchmarking||!group.isConnected||group.disabled)return;
         group.disabled=true;
+        state.saving_video=true;
         try{
-          await api('/api/clinical-videos/patients/'+pid+'/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:kind.value,performed_at:new Date(date.value).toISOString(),video_ids:ids,image_ids:imageIds,documents,study_id:existing.value||null})});
+          const {pid:_,name:__,studyLabel:___,...payload}=snapshot;
+          await api('/api/clinical-videos/patients/'+pid+'/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
           if(state.pid===pid){await load(pid,phone,name,true);notice('Estudio creado. Disponible en el historial de Historia.','success');}
         }catch(e){notice(String(e.message||'No se pudo crear el estudio'),'error');}
-        finally{group.disabled=false;}
+        finally{state.saving_video=false;group.disabled=false;}
       });
       studyControls.classList.add('rp-gallery-toolbar');studySection.after(studyControls);
     }
@@ -620,7 +662,7 @@
   }
   async function load(pid,phone,name,refresh=false){
     const root=container();if(!root)return;
-    if(state.pid!==Number(pid)){if(closeClinicalPreview)closeClinicalPreview();clinicalTab='usb';state.images=[];}
+    if(state.pid!==Number(pid)){if(studyConfirmation)studyConfirmation();if(closeClinicalPreview)closeClinicalPreview();clinicalTab='usb';state.images=[];}
     state.pid=Number(pid);state.phone=String(phone||'');state.name=String(name||'');
     root.replaceChildren(cell('p','Consultando documentos de Historia Clínica...','rp-clinical-help'));
     let status={ready_test:false,test_missing:[]};
