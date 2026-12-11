@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "recepcion" / "app"))
-from clinical_study_index import init_schema, create_study, attach_video, list_studies
+from clinical_study_index import init_schema, create_study, attach_video, list_studies, attach_document, document_memberships
 
 class ClinicalStudiesTest(unittest.TestCase):
     def setUp(self):
@@ -39,6 +39,15 @@ class ClinicalStudiesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             attach_video(self.db,"p1",s3,"v1")
         self.assertEqual([x["id"] for x in list_studies(self.db,"p1")],[s3,self.s1])
+    def test_document_membership(self):
+        allowed={("receta","r1"),("informe","i1")}
+        self.assertTrue(attach_document(self.db,"p1",self.s1,"receta","r1",allowed))
+        self.assertFalse(attach_document(self.db,"p1",self.s1,"receta","r1",allowed))
+        self.assertEqual(document_memberships(self.db,"p1")[("receta","r1")]["id"],self.s1)
+        self.assertEqual(document_memberships(self.db,"p2"),{})
+        for p,s,k,d in [("p2",self.s1,"receta","r1"),("p1",self.s2,"receta","r1"),("p1",self.s1,"receta","foreign")]:
+            with self.assertRaises(ValueError):
+                attach_document(self.db,p,s,k,d,allowed)
     def test_invalid_input(self):
         for typ,date in [("invalid","2026-12-10T10:00:00-05:00"),
                          ("cistoscopia","2026-12-10T10:00:00")]:

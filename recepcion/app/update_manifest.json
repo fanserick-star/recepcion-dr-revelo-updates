@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.48",
-  "app_version": "5.0.48",
-  "runtime_version": "5.0.48",
+  "version": "5.0.49",
+  "app_version": "5.0.49",
+  "runtime_version": "5.0.49",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -241,8 +241,8 @@
     "clinical_study_index.py"
   ],
   "notes": {
-    "purpose": "Galería clínica por pestañas; USB con miniaturas técnicas, selección múltiple y estudios existentes; envíos individuales preservados.",
-    "previous_version": "5.0.47",
+    "purpose": "USB en dos columnas, visor interno MP4/imágenes, galería por estudio y asociación segura de recetas e informes.",
+    "previous_version": "5.0.48",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -915,7 +915,8 @@
     "clinical_video_local_session": true,
     "clinical_video_original_preserved": true,
     "clinical_gallery": true,
-    "clinical_gallery_thumbnail_regression": true
+    "clinical_gallery_thumbnail_regression": true,
+    "clinical_study_documents": true
   },
   "channel": "launcher-v1-stable"
 }

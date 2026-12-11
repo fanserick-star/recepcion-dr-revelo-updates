@@ -21,3 +21,9 @@ assert "confirmVideoArchive(selected)" in js
 assert "if(state.pid!==pid)" in js
 assert "importUsbSelection" in js and "studySection" in js and "panels.deliveries" in js
 print("CLINICAL_GALLERY_USB_TECHNICAL_THUMBNAILS_PATIENT_SELECTION_OK")
+
+assert 'def reception_usb_play' in py and '_local_mp4_response(Path(path)' in py
+assert "grids[item.kind==='image'?'image':'video'].append(row)" in js
+assert "openLocalMedia('/api/clinical-videos/usb/play/" in js
+assert "openLocalMedia('/api/clinical-videos/usb/preview/" in js
+assert "documents,study_id:existing.value" in js

@@ -45,6 +45,15 @@ def init_schema(conn):
         REFERENCES clinical_studies(id,clinical_patient_id),
       FOREIGN KEY(video_id) REFERENCES videos(id)
     )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS clinical_study_documents (
+      study_id TEXT NOT NULL,
+      clinical_patient_id TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK(kind IN ('receta','informe','certificado','reposo')),
+      document_id TEXT NOT NULL,
+      PRIMARY KEY(clinical_patient_id,kind,document_id),
+      FOREIGN KEY(study_id,clinical_patient_id)
+        REFERENCES clinical_studies(id,clinical_patient_id)
+    )""")
     conn.execute("""CREATE INDEX IF NOT EXISTS ix_clinical_studies_patient
                     ON clinical_studies(clinical_patient_id,performed_at DESC)""")
 
@@ -111,3 +120,27 @@ def list_studies(conn, patient_id):
     return [{"id":sid,"type":kind,"title":STUDY_TYPES[kind],
              "performed_at":performed,"videos":grouped.get(sid,[])}
             for sid,kind,performed in rows]
+
+
+def attach_document(conn, patient_id, study_id, kind, document_id, verified_documents):
+    """References only. Caller supplies freshly verified same-patient catalog."""
+    patient_id, study_id, document_id = map(_id,(patient_id,study_id,document_id))
+    if kind not in ("receta","informe","certificado","reposo") or (kind,document_id) not in verified_documents:
+        raise ValueError("Documento no pertenece a esta ficha")
+    if not conn.execute("SELECT 1 FROM clinical_studies WHERE id=? AND clinical_patient_id=?",(study_id,patient_id)).fetchone():
+        raise ValueError("Estudio no pertenece a esta ficha")
+    prior=conn.execute("SELECT study_id FROM clinical_study_documents WHERE clinical_patient_id=? AND kind=? AND document_id=?",(patient_id,kind,document_id)).fetchone()
+    if prior:
+        if prior[0]!=study_id:
+            raise ValueError("Documento ya agrupado")
+        return False
+    conn.execute("INSERT INTO clinical_study_documents VALUES(?,?,?,?)",(study_id,patient_id,kind,document_id))
+    return True
+
+def document_memberships(conn, patient_id):
+    patient_id=_id(patient_id)
+    return {(kind,did):{"id":sid,"title":STUDY_TYPES[typ],"performed_at":date}
+            for kind,did,sid,typ,date in conn.execute("""SELECT d.kind,d.document_id,s.id,s.study_type,s.performed_at
+            FROM clinical_study_documents d JOIN clinical_studies s
+              ON s.id=d.study_id AND s.clinical_patient_id=d.clinical_patient_id
+            WHERE d.clinical_patient_id=?""",(patient_id,))}

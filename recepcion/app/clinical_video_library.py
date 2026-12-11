@@ -397,7 +397,26 @@ def create_video_study(pid: int, payload: dict, request: Request,
     conn.close()
     ids = payload.get("video_ids", [])
     image_ids = payload.get("image_ids", [])
-    if not isinstance(ids,list) or not isinstance(image_ids,list) or len(ids)>20 or len(image_ids)>100 or not (ids or image_ids) or any(
+    documents = payload.get("documents", [])
+    if not isinstance(documents,list) or len(documents)>40 or any(
+        not isinstance(d,dict) or d.get("kind") not in ("receta","informe","certificado","reposo")
+        or not isinstance(d.get("id"),str) or not _UUID.fullmatch(d["id"]) for d in documents):
+        raise core.HTTPException(400,"Documentos inválidos")
+    doc_refs = [(d["kind"],d["id"]) for d in documents]
+    if len(set(doc_refs))!=len(doc_refs):
+        raise core.HTTPException(400,"Documentos repetidos")
+    verified_docs = set()
+    if doc_refs:
+        from clinical_delivery import _documents
+        available,_,verified_id = _documents(pid,refresh=True)
+        if verified_id!=clinical_id:
+            raise core.HTTPException(409,"La vinculación del paciente cambió")
+        verified_docs={(d["kind"],str(d["id"])) for d in available}
+        if not set(doc_refs).issubset(verified_docs):
+            raise core.HTTPException(409,"Documento ajeno a la ficha")
+        if not (ids or image_ids or payload.get("study_id")):
+            raise core.HTTPException(400,"Selecciona un estudio existente o añade un video o una imagen")
+    if not isinstance(ids,list) or not isinstance(image_ids,list) or len(ids)>20 or len(image_ids)>100 or not (ids or image_ids or doc_refs) or any(
             not isinstance(v, str) or not _UUID.fullmatch(v) for v in ids+image_ids):
         raise core.HTTPException(400, "Selecciona entre 1 y 20 videos de esta ficha")
     if len(set(ids)) != len(ids) or len(set(image_ids)) != len(image_ids):
@@ -417,6 +436,8 @@ def create_video_study(pid: int, payload: dict, request: Request,
                 changed = index.execute("UPDATE clinical_images SET study_id=? WHERE id=? AND clinical_patient_id=? AND (study_id IS NULL OR study_id=?)",(sid,image_id,clinical_id,sid))
                 if changed.rowcount != 1:
                     raise ValueError("Imagen no pertenece a la ficha o ya agrupada")
+            for kind,doc_id in doc_refs:
+                studies.attach_document(index,clinical_id,sid,kind,doc_id,verified_docs)
     except (ValueError, TypeError, AttributeError):
         raise core.HTTPException(409, "Fecha, tipo o selección inválidos; no se creó ningún estudio") from None
     # Keep the independent backup index current after grouping; originals
@@ -426,9 +447,19 @@ def create_video_study(pid: int, payload: dict, request: Request,
         if ids:
             row = _row_by_id(ids[0], clinical_id)
             backup = _backup_copy(row, _local_file(row))
-        else:
+        elif image_ids:
             row = _image_row(image_ids[0],clinical_id)
             backup = _backup_copy(row,_image_file(row)[0])
+        else:
+            with _db() as index:
+                members=index.execute("SELECT video_id FROM clinical_study_videos WHERE study_id=? AND clinical_patient_id=? LIMIT 1",(sid,clinical_id)).fetchone()
+                photo=index.execute("SELECT id FROM clinical_images WHERE study_id=? AND clinical_patient_id=? LIMIT 1",(sid,clinical_id)).fetchone()
+            if members:
+                row=_row_by_id(members[0],clinical_id)
+                backup=_backup_copy(row,_local_file(row))
+            elif photo:
+                row=_image_row(photo[0],clinical_id)
+                backup=_backup_copy(row,_image_file(row)[0])
     except (OSError, ValueError, core.HTTPException):
         pass
     return {"ok": True, "study_id": sid, "backup": backup}
@@ -627,6 +658,32 @@ def reception_usb_preview(token:str,request:Request,user=core.Depends(core.curre
     except OSError:
         raise core.HTTPException(409,"Actualiza la memoria USB") from None
     return Response(data,media_type=_IMAGE_TYPES[ext],headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
+
+@app.get("/api/clinical-videos/usb/play/{token}")
+def reception_usb_play(token:str,request:Request,user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    with _USB_LOCK:
+        item=_USB_SELECTIONS.get(token)
+    if not item or item[4]<=time.monotonic():
+        raise core.HTTPException(404,"Actualiza las grabaciones del USB")
+    root,path,size,mtime,_=item
+    if root not in _usb_roots() or Path(path).suffix.lower()!=".mp4" or not 1024<=size<=MAX_VIDEO:
+        raise core.HTTPException(415,"Vista previa disponible para MP4. Importa otros formatos primero.")
+    try:
+        info=_usb_regular(path,root)
+        if info.st_size!=size or info.st_mtime_ns!=mtime:
+            raise OSError("Archivo cambiado")
+        with open(path,"rb") as source:
+            info=os.fstat(source.fileno())
+            if info.st_size!=size or info.st_mtime_ns!=mtime or source.read(12)[4:8]!=b"ftyp":
+                raise OSError("Grabación inválida")
+        return _local_mp4_response(Path(path),request.headers.get("range",""))
+    except OSError:
+        raise core.HTTPException(409,"USB retirado o grabación modificada. Actualiza la lista.") from None
+
+def _study_document_records(clinical_id):
+    with _db() as db:
+        return studies.document_memberships(db,clinical_id)
 
 class _UsbImportStream:
     headers = {"content-type":"video/mp4"}
