@@ -232,52 +232,6 @@
   }
 
 
-  // Merge only presentation: the original consultation cards keep their content
-  // and order. Videos stay in Reception and are never copied to clinical SQLite.
-  function stampKey(rawValue, separateTime=''){
-    const raw=String(rawValue||'').trim();
-    const iso=/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/.exec(raw);
-    const dmy=/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(raw);
-    const match=iso||dmy;
-    if(!match)return '';
-    const year=Number(iso?iso[1]:dmy[3]);
-    const month=Number(iso?iso[2]:dmy[2]);
-    const day=Number(iso?iso[3]:dmy[1]);
-    const extraTime=/^(\d{1,2}):(\d{2})/.exec(String(separateTime||'').trim());
-    const hour=Number((extraTime&&extraTime[1])||match[4]||0);
-    const minute=Number((extraTime&&extraTime[2])||match[5]||0);
-    const check=new Date(Date.UTC(year,month-1,day));
-    if(check.getUTCFullYear()!==year||check.getUTCMonth()+1!==month||
-       check.getUTCDate()!==day||hour>23||minute>59)return '';
-    return String(year).padStart(4,'0')+
-      String(month).padStart(2,'0')+String(day).padStart(2,'0')+
-      String(hour).padStart(2,'0')+String(minute).padStart(2,'0');
-  }
-
-  function videoDate(item){
-    const key=stampKey(item.recorded_at);
-    if(!key)return 'Sin fecha registrada';
-    return key.slice(6,8)+'/'+key.slice(4,6)+'/'+key.slice(0,4);
-  }
-
-  function visibleInSearch(item){
-    const term=(new URLSearchParams(window.location.search).get('histq')||'')
-      .normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-    if(!term)return true;
-    const raw=String(item.recorded_at||'');
-    const searchable=('videocistoscopia video grabacion '+(item.study?.title||'')+' '+raw+' '+videoDate(item))
-      .normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-    return searchable.includes(term);
-  }
-
-  function entryKey(entry){
-    if(entry.classList.contains('cp-video-timeline-entry'))
-      return entry.dataset.videoTimestamp||'';
-    const date=entry.querySelector('.legacy-segment-date > strong');
-    const time=entry.querySelector('.legacy-segment-date > time');
-    return stampKey(date?.textContent,time?.textContent);
-  }
-
   // A study is an explicit membership, never guessed from timestamps.
   // Separate native modal, no external browser, no prefetch of MP4 bytes.
   const studyDialog=document.createElement('dialog');
@@ -359,6 +313,52 @@
     else if(videos.length)showVideo(videos[0]);
     else if(photos.length)showPhoto(photos[0]);
     else if(docs.length)showDocument(docs[0]);
+  }
+
+  // Merge only presentation: the original consultation cards keep their content
+  // and order. Videos stay in Reception and are never copied to clinical SQLite.
+  function stampKey(rawValue, separateTime=''){
+    const raw=String(rawValue||'').trim();
+    const iso=/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/.exec(raw);
+    const dmy=/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(raw);
+    const match=iso||dmy;
+    if(!match)return '';
+    const year=Number(iso?iso[1]:dmy[3]);
+    const month=Number(iso?iso[2]:dmy[2]);
+    const day=Number(iso?iso[3]:dmy[1]);
+    const extraTime=/^(\d{1,2}):(\d{2})/.exec(String(separateTime||'').trim());
+    const hour=Number((extraTime&&extraTime[1])||match[4]||0);
+    const minute=Number((extraTime&&extraTime[2])||match[5]||0);
+    const check=new Date(Date.UTC(year,month-1,day));
+    if(check.getUTCFullYear()!==year||check.getUTCMonth()+1!==month||
+       check.getUTCDate()!==day||hour>23||minute>59)return '';
+    return String(year).padStart(4,'0')+
+      String(month).padStart(2,'0')+String(day).padStart(2,'0')+
+      String(hour).padStart(2,'0')+String(minute).padStart(2,'0');
+  }
+
+  function videoDate(item){
+    const key=stampKey(item.recorded_at);
+    if(!key)return 'Sin fecha registrada';
+    return key.slice(6,8)+'/'+key.slice(4,6)+'/'+key.slice(0,4);
+  }
+
+  function visibleInSearch(item){
+    const term=(new URLSearchParams(window.location.search).get('histq')||'')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+    if(!term)return true;
+    const raw=String(item.recorded_at||'');
+    const searchable=('videocistoscopia video grabacion '+(item.study?.title||'')+' '+raw+' '+videoDate(item))
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    return searchable.includes(term);
+  }
+
+  function entryKey(entry){
+    if(entry.classList.contains('cp-video-timeline-entry'))
+      return entry.dataset.videoTimestamp||'';
+    const date=entry.querySelector('.legacy-segment-date > strong');
+    const time=entry.querySelector('.legacy-segment-date > time');
+    return stampKey(date?.textContent,time?.textContent);
   }
 
   function makeTimelineEntry(item){
