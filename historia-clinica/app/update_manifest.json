@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.127",
-  "app_version": "1.4.127",
-  "runtime_version": "1.4.127",
+  "version": "1.4.128",
+  "app_version": "1.4.128",
+  "runtime_version": "1.4.128",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -100,8 +100,8 @@
     "clinical_vlc_player.py"
   ],
   "notes": {
-    "purpose": "VLC directo desde pantalla de preparación, sin cargar HTML5 hasta solicitarlo manualmente; superficie estable y cierre seguro.",
-    "previous_version": "1.4.126",
+    "purpose": "VLC progresivo por LAN, autorización temporal nativa y copia SHA-256 completa opcional; sin modificar originales.",
+    "previous_version": "1.4.127",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,

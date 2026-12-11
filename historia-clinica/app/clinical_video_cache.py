@@ -11,6 +11,8 @@ import hmac
 import json
 import os
 import shutil
+import secrets
+import re
 import threading
 import time
 from pathlib import Path
@@ -26,6 +28,59 @@ TRANSFER_BYTES = 256 * 1024
 CATALOG_LIMIT = 256 * 1024
 
 
+class NativeStreamGrants:
+    """In-memory native-only playback capabilities, never patient paths in JS."""
+    def __init__(self, clock=time.monotonic):
+        self.clock=clock
+        self.lock=threading.RLock()
+        self.pending={}
+        self.active={}
+
+    def _prune(self):
+        now=self.clock()
+        for table in (self.pending,self.active):
+            for key,entry in list(table.items()):
+                if entry[0]<=now:table.pop(key,None)
+
+    def issue(self, patient, video, size, engine):
+        token=secrets.token_hex(32)
+        with self.lock:
+            self._prune()
+            while len(self.pending)>=16:self.pending.pop(next(iter(self.pending)))
+            self.pending[token]=(self.clock()+30,patient,video,size,str(engine))
+        return {"ok":True,"available":True,"ticket":token}
+
+    def consume(self, ticket):
+        with self.lock:
+            self._prune()
+            entry=self.pending.pop(ticket,None)
+            if entry is None:return None
+            token=secrets.token_hex(32)
+            # Only one native stream is active in this Historia process.
+            self.active.clear()
+            self.active[token]=(self.clock()+2*60*60,*entry[1:4])
+            return {"engine":entry[4],"stream_path":"/api/clinical-vlc/stream/"+token}
+
+    def lookup(self, token):
+        if not re.fullmatch(r"[0-9a-f]{64}",token or ""):
+            raise HTTPException(403,"Autorización de video inválida")
+        with self.lock:
+            self._prune()
+            item=self.active.get(token)
+            if item is None:raise HTTPException(403,"Autorización de video vencida")
+            return item[1:]
+
+    def valid(self,token):
+        try:self.lookup(token);return True
+        except HTTPException:return False
+
+    def revoke(self,token):
+        with self.lock:self.active.pop(token,None)
+
+    def clear(self):
+        with self.lock:self.active.clear();self.pending.clear()
+
+
 class LocalVideoCache:
     def __init__(self, root, url_for, fetch):
         self.directory = Path(root) / "data" / "video_cache_local"
@@ -35,6 +90,7 @@ class LocalVideoCache:
         self.jobs = {}
         self.active = None
         self.closing = threading.Event()
+        self.native_streams=NativeStreamGrants()
 
     def initialize(self):
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -291,6 +347,7 @@ class LocalVideoCache:
                 "note": "Prueba LAN sintética, sin descargar ni compartir un video clínico."}
 
     def shutdown(self):
+        self.native_streams.clear()
         self.closing.set()
         # Do not delete files actively being written; clean on next startup.
         with self.lock:
@@ -359,14 +416,38 @@ def install(app, root, url_for, fetch, local_only, existing_patient):
         try:return inline_ticket(cache.verified_native_path(patient_id,video_id))
         except (OSError,RuntimeError):raise HTTPException(503,"Motor VLC local no disponible") from None
 
+    @app.post("/api/clinical-videos/patient/{patient_id}/stream-vlc/{video_id}")
+    def authorize_stream_vlc(patient_id:str,video_id:str,request:Request):
+        guard(request,patient_id,video_id)
+        from clinical_vlc_player import portable_root,portable_ready,locate_vlc
+        root=portable_root()
+        engine=root if portable_ready(root) else locate_vlc()
+        if engine is None:return {"ok":True,"available":False}
+        try:size,_=cache._catalog_item(patient_id,video_id)
+        except HTTPException:raise
+        except Exception:raise HTTPException(503,"No se pudo verificar el catálogo privado de Recepción") from None
+        return cache.native_streams.issue(patient_id,video_id,size,engine)
+
     @app.post("/api/clinical-vlc/consume/{ticket}")
     def consume_historia_vlc(ticket:str,request:Request):
         local_only(request)
         if request.headers.get("origin") or request.headers.get("sec-fetch-site"):
             raise HTTPException(403,"Solo launcher nativo")
+        if not re.fullmatch(r"[0-9a-f]{64}",ticket or ""):
+            raise HTTPException(403,"Autorización inválida")
+        stream=cache.native_streams.consume(ticket)
+        if stream is not None:return stream
         from clinical_vlc_player import consume_inline_ticket
         try:return consume_inline_ticket(ticket)
         except RuntimeError:raise HTTPException(403,"Autorización vencida") from None
+
+    @app.post("/api/clinical-vlc/revoke/{token}")
+    def revoke_stream_vlc(token:str,request:Request):
+        local_only(request)
+        if request.headers.get("origin") or request.headers.get("sec-fetch-site"):
+            raise HTTPException(403,"Solo launcher nativo")
+        cache.native_streams.revoke(token)
+        return {"ok":True}
 
     @app.get("/api/clinical-videos/diagnostic")
     def clinical_wifi_diagnostic(request: Request):

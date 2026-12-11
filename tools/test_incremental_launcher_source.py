@@ -9,7 +9,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = [
     ("Recepción", ROOT / "launcher-v1/RecepcionLauncher/Program.cs", "1.0.15"),
-    ("Historia", ROOT / "historia-clinica/launcher-v1/HistoriaLauncher/Program.cs", "1.0.10"),
+    ("Historia", ROOT / "historia-clinica/launcher-v1/HistoriaLauncher/Program.cs", "1.0.11"),
 ]
 
 for product, path, expected in SOURCES:
@@ -59,7 +59,7 @@ for product, path, expected in SOURCES:
 
 reception_workflow = (ROOT / ".github/workflows/build-reception-launcher-v1.yml").read_text(encoding="utf-8")
 historia_workflow = (ROOT / ".github/workflows/build-historia-launcher-v1.yml").read_text(encoding="utf-8")
-for text, name, version in [(reception_workflow, "Recepción", "1.0.15"), (historia_workflow, "Historia", "1.0.10")]:
+for text, name, version in [(reception_workflow, "Recepción", "1.0.15"), (historia_workflow, "Historia", "1.0.11")]:
     assert "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'" in text
     assert "if: github.event_name == 'pull_request'" in text
     assert "dotnet build" in text
@@ -71,3 +71,10 @@ for text, name, version in [(reception_workflow, "Recepción", "1.0.15"), (histo
     assert "gh release upload" in text
     print(f"{name}: control de publicación segura y hash del autoactualizador OK")
 print("INCREMENTAL_LAUNCHERS_CONTRACT_OK")
+
+stream_surface=(ROOT/'historia-clinica/launcher-v1/HistoriaLauncher/ClinicalVlcSurface.cs').read_text(encoding='utf-8')
+assert 'libvlc_media_new_location' in stream_surface
+assert ':network-caching=1500' in stream_surface
+assert 'streamUri.IsLoopback' in stream_surface
+assert 'RevokeStream(previousToken)' in stream_surface
+assert 'window.__clinicalVlcStream=1' in stream_surface

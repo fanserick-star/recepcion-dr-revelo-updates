@@ -150,3 +150,28 @@ assert "owner&&!owner.open" in front
 assert "Preparando video…" in front
 assert "enableHtml5Stage" in front
 assert "style.setProperty('display','none','important')" in front
+
+# Streaming grants are single-use at handoff, scoped to one patient/video,
+# revocable, expire and never expose patient identifiers in the native URL.
+clock=[100.]
+grants=module.NativeStreamGrants(lambda:clock[0])
+ticket=grants.issue("patient-A","video-A",123456,"engine")
+assert "path" not in ticket and "stream_path" not in ticket
+stream=grants.consume(ticket["ticket"])
+assert grants.consume(ticket["ticket"]) is None
+token=stream["stream_path"].rsplit("/",1)[-1]
+assert grants.lookup(token)==("patient-A","video-A",123456)
+assert "patient-A" not in stream["stream_path"]
+grants.revoke(token)
+assert not grants.valid(token)
+expired=grants.issue("patient-A","video-A",123456,"engine")
+clock[0]+=31
+assert grants.consume(expired["ticket"]) is None
+new=grants.consume(grants.issue("patient-B","video-B",456789,"engine")["ticket"])
+clock[0]+=7201
+assert not grants.valid(new["stream_path"].rsplit("/",1)[-1])
+assert "'/stream-vlc'" in front and "Copia completa" in front
+assert front.index("request('/stream-vlc','POST')")<front.index("request('/prepare','POST')")
+assert 'capability=token,expected_size=size' in code
+assert 'cache.native_streams.valid(capability)' in code
+print("HISTORIA_NATIVE_STREAM_CAPABILITIES_OK")

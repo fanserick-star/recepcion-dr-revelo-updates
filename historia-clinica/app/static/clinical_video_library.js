@@ -178,6 +178,9 @@
   const html5Button=document.createElement('button');
   html5Button.type='button';html5Button.className='cp-video-gallery-fullscreen';html5Button.textContent='Reproductor anterior';html5Button.hidden=true;viewerHead.append(html5Button);
 
+  const cacheButton=document.createElement('button');
+  cacheButton.type='button';cacheButton.className='cp-video-gallery-fullscreen';cacheButton.textContent='Copia completa';cacheButton.hidden=true;viewerHead.append(cacheButton);
+
   function stopPlayer(){
     if(activeVideo){
       activeVideo._vlcRequest=(activeVideo._vlcRequest||0)+1;
@@ -194,7 +197,7 @@
     activeCard=null;
     fullscreen.hidden=true;
     nativeButton.hidden=true;nativeButton.disabled=false;
-    html5Button.hidden=true;
+    html5Button.hidden=true;cacheButton.hidden=true;cacheButton.disabled=false;
     vlcButton.hidden=true;vlcButton.disabled=false;
     bigPlay.hidden=true;
     bigPlay.textContent='▶';
@@ -238,7 +241,8 @@
     const generation=player?(player._vlcRequest=(player._vlcRequest||0)+1):0;
     const originalActive=stillActive;
     stillActive=()=>originalActive()&&(!player||player._vlcRequest===generation);
-    if(player&&engine==='vlc')prepareVlcStage(player);
+    const wantsVlc=engine!=='windows';
+    if(player&&wantsVlc){player._stopInline?.();prepareVlcStage(player);player.removeAttribute('src');player.querySelector('source')?.removeAttribute('src');player.load();if(player===activeVideo){bigPlay.hidden=true;fullscreen.hidden=true;}}
     button.disabled=true;
     const videoId=encodeURIComponent(item.id);
     const request=async(path,method='GET')=>{
@@ -247,7 +251,28 @@
       if(!response.ok||data.ok===false)throw Error(data.detail||data.error||'No se pudo acceder a la copia local');
       return data;
     };
+    function attachInline(grant,progressive){
+      if(!grant.available||!stillActive())return false;
+      player._stopInline?.();
+      player._stopInline=inlineVlc(player,grant.ticket,stillActive,status=>{
+        if(!stillActive())return;
+        if(player===activeVideo){bigPlay.hidden=true;fullscreen.hidden=true;}
+        detail.textContent=status==='playing'?(progressive?'VLC · reproducción progresiva por LAN':'VLC · copia completa verificada'):
+          status==='buffering'?'VLC · cargando búfer por LAN…':
+          'Visor detenido. Reintenta VLC o selecciona Copia completa.';
+      });
+      return !!player._stopInline;
+    }
     try{
+      if(engine==='vlc'&&player&&window.__clinicalVlcStream===1){
+        detail.textContent='Conectando con Recepción · reproducción progresiva…';
+        player._vlcPlaceholder.textContent='Preparando búfer de video…';
+        const grant=await request('/stream-vlc','POST');
+        if(!stillActive())return;
+        if(attachInline(grant,true))return;
+        // No local engine: retain the established automatic download and verified copy route.
+        if(grant.available)throw Error('No se pudo iniciar la transmisión. Selecciona Copia completa.');
+      }
       detail.textContent='Preparando copia original por la red local…';
       let data=await request('/prepare','POST');
       const until=Date.now()+15*60*1000;
@@ -262,24 +287,15 @@
       }
       if(!stillActive())return;
       if(data.state!=='ready')throw Error(data.error||'La copia no se completó. Reintenta cuando Recepción esté disponible.');
-      detail.textContent='Verificando integridad e iniciando '+(engine==='vlc'?'el motor VLC…':'Windows…');
-      if(engine==='vlc'&&player&&window.__clinicalVlcInline){
+      detail.textContent='Verificando integridad e iniciando '+(wantsVlc?'el motor VLC…':'Windows…');
+      if(wantsVlc&&player&&window.__clinicalVlcInline){
         const grant=await request('/inline-vlc','POST');
         if(!stillActive())return;
-        if(grant.available){
-          if(player._stopInline)player._stopInline();
-          player._stopInline=inlineVlc(player,grant.ticket,stillActive,status=>{
-            if(!stillActive())return;
-            if(player===activeVideo){bigPlay.hidden=true;fullscreen.hidden=true;}
-            detail.textContent=status==='playing'?'Motor VLC integrado · original verificado':'Visor VLC cerrado o no disponible. Usa Reproducir con VLC o Abrir en Windows si es necesario.';
-          });
-          if(player._stopInline&&player===activeVideo){bigPlay.hidden=true;fullscreen.hidden=true;}
-          if(player._stopInline)return;
-        }
+        if(attachInline(grant,false))return;
       }
-      const opened=await request(engine==='vlc'?'/open-vlc':'/open-windows','POST');
+      const opened=await request(wantsVlc?'/open-vlc':'/open-windows','POST');
       if(stillActive()&&player?._vlcPlaceholder)player._vlcPlaceholder.textContent=opened.installing?'Descargando motor VLC…':'Reproducción en ventana nativa';
-      if(stillActive())detail.textContent=engine==='vlc'?(opened.installing?'Preparando motor VLC automáticamente. Consulta la ventana de progreso.':'Motor VLC iniciado · original verificado, sin conversiones.'):'Original verificado · abierto en el reproductor de Windows de esta PC.';
+      if(stillActive())detail.textContent=wantsVlc?(opened.installing?'Preparando motor VLC automáticamente. Consulta la ventana de progreso.':'Motor VLC iniciado · original verificado, sin conversiones.'):'Original verificado · abierto en el reproductor de Windows de esta PC.';
     }catch(error){if(stillActive()){detail.textContent=String(error.message||'No se pudo abrir el original');if(player?._vlcPlaceholder)player._vlcPlaceholder.textContent='VLC no disponible · elige una alternativa';}}
     finally{button.disabled=false;}
   }
@@ -301,7 +317,7 @@
     card.setAttribute('aria-pressed','true');
     viewerTitle.textContent=title;
     viewerMeta.textContent=mb+' MB · '+(when||'Grabación clínica')+' · Recepción (LAN)';
-    nativeButton.hidden=false;vlcButton.hidden=false;html5Button.hidden=false;
+    nativeButton.hidden=false;vlcButton.hidden=false;html5Button.hidden=false;cacheButton.hidden=false;
     nativeButton.onclick=()=>{if(activeVideo){activeVideo._vlcRequest=(activeVideo._vlcRequest||0)+1;activeVideo._stopInline?.();activeVideo.pause();}openVerifiedWindows(item,nativeButton,viewerMeta,()=>dialog.open&&activeId===item.id);};
     vlcButton.onclick=()=>{if(activeVideo){activeVideo.pause();openVerifiedWindows(item,vlcButton,viewerMeta,()=>dialog.open&&activeId===item.id,'vlc',activeVideo);}};
     const player=document.createElement('video');
@@ -313,6 +329,7 @@
     const source=document.createElement('source');
     source.type='video/mp4';
     player.append(source);
+    cacheButton.onclick=()=>openVerifiedWindows(item,cacheButton,viewerMeta,()=>dialog.open&&activeVideo===player,'vlc-cache',player);
     html5Button.onclick=()=>{
       if(activeVideo!==player)return;
       player._vlcRequest=(player._vlcRequest||0)+1;
@@ -441,7 +458,7 @@
       const external=studyButton('Abrir en Windows',()=>{player._vlcRequest=(player._vlcRequest||0)+1;player._stopInline?.();player.pause();openVerifiedWindows(item,external,detail,()=>studyDialog.open&&studyPlayer===player);});
       external.style.cssText='font-weight:700;color:#145da0;flex-shrink:0';
       const actions=studyEl('div','cp-study-note');actions.style.cssText='display:flex;justify-content:center;padding:6px';const vlc=studyButton('Reproducir con VLC',()=>{player.pause();openVerifiedWindows(item,vlc,detail,()=>studyDialog.open&&studyPlayer===player,'vlc',player);});
-      vlc.style.cssText='font-weight:700;color:#145da0;flex-shrink:0';actions.style.gap='8px';actions.append(vlc,external,html5);
+      vlc.style.cssText='font-weight:700;color:#145da0;flex-shrink:0';actions.style.gap='8px';const cached=studyButton('Copia completa',()=>openVerifiedWindows(item,cached,detail,()=>studyDialog.open&&studyPlayer===player,'vlc-cache',player));actions.style.flexWrap='wrap';actions.append(vlc,cached,external,html5);
       player.onerror=()=>{if(!player._html5Enabled)return;detail.textContent=[3,4].includes(player.error?.code)?'El visor no decodifica este video. Pulsa Reproducir con VLC para ver el original verificado.':'No se pudo reproducir por LAN. Prueba Abrir en Windows con una copia verificada.';};
       player.onloadedmetadata=()=>{if(!player._html5Enabled)return;detail.textContent='Video original · '+player.videoWidth+' × '+player.videoHeight+' · Red LAN';};
       studyPlayer=player;stage.append(player);stage.after(actions);player._nativeActions=actions;

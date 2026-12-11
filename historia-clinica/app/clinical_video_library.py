@@ -101,7 +101,7 @@ def install(app, root: Path, db_path: Path, lan_service):
 
     # Only private localhost endpoints can start a download or read local
     # cached patient files. Existing instant LAN playback stays unchanged.
-    clinical_video_cache.install(app, root, _url, _fetch, _local_only, _existing_patient)
+    cache = clinical_video_cache.install(app, root, _url, _fetch, _local_only, _existing_patient)
 
     @app.get("/api/clinical-videos/patient/{patient_id}")
     def patient_videos(patient_id: str, request: Request):
@@ -212,6 +212,9 @@ def install(app, root: Path, db_path: Path, lan_service):
 
     @app.get("/api/clinical-videos/patient/{patient_id}/play/{video_id}")
     def play_video(patient_id: str, video_id: str, request: Request):
+        return _stream_video(patient_id,video_id,request)
+
+    def _stream_video(patient_id,video_id,request,capability=None,expected_size=None):
         _local_only(request)
         _existing_patient(patient_id)
         if not _SAFE.fullmatch(video_id):
@@ -231,6 +234,20 @@ def install(app, root: Path, db_path: Path, lan_service):
             raise HTTPException(503, "Recepción no pudo entregar el video original") from None
         except (OSError, urllib.error.URLError):
             raise HTTPException(503, "No se puede alcanzar el servidor privado de videos en Recepción") from None
+        if expected_size is not None:
+            try:
+                if incoming_range:
+                    cr=str(upstream.headers.get("Content-Range") or "")
+                    m=re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)",cr)
+                    if upstream.status!=206 or not m or int(m[3])!=expected_size:
+                        raise ValueError("invalid range")
+                    if int(m[1])>int(m[2]) or int(m[2])>=expected_size or int(upstream.headers.get("Content-Length","0"))!=int(m[2])-int(m[1])+1:
+                        raise ValueError("invalid length")
+                elif upstream.status!=200 or int(upstream.headers.get("Content-Length","0"))!=expected_size:
+                    raise ValueError("invalid length")
+            except (ValueError,TypeError):
+                upstream.close()
+                raise HTTPException(503,"Recepción no entregó el rango original solicitado") from None
         media = str(upstream.headers.get("Content-Type") or "").split(";")[0].strip()
         if media != "video/mp4":
             upstream.close()
@@ -244,11 +261,32 @@ def install(app, root: Path, db_path: Path, lan_service):
         def stream():
             try:
                 while True:
+                    if capability is not None and not cache.native_streams.valid(capability):break
                     block = upstream.read(256 * 1024)
-                    if not block:
-                        break
+                    if not block:break
+                    if capability is not None and not cache.native_streams.valid(capability):break
                     yield block
             finally:
                 upstream.close()
         return StreamingResponse(stream(), status_code=upstream.status,
                                  media_type="video/mp4", headers=headers)
+
+    def _native_stream_context(token,request):
+        _local_only(request)
+        if request.headers.get("origin") or request.headers.get("sec-fetch-site"):
+            raise HTTPException(403,"Solo motor VLC nativo")
+        patient,video,size=cache.native_streams.lookup(token)
+        _existing_patient(patient)
+        return patient,video,size
+
+    @app.head("/api/clinical-vlc/stream/{token}")
+    def native_stream_head(token:str,request:Request):
+        _,_,size=_native_stream_context(token,request)
+        return StreamingResponse(iter(()),media_type="video/mp4",headers={
+            "Content-Length":str(size),"Accept-Ranges":"bytes","Cache-Control":"private, no-store",
+            "X-Content-Type-Options":"nosniff"})
+
+    @app.get("/api/clinical-vlc/stream/{token}")
+    def native_stream_get(token:str,request:Request):
+        patient,video,size=_native_stream_context(token,request)
+        return _stream_video(patient,video,request,capability=token,expected_size=size)

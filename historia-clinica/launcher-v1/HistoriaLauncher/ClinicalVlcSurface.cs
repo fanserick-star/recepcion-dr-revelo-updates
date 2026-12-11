@@ -23,7 +23,8 @@ internal sealed class ClinicalVlcSurface : IDisposable
     readonly System.Windows.Forms.Timer timer=new(){Interval=250};
     readonly HttpClient http=new(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(15)};
     IntPtr dll,core,instance,player;
-    string session="";
+    string session="", streamToken="";
+    bool announcedPlaying;
     long lease;
     bool seeking,expanded,disposed;
     Rectangle normal;
@@ -54,10 +55,11 @@ internal sealed class ClinicalVlcSurface : IDisposable
         web.CoreWebView2.WebMessageReceived+=Message;
         timer.Start();
     }
-    public async System.Threading.Tasks.Task EnableAsync()=>await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.__clinicalVlcInline=1;");
+    public async System.Threading.Tasks.Task EnableAsync()=>await web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("window.__clinicalVlcInline=1;window.__clinicalVlcStream=1;");
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr New(int argc,IntPtr argv);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr GetPtr(IntPtr p);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr NewMedia(IntPtr p,[MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void MediaOption(IntPtr p,[MarshalAs(UnmanagedType.LPUTF8Str)] string option);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr Version();
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void VoidPtr(IntPtr p);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void SetPtr(IntPtr p,IntPtr value);
@@ -104,20 +106,38 @@ internal sealed class ClinicalVlcSurface : IDisposable
             using var response=await http.PostAsync(new Uri(origin,"/api/clinical-vlc/consume/"+ticket),null);
             response.EnsureSuccessStatusCode();
             using var grant=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            if(disposed||operation!=epoch||session!=id)return;
-            string path=grant.RootElement.GetProperty("path").GetString()??"";
+            string relative=grant.RootElement.TryGetProperty("stream_path",out var stream)?stream.GetString()??"":"";
+            bool progressive=Regex.IsMatch(relative,"^/api/clinical-vlc/stream/[a-f0-9]{64}$");
+            string token=progressive?relative.Substring(relative.LastIndexOf('/')+1):"";
+            if(disposed||operation!=epoch||session!=id){RevokeStream(token);return;}
+            streamToken=token;
             string engine=grant.RootElement.GetProperty("engine").GetString()??"";
-            if(!Path.IsPathFullyQualified(path)||Path.GetExtension(path).ToLowerInvariant()!=".mp4"||!File.Exists(path)||!Path.IsPathFullyQualified(engine))throw new InvalidOperationException("Original local no disponible");
+            if(!Path.IsPathFullyQualified(engine))throw new InvalidOperationException("Motor local no disponible");
+            string path="";
+            Uri? streamUri=null;
+            if(progressive){
+                streamUri=new Uri(origin,relative);
+                if(!streamUri.IsLoopback||streamUri.Scheme!=origin.Scheme||streamUri.Host!=origin.Host||streamUri.Port!=origin.Port||!string.IsNullOrEmpty(streamUri.Query)||!string.IsNullOrEmpty(streamUri.Fragment))throw new InvalidOperationException("Origen de video no autorizado");
+            }else{
+                path=grant.RootElement.GetProperty("path").GetString()??"";
+                if(!Path.IsPathFullyQualified(path)||Path.GetExtension(path).ToLowerInvariant()!=".mp4"||!File.Exists(path))throw new InvalidOperationException("Original local no disponible");
+            }
             Load(engine);
-            var media=Fn<NewMedia>("libvlc_media_new_path")(instance,path);
+            var media=progressive?Fn<NewMedia>("libvlc_media_new_location")(instance,streamUri!.AbsoluteUri):Fn<NewMedia>("libvlc_media_new_path")(instance,path);
             if(media==IntPtr.Zero)throw new InvalidOperationException("No se pudo abrir el MP4");
-            try{player=Fn<GetPtr>("libvlc_media_player_new_from_media")(media);}finally{Fn<VoidPtr>("libvlc_media_release")(media);}
+            try{
+                if(progressive){
+                    Fn<MediaOption>("libvlc_media_add_option")(media,":network-caching=1500");
+                    Fn<MediaOption>("libvlc_media_add_option")(media,":http-proxy=");
+                }
+                player=Fn<GetPtr>("libvlc_media_player_new_from_media")(media);
+            }finally{Fn<VoidPtr>("libvlc_media_release")(media);}
             if(player==IntPtr.Zero)throw new InvalidOperationException("No se pudo preparar el visor");
             ApplyBounds();surface.BringToFront();
             Fn<SetPtr>("libvlc_media_player_set_hwnd")(player,video.Handle);
             Fn<SetIntResult>("libvlc_audio_set_volume")(player,80);
             if(Fn<GetInt>("libvlc_media_player_play")(player)!=0)throw new InvalidOperationException("VLC rechazó la reproducción");
-            Notify(id,"playing");
+            announcedPlaying=false;Notify(id,"buffering");
         }catch{if(operation==epoch&&session==id){Stop();Notify(id,"error");}}
     }
     void ReadBounds(JsonElement x)
@@ -145,15 +165,22 @@ internal sealed class ClinicalVlcSurface : IDisposable
         Safe(()=>{
             int s=Fn<GetInt>("libvlc_media_player_get_state")(player);
             if(s==7){var id=session;Stop();Notify(id,"error");return;}
+            if(s==3&&!announcedPlaying){announcedPlaying=true;Notify(session,"playing");}
             long t=Fn<GetLong>("libvlc_media_player_get_time")(player),l=Fn<GetLong>("libvlc_media_player_get_length")(player);
             if(l>0&&!seeking)seek.Value=(int)Math.Clamp(t*1000/l,0,1000);
             string F(long ms)=>TimeSpan.FromMilliseconds(Math.Max(0,ms)).ToString(@"mm\:ss");
-            time.Text=F(t)+" / "+F(l);play.Text=s==3?"Pausa":"Reproducir";
+            time.Text=(s==1||s==2)?"Cargando búfer…":F(t)+" / "+F(l);play.Text=s==3?"Pausa":"Reproducir";
         });
+    }
+    async void RevokeStream(string token)
+    {
+        if(string.IsNullOrEmpty(token))return;
+        try{using var response=await http.PostAsync(new Uri(origin,"/api/clinical-vlc/revoke/"+token),null);}catch{}
     }
     void Stop()
     {
-        epoch++;session="";expanded=false;surface.Visible=false;seeking=false;
+        epoch++;session="";expanded=false;surface.Visible=false;seeking=false;announcedPlaying=false;
+        var previousToken=streamToken;streamToken="";RevokeStream(previousToken);
         if(player!=IntPtr.Zero){try{Fn<VoidPtr>("libvlc_media_player_stop")(player);}catch{}try{Fn<VoidPtr>("libvlc_media_player_release")(player);}catch{}player=IntPtr.Zero;}
     }
     public void Dispose()
