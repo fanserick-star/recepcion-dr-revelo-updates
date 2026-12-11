@@ -61,7 +61,7 @@ fakecore=SimpleNamespace(Depends=Depends,get_db=None,current_user=None,
 
 tree=ast.parse(rs)
 names={"_db","_safe_row","_local_file","_backup_path","_has_backup","_backup_copy",
-       "_secret","_verify_lan","_records","_row_by_id","import_video","create_video_study","_require_reception_loopback","_image_file","_image_row","_image_records","_image_magic","_import_image","_usb_thumbnail_name"}
+       "_secret","_verify_lan","_records","_row_by_id","import_video","create_video_study","_require_reception_loopback","_image_file","_image_row","_image_records","_image_magic","_import_image","_usb_thumbnail_name","_change_media_archive","_trashed_media"}
 nodes=[]
 for child in tree.body:
     if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef)) and child.name in names:
@@ -156,6 +156,17 @@ with tempfile.TemporaryDirectory(prefix="private_clinical_video_synthetic_") as 
         assert duplicate["duplicate"] and duplicate["image"]["id"]==iid
         attach={"study_id":study["study_id"],"image_ids":[iid]}
         scope["create_video_study"](42,attach,RequestFake(ip="127.0.0.1"),db=object(),user=object())
+        assert scope["_image_records"]("clinical-A")[0]["study"]["id"]==study["study_id"]
+        change=scope["_change_media_archive"]
+        video_id=a["video"]["id"]
+        for kind,mid in (("video",video_id),("image",iid)):
+            try:change("clinical-B",kind,mid,"trash")
+            except Denied as exc:assert exc.status_code==404
+            else:raise AssertionError("Cross-patient archive accepted")
+            assert change("clinical-A",kind,mid,"trash")["ok"]
+            assert any(t["id"]==mid for t in scope["_trashed_media"]("clinical-A"))
+            assert change("clinical-A",kind,mid,"restore")["ok"]
+        assert not scope["_trashed_media"]("clinical-A")
         assert scope["_image_records"]("clinical-A")[0]["study"]["id"]==study["study_id"]
         try:
             scope["create_video_study"](43,attach,RequestFake(ip="127.0.0.1"),db=object(),user=object())

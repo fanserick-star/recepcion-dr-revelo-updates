@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "5.0.53: reproductor clínico local con comprobación de integridad, reintento y apertura explícita en Windows. Importación USB comprueba cantidad de bytes. No modifica originales, estudios ni envíos."
+  "notes": "5.0.54: progreso local persistente, comprobación SHA-256 de copias y papelera reversible solo para videos e imágenes. Documentos médicos se gestionan en Historia."
 }

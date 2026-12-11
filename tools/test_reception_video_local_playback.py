@@ -72,3 +72,8 @@ assert 'os.startfile(str(source),"open")' in source
 assert "Abrir en reproductor de Windows" in js
 assert "Comprobar archivo guardado" in js
 assert "total != self.size" in source
+
+assert "class _UsbImportStream" in source and "self.progress(total,self.size" in source
+assert "beforeunload" in js and "importWithProgress" in js
+assert "def _change_media_archive" in source and "Papelera de videos e imágenes" in js
+assert "Eliminar video" in js and "Eliminar imagen" in js and "document-visibility" not in js

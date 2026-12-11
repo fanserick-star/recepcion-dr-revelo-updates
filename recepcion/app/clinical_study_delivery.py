@@ -31,7 +31,7 @@ def install(app, delivery):
                 JOIN videos v ON v.id=m.video_id AND v.clinical_patient_id=m.clinical_patient_id
                 WHERE m.study_id=? AND m.clinical_patient_id=? AND v.archived_at IS NULL
                 ORDER BY v.recorded_at,v.id""",(sid,clinical_id)).fetchall()
-            images=index.execute("""SELECT * FROM clinical_images WHERE study_id=? AND clinical_patient_id=?
+            images=index.execute("""SELECT * FROM clinical_images WHERE study_id=? AND clinical_patient_id=? AND archived_at IS NULL
                 ORDER BY recorded_at,id""",(sid,clinical_id)).fetchall()
             refs=index.execute("""SELECT kind,document_id FROM clinical_study_documents
                 WHERE study_id=? AND clinical_patient_id=? ORDER BY kind,document_id""",(sid,clinical_id)).fetchall()

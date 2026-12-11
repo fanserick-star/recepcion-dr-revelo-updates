@@ -31,6 +31,8 @@ function env({approve=true,outcomes=[],pid=42,ready=true}={}){
     cell:(tag,text,cls='')=>{let x=element(tag);x.textContent=text;x.className=cls;items.push(x);return x;},
     container:()=>host,
     confirmVideoArchive:async files=>{confirmed.push(files.map(x=>x.name));return approve},
+    createImportProgress:()=>({update(){},finish(){}}),
+    importWithProgress:async(pid,item)=>sandbox.api('/api/clinical-videos/patients/'+pid+'/import?filename='+encodeURIComponent(item.name),{method:'POST',headers:{'Content-Type':'video/mp4'},body:item}),
     notice:(message,kind)=>notices.push({message,kind}),
     api:async (url,options)=>{calls.push({url,body:options.body,headers:options.headers});const i=calls.length-1;
       if(outcomes[i] instanceof Error)throw outcomes[i];

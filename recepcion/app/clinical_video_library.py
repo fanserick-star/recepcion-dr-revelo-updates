@@ -63,6 +63,12 @@ def _db():
         study_id TEXT, UNIQUE(clinical_patient_id,sha256)
     )""")
     db.execute("CREATE INDEX IF NOT EXISTS ix_images_patient ON clinical_images(clinical_patient_id,recorded_at)")
+    if "archived_at" not in {r[1] for r in db.execute("PRAGMA table_info(clinical_images)")}:
+        try:
+            db.execute("ALTER TABLE clinical_images ADD COLUMN archived_at TEXT")
+        except sqlite3.OperationalError:
+            if "archived_at" not in {r[1] for r in db.execute("PRAGMA table_info(clinical_images)")}:
+                raise
     db.commit()
     try:
         with db:
@@ -239,6 +245,9 @@ async def import_video(pid: int, request: Request, filename: str = "Videocistosc
         if total < 1024 or header[4:8] != b"ftyp":
             raise core.HTTPException(415, "El archivo no tiene una cabecera MP4 válida")
         sha = digest.hexdigest()
+        with open(part_name,"rb") as verify:
+            if hashlib.file_digest(verify,"sha256").hexdigest()!=sha:
+                raise core.HTTPException(409,"La copia local no coincide con el archivo leído")
         with _db() as index:
             existing = index.execute("""SELECT * FROM videos
                 WHERE clinical_patient_id=? AND sha256=?""", (clinical_id, sha)).fetchone()
@@ -283,7 +292,7 @@ def _image_file(row):
 
 def _image_row(image_id, clinical_id):
     with _db() as db:
-        row = db.execute("SELECT * FROM clinical_images WHERE id=? AND clinical_patient_id=?", (image_id, clinical_id)).fetchone()
+        row = db.execute("SELECT * FROM clinical_images WHERE id=? AND clinical_patient_id=? AND archived_at IS NULL", (image_id, clinical_id)).fetchone()
     if not row:
         raise core.HTTPException(404,"Imagen no disponible en esta ficha")
     return row
@@ -292,7 +301,7 @@ def _image_records(clinical_id):
     with _db() as db:
         rows = db.execute("""SELECT i.*,s.study_type,s.performed_at FROM clinical_images i
             LEFT JOIN clinical_studies s ON s.id=i.study_id AND s.clinical_patient_id=i.clinical_patient_id
-            WHERE i.clinical_patient_id=? ORDER BY i.recorded_at DESC LIMIT 300""", (clinical_id,)).fetchall()
+            WHERE i.clinical_patient_id=? AND i.archived_at IS NULL ORDER BY i.recorded_at DESC LIMIT 300""", (clinical_id,)).fetchall()
     out = []
     for row in rows:
         try:
@@ -340,6 +349,9 @@ async def _import_image(pid, stream, filename, recorded_at, db):
             if total < 16 or not _image_magic(ext,probe.read(32)):
                 raise core.HTTPException(415,"La imagen no corresponde al formato indicado")
         sha = digest.hexdigest()
+        with open(tmp,"rb") as verify:
+            if hashlib.file_digest(verify,"sha256").hexdigest()!=sha:
+                raise core.HTTPException(409,"La copia local de la imagen no coincide")
         with _db() as index:
             index.execute("BEGIN IMMEDIATE")
             old = index.execute("SELECT * FROM clinical_images WHERE clinical_patient_id=? AND sha256=?", (clinical_id,sha)).fetchone()
@@ -433,7 +445,7 @@ def create_video_study(pid: int, payload: dict, request: Request,
             for vid in ids:
                 studies.attach_video(index, clinical_id, sid, vid)
             for image_id in image_ids:
-                changed = index.execute("UPDATE clinical_images SET study_id=? WHERE id=? AND clinical_patient_id=? AND (study_id IS NULL OR study_id=?)",(sid,image_id,clinical_id,sid))
+                changed = index.execute("UPDATE clinical_images SET study_id=? WHERE id=? AND clinical_patient_id=? AND archived_at IS NULL AND (study_id IS NULL OR study_id=?)",(sid,image_id,clinical_id,sid))
                 if changed.rowcount != 1:
                     raise ValueError("Imagen no pertenece a la ficha o ya agrupada")
             for kind,doc_id in doc_refs:
@@ -452,8 +464,8 @@ def create_video_study(pid: int, payload: dict, request: Request,
             backup = _backup_copy(row,_image_file(row)[0])
         else:
             with _db() as index:
-                members=index.execute("SELECT video_id FROM clinical_study_videos WHERE study_id=? AND clinical_patient_id=? LIMIT 1",(sid,clinical_id)).fetchone()
-                photo=index.execute("SELECT id FROM clinical_images WHERE study_id=? AND clinical_patient_id=? LIMIT 1",(sid,clinical_id)).fetchone()
+                members=index.execute("SELECT m.video_id FROM clinical_study_videos m JOIN videos v ON v.id=m.video_id AND v.clinical_patient_id=m.clinical_patient_id WHERE m.study_id=? AND m.clinical_patient_id=? AND v.archived_at IS NULL LIMIT 1",(sid,clinical_id)).fetchone()
+                photo=index.execute("SELECT id FROM clinical_images WHERE study_id=? AND clinical_patient_id=? AND archived_at IS NULL LIMIT 1",(sid,clinical_id)).fetchone()
             if members:
                 row=_row_by_id(members[0],clinical_id)
                 backup=_backup_copy(row,_local_file(row))
@@ -685,11 +697,79 @@ def _study_document_records(clinical_id):
     with _db() as db:
         return studies.document_memberships(db,clinical_id)
 
+def _trashed_media(clinical_id):
+    with _db() as index:
+        result=[]
+        for kind,table in (("video","videos"),("image","clinical_images")):
+            for row in index.execute(f"SELECT id,size_bytes,recorded_at,archived_at FROM {table} WHERE clinical_patient_id=? AND archived_at IS NOT NULL ORDER BY archived_at DESC LIMIT 300",(clinical_id,)):
+                result.append({"kind":kind,"id":row["id"],"size_bytes":row["size_bytes"],"recorded_at":row["recorded_at"],"archived_at":row["archived_at"]})
+        return result
+
+
+def _change_media_archive(clinical_id,kind,media_id,action):
+    if kind not in ("video","image") or action not in ("trash","restore") or not isinstance(media_id,str) or not re.fullmatch(r"[0-9a-f]{32}",media_id):
+        raise core.HTTPException(400,"Acción o archivo inválido")
+    table="videos" if kind=="video" else "clinical_images"
+    with _db() as index:
+        index.execute("BEGIN IMMEDIATE")
+        row=index.execute(f"SELECT * FROM {table} WHERE id=? AND clinical_patient_id=?",(media_id,clinical_id)).fetchone()
+        if not row:
+            raise core.HTTPException(404,"Archivo no pertenece a esta ficha")
+        try:
+            source=_local_file(row) if kind=="video" else _image_file(row)[0]
+        except OSError:
+            raise core.HTTPException(409,"El original local no está disponible") from None
+        stamp=datetime.now(timezone.utc).isoformat() if action=="trash" else None
+        index.execute(f"UPDATE {table} SET archived_at=? WHERE id=? AND clinical_patient_id=?",(stamp,media_id,clinical_id))
+    return {"ok":True,"backup":_backup_copy(row,source)}
+
+
+@app.post("/api/clinical-videos/patients/{pid}/media-archive")
+def reception_media_archive(pid:int,payload:dict,request:Request,
+                            db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    from clinical_delivery import _linked_patient,_patient
+    _patient(db,pid)
+    clinical_id,_,conn=_linked_patient(pid)
+    conn.close()
+    return _change_media_archive(clinical_id,payload.get("kind"),payload.get("id"),payload.get("action"))
+
+
+# Volatile, authenticated, local-only USB progress; no patient details in response.
+_IMPORT_LOCK = _usb_threading.Lock()
+_IMPORT_PROGRESS = {}
+
+def _import_progress_key(pid,job,request,user):
+    return (pid,job,str(user.id),str(request.cookies.get("rp_session") or ""))
+
+def _set_import_progress(key,done,total,stage):
+    if key is None:
+        return
+    with _IMPORT_LOCK:
+        now=time.monotonic()
+        for k,v in list(_IMPORT_PROGRESS.items()):
+            if now-v[3]>1800:
+                _IMPORT_PROGRESS.pop(k,None)
+        if len(_IMPORT_PROGRESS)>=128 and key not in _IMPORT_PROGRESS:
+            _IMPORT_PROGRESS.pop(next(iter(_IMPORT_PROGRESS)))
+        _IMPORT_PROGRESS[key]=(done,total,stage,now)
+
+@app.get("/api/clinical-videos/patients/{pid}/import-progress/{job}")
+def reception_import_progress(pid:int,job:str,request:Request,user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    if not re.fullmatch(r"[0-9a-f]{32}",job):
+        raise core.HTTPException(400,"Identificador inválido")
+    with _IMPORT_LOCK:
+        value=_IMPORT_PROGRESS.get(_import_progress_key(pid,job,request,user))
+    return {"ok":True,"bytes":value[0] if value else 0,"total":value[1] if value else 0,"stage":value[2] if value else "preparing"}
+
+
 class _UsbImportStream:
     headers = {"content-type":"video/mp4"}
 
-    def __init__(self, source, size, mtime):
+    def __init__(self, source, size, mtime, progress=None):
         self.source,self.size,self.mtime = source,size,mtime
+        self.progress=progress
 
     async def stream(self):
         total = 0
@@ -701,15 +781,25 @@ class _UsbImportStream:
             if total > self.size:
                 raise core.HTTPException(409,"El archivo cambió durante la importación")
             yield piece
+            if self.progress:
+                self.progress(total,self.size,"copying")
         info = os.fstat(self.source.fileno())
         if total != self.size or info.st_size != self.size or info.st_mtime_ns != self.mtime:
             raise core.HTTPException(409,"El archivo cambió durante la importación")
+        if self.progress:
+            self.progress(total,self.size,"verifying")
 
 
 @app.post("/api/clinical-videos/patients/{pid}/import-usb/{token}")
 async def reception_import_usb(pid:int, token:str, request:Request,
-                               db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+                               job:str="",db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
     _require_reception_loopback(request)
+    if job and not re.fullmatch(r"[0-9a-f]{32}",job):
+        raise core.HTTPException(400,"Identificador inválido")
+    key=_import_progress_key(pid,job,request,user) if job else None
+    def progress(done,total,stage):
+        _set_import_progress(key,done,total,stage)
+    progress(0,0,"preparing")
     with _USB_LOCK:
         item = _USB_SELECTIONS.get(token)
     if not item or item[4] < time.monotonic():
@@ -731,7 +821,7 @@ async def reception_import_usb(pid:int, token:str, request:Request,
         if info.st_size != size or info.st_mtime_ns != mtime:
             raise core.HTTPException(409,"El archivo cambió; actualiza la lista")
         if Path(path).suffix.lower() in _IMAGE_TYPES:
-            return await _import_image(pid,_UsbImportStream(source,size,mtime),Path(path).name,datetime.fromtimestamp(mtime/1e9,timezone.utc).isoformat(),db)
+            return await _import_image(pid,_UsbImportStream(source,size,mtime,progress),Path(path).name,datetime.fromtimestamp(mtime/1e9,timezone.utc).isoformat(),db)
         if Path(path).suffix.lower() == ".mp4":
             from clinical_delivery import _mp4_atom_details
             STORE.mkdir(parents=True,exist_ok=True)
@@ -743,8 +833,9 @@ async def reception_import_usb(pid:int, token:str, request:Request,
                     raise ValueError("MP4 sin índice")
             except (OSError,ValueError):
                 raise core.HTTPException(415,"Grabación incompleta o MP4 inválido. Detén REC y vuelve a conectar el USB.") from None
-            return await import_video(pid,_UsbImportStream(source,size,mtime),
+            return await import_video(pid,_UsbImportStream(source,size,mtime,progress),
                                       filename=Path(path).name,recorded_at=datetime.fromtimestamp(mtime/1e9,timezone.utc).isoformat(),db=db,user=user)
+        progress(0,size,"converting")
         return await _import_other_usb_video(pid,source,path,size,mtime,db,user)
 
 
