@@ -1218,6 +1218,17 @@ def serve_compatible_playback(pid:int,video_id:str,request:Request,token:str,mod
     return _local_mp4_response(item[1],request.headers.get("range",""))
 
 
+@app.post("/api/clinical-videos/patients/{pid}/play/{video_id}/vlc")
+def open_reception_playback_vlc(pid:int,video_id:str,request:Request,token:str,user=core.Depends(core.current_user)):
+    source=_verified_playback_original(pid,video_id,token,request,user)
+    from clinical_vlc_player import launch_verified
+    try:
+        return launch_verified(source)
+    except (OSError,RuntimeError) as error:
+        message=str(error) if isinstance(error,RuntimeError) else "No se pudo iniciar VLC en esta PC"
+        raise core.HTTPException(503,message) from None
+
+
 @app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
 def reception_play_video(pid: int, video_id: str, request: Request,
                          token: str = "", user=core.Depends(core.current_user)):

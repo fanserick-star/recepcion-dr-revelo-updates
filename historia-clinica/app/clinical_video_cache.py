@@ -258,6 +258,15 @@ class LocalVideoCache:
             raise HTTPException(503,"Windows no pudo abrir el video. Comprueba el reproductor predeterminado") from None
         return {"ok":True}
 
+    def open_vlc(self,patient_id,video_id):
+        path=self.verified_native_path(patient_id,video_id)
+        from clinical_vlc_player import launch_verified
+        try:
+            return launch_verified(path)
+        except (OSError,RuntimeError) as error:
+            message=str(error) if isinstance(error,RuntimeError) else "No se pudo iniciar VLC en esta PC"
+            raise HTTPException(503,message) from None
+
     def diagnostic(self):
         url = self.url_for("speed", "-", "-", "/api/clinical-videos/lan/speed")
         started = time.monotonic()
@@ -337,6 +346,11 @@ def install(app, root, url_for, fetch, local_only, existing_patient):
     def open_video_windows(patient_id: str, video_id: str, request: Request):
         guard(request, patient_id, video_id)
         return cache.open_windows(patient_id,video_id)
+
+    @app.post("/api/clinical-videos/patient/{patient_id}/open-vlc/{video_id}")
+    def open_video_vlc(patient_id: str, video_id: str, request: Request):
+        guard(request, patient_id, video_id)
+        return cache.open_vlc(patient_id,video_id)
 
     @app.get("/api/clinical-videos/diagnostic")
     def clinical_wifi_diagnostic(request: Request):

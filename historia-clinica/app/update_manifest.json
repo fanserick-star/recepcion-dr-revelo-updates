@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.122",
-  "app_version": "1.4.122",
-  "runtime_version": "1.4.122",
+  "version": "1.4.123",
+  "app_version": "1.4.123",
+  "runtime_version": "1.4.123",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -96,11 +96,12 @@
     "neon_emergency_copy.py",
     "neon_emergency_cutover.py",
     "neon_official_return.py",
-    "neon_return_settings.py"
+    "neon_return_settings.py",
+    "clinical_vlc_player.py"
   ],
   "notes": {
-    "purpose": "Reproductor alternativo Windows de Historia para videos originales por LAN con verificación SHA-256 y progreso; sin modificar estudios ni archivos.",
-    "previous_version": "1.4.121",
+    "purpose": "Motor nativo LibVLC 3 para reproducir originales verificados desde LAN sin conversión ni nube.",
+    "previous_version": "1.4.122",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,

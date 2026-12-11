@@ -278,7 +278,9 @@
     const retry=cell('button','Reintentar aquí');retry.type='button';retry.disabled=true;
     const compat=cell('button','Modo compatible');compat.type='button';compat.disabled=true;compat.hidden=true;
     compat.style.cssText='font-weight:700;color:#145da0';
-    tools.append(verify,external,retry,compat);
+    const vlc=cell('button','Reproducir con VLC');vlc.type='button';vlc.disabled=true;
+    vlc.style.cssText='font-weight:700;background:#145da0;color:white';
+    tools.append(vlc,verify,external,retry,compat);
     const base='/api/clinical-videos/patients/'+pid+'/play/'+id;
     let grant='',compatMode='',compatBusy=false,attemptedRemux=false;
     async function compatible(){
@@ -324,6 +326,16 @@
     }
     verify.onclick=()=>localAction('verify');
     external.onclick=()=>localAction('windows');
+    vlc.onclick=async()=>{
+      if(closed||!grant||compatBusy||Number(state.pid)!==pid||vlc.disabled)return;
+      player.pause();vlc.disabled=true;
+      resultNote.style.color='#22334a';resultNote.textContent='Verificando original e iniciando el motor VLC…';
+      try{
+        await api(base+'/vlc?token='+encodeURIComponent(grant),{method:'POST'});
+        if(!closed)resultNote.textContent='Motor VLC iniciado en una ventana clínica nativa. El original se mantiene intacto.';
+      }catch(error){if(!closed){resultNote.style.color='#b42318';resultNote.textContent=String(error.message||'No se pudo iniciar VLC');}}
+      finally{if(!closed)vlc.disabled=false;}
+    };
     retry.onclick=()=>{if(!closed&&grant&&Number(state.pid)===pid){hint.style.color='#22334a';hint.textContent='Reintentando reproducción local…';player.load();player.play().catch(()=>{});}};
     const revoke=token=>{if(token)fetch(base+'/authorize?token='+encodeURIComponent(token),{method:'DELETE',keepalive:true}).catch(()=>{});};
     player.addEventListener('waiting',()=>{hint.textContent='Cargando segmento local…';});
@@ -333,7 +345,7 @@
       if(closed)return;
       const errors={1:'Reproducción interrumpida',2:'Error de lectura local',3:'Error de decodificación del video',4:'Formato no admitido por el visor'};
       hint.style.color='#b42318';
-      hint.textContent=(errors[player.error?.code]||'No se pudo reproducir este archivo')+'. Prueba el modo compatible o abre el original en Windows.';
+      hint.textContent=(errors[player.error?.code]||'No se pudo reproducir este archivo')+'. Pulsa Reproducir con VLC o abre el original en Windows.';
       if([3,4].includes(player.error?.code)){compat.hidden=false;compat.textContent=attemptedRemux?'Compatibilidad avanzada (H.264)':'Modo compatible';}
       if(compatMode==='software'){hint.textContent='El visor no pudo decodificar la copia compatible. Abre el original en Windows.';compat.hidden=true;}
     });
@@ -348,7 +360,7 @@
       if(!result.token)throw Error('No se pudo autorizar la reproducción');
       grant=result.token;hint.textContent='Video original local · pulsa reproducir.';
       player.src=base+'?token='+encodeURIComponent(grant);
-      verify.disabled=external.disabled=retry.disabled=compat.disabled=false;
+      verify.disabled=external.disabled=retry.disabled=compat.disabled=vlc.disabled=false;
     }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
   let clinicalTab='usb',studyConfirmation=null;

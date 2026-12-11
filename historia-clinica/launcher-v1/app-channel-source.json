@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia Clínica 1.4.122: apertura alternativa del video original en Windows desde galería y estudio; copia temporal por LAN con progreso e integridad SHA-256, sin nube ni duplicación."
+  "notes": "Historia 1.4.123: motor nativo LibVLC, copia privada LAN verificada y controles propios. Requiere VLC 3 instalado."
 }

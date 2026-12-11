@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "5.0.56: modo compatible local para videos que fallan en el visor; remux sin recomprimir y alternativa temporal H.264 por software. Originales, estudios y envíos intactos."
+  "notes": "Recepción 5.0.57: motor nativo LibVLC para MP4 original verificado, controles propios y decodificación por software. Requiere VLC 3 instalado."
 }

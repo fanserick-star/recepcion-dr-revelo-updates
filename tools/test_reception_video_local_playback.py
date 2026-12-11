@@ -90,3 +90,24 @@ assert "-xerror" in advanced and "-fs" in advanced
 assert ns["_compat_key"]("one")!=ns["_compat_key"]("two")
 assert "Modo compatible" in js and "Compatibilidad avanzada" in js
 assert 'def serve_compatible_playback' in source and 'def prepare_compatible_playback' in source
+
+# Synthetic-only VLC discovery and argument vector, no clinical data or DLL loaded.
+import importlib.util
+vlc_path=root/"recepcion/app/clinical_vlc_player.py"
+spec=importlib.util.spec_from_file_location("clinical_vlc_test",vlc_path)
+vlc=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(vlc)
+with tempfile.TemporaryDirectory() as directory:
+    fake=Path(directory)/"VLC"
+    fake.mkdir()
+    assert vlc.locate_vlc([fake]) is None
+    (fake/"libvlc.dll").touch()
+    (fake/"libvlccore.dll").touch()
+    (fake/"plugins").mkdir()
+    assert vlc.locate_vlc([fake])==fake.resolve()
+    cmd=vlc.native_command("pythonw.exe","player.py",fake,Path(directory)/"video with space.mp4",123)
+    assert len(cmd)==5 and cmd[-1]=="123" and cmd[-2].endswith("video with space.mp4")
+assert 'def open_reception_playback_vlc' in source and 'Reproducir con VLC' in js
+assert 'libvlc_media_player_set_hwnd' in vlc_path.read_text(encoding="utf-8")
+assert '--avcodec-hw=none' in vlc_path.read_text(encoding="utf-8")
+assert vlc_path.read_bytes()==(root/"historia-clinica/app/clinical_vlc_player.py").read_bytes()

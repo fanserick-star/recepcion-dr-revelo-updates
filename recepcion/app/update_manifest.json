@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.56",
-  "app_version": "5.0.56",
-  "runtime_version": "5.0.56",
+  "version": "5.0.57",
+  "app_version": "5.0.57",
+  "runtime_version": "5.0.57",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -242,11 +242,12 @@
     "dr-revelo-tv.apk",
     "clinical_study_index.py",
     "clinical_study_delivery.py",
-    "clinical_study_delivery_plan.py"
+    "clinical_study_delivery_plan.py",
+    "clinical_vlc_player.py"
   ],
   "notes": {
-    "purpose": "Reproducción local compatible de videos problemáticos mediante remux y copia temporal H.264 por software, sin tocar originales.",
-    "previous_version": "5.0.55",
+    "purpose": "Motor nativo LibVLC 3 para reproducir originales verificados sin conversión ni nube.",
+    "previous_version": "5.0.56",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,

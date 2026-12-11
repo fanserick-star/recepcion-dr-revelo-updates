@@ -134,3 +134,6 @@ print("HISTORIA_VIDEO_1437_VERIFIED_TEMP_CACHE_NO_CLOUD_SPEED_8MB_PATIENT_ISOLAT
 assert 'def open_video_windows' in path.read_text(encoding="utf-8")
 assert 'os.startfile(str(path),"open")' in path.read_text(encoding="utf-8")
 assert 'Abrir en Windows' in front and 'openVerifiedWindows' in front
+
+assert 'def open_video_vlc' in path.read_text(encoding="utf-8")
+assert 'Reproducir con VLC' in front and "'/open-vlc'" in front
