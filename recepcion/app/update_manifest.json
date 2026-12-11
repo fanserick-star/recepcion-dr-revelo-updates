@@ -120,7 +120,8 @@
     "dr-revelo-tv.apk",
     "clinical_study_index.py",
     "clinical_study_delivery.py",
-    "clinical_study_delivery_plan.py"
+    "clinical_study_delivery_plan.py",
+    "clinical_study_delivery_send.py"
   ],
   "installation_prerequisites": [],
   "copy": [
@@ -242,7 +243,8 @@
     "dr-revelo-tv.apk",
     "clinical_study_index.py",
     "clinical_study_delivery.py",
-    "clinical_study_delivery_plan.py"
+    "clinical_study_delivery_plan.py",
+    "clinical_study_delivery_send.py"
   ],
   "notes": {
     "purpose": "Preparación visual de entrega conjunta con inventario verificado y envío bloqueado hasta aprobación e integración segura.",
@@ -922,7 +924,8 @@
     "clinical_gallery_thumbnail_regression": true,
     "clinical_study_documents": true,
     "clinical_study_documents_lan": true,
-    "clinical_study_delivery_prepare": true
+    "clinical_study_delivery_prepare": true,
+    "clinical_study_live_pipeline_draft": true
   },
   "channel": "launcher-v1-stable"
 }

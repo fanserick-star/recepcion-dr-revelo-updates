@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import {exactTemplateApproved,serveStudyDispatch,studyEnabled} from "../cloudflare/clinical_study_dispatch.mjs";
+const template={name:"entrega_estudio_clinico",language:"es_EC",status:"APPROVED",category:"UTILITY",components:[{type:"BODY",text:"Paciente {{1}} · vence {{2}}"},{type:"BUTTONS",buttons:[{type:"URL",url:"https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/{{1}}"}]}]};
+assert(exactTemplateApproved(template));assert(!exactTemplateApproved({...template,status:"PENDING"}));assert(!exactTemplateApproved({...template,language:"es"}));
+assert(!exactTemplateApproved({...template,components:[{type:"HEADER"},...template.components]}));
+assert(!studyEnabled({}));
+const req=new Request("https://example.invalid/clinical/study/dispatch",{method:"POST",body:"{}"});
+assert.equal((await serveStudyDispatch(req,{},{})).status,503);
+const env={CLINICAL_STUDY_LIVE_ENABLED:"1",CLINICAL_STUDY_PORTAL_ENABLED:"1",CLINICAL_LINKS_R2:{},DATABASE_URL:"test",WHATSAPP_ACCESS_TOKEN:"test",WHATSAPP_BUSINESS_ACCOUNT_ID:"123456789",WHATSAPP_PHONE_NUMBER_ID:"123456789"};
+let calls=0;
+const deps={sha256:async x=>x,withClient:async(e,fn)=>fn({query:async()=>({rows:[{}]})}),fetcher:async()=>{calls++;return Response.json({data:[{...template,status:"PENDING"}]});}};
+const payload={token:"a".repeat(43),slug:"b".repeat(43),phone:"593900000000",name:"PRUEBA"};
+const r=await serveStudyDispatch(new Request("https://example.invalid/clinical/study/dispatch",{method:"POST",body:JSON.stringify(payload)}),env,deps);
+assert.equal(r.status,409);assert.equal(calls,1);
+console.log("STUDY DISPATCH DISABLED AND EXACT META APPROVAL GUARD OK");

@@ -1,0 +1,78 @@
+// Draft: exact template approval, independent live switches, one-use operation-bound capability.
+const TEMPLATE="entrega_estudio_clinico";
+const ORIGIN="https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev";
+const ID=/^[A-Za-z0-9_-]{40,64}$/;
+const response=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+const blocked=()=>response({ok:false,error:"study_delivery_disabled"},503);
+export function studyEnabled(env){
+  return env.CLINICAL_STUDY_LIVE_ENABLED==="1"&&env.CLINICAL_STUDY_PORTAL_ENABLED==="1"&&!!env.CLINICAL_LINKS_R2&&
+    !!env.DATABASE_URL&&!!env.WHATSAPP_ACCESS_TOKEN&&/^\d{8,32}$/.test(String(env.WHATSAPP_BUSINESS_ACCOUNT_ID||""))&&
+    /^\d{8,32}$/.test(String(env.WHATSAPP_PHONE_NUMBER_ID||""));
+}
+export function exactTemplateApproved(item){
+  if(!item||item.name!==TEMPLATE||item.language!=="es_EC"||item.status!=="APPROVED"||item.category!=="UTILITY"||!Array.isArray(item.components))return false;
+  const parts=item.components;
+  if(parts.some(x=>!["BODY","FOOTER","BUTTONS"].includes(x.type)))return false;
+  const body=parts.filter(x=>x.type==="BODY"),buttons=parts.filter(x=>x.type==="BUTTONS");
+  if(body.length!==1||buttons.length!==1||!Array.isArray(buttons[0].buttons)||buttons[0].buttons.length!==1)return false;
+  const placeholders=String(body[0].text||"").match(/\{\{\d+\}\}/g)||[];
+  const b=buttons[0].buttons[0];
+  return placeholders.join(",")==="{{1}},{{2}}"&&b.type==="URL"&&b.url===ORIGIN+"/estudio/{{1}}";
+}
+async function approval(env,fetcher){
+  const u=new URL("https://graph.facebook.com/"+String(env.GRAPH_VERSION||"v26.0").replace(/^\//,"")+"/"+env.WHATSAPP_BUSINESS_ACCOUNT_ID+"/message_templates");
+  u.searchParams.set("name",TEMPLATE);u.searchParams.set("fields","name,language,status,category,components");u.searchParams.set("limit","100");
+  try{
+    const r=await fetcher(u.toString(),{headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN}});
+    if(!r.ok)return false;
+    const data=await r.json();
+    return Array.isArray(data.data)&&data.data.some(exactTemplateApproved);
+  }catch{return false;}
+}
+async function boundedJson(request){
+  const r=request.body?.getReader();if(!r)throw Error("body");let size=0,raw="",decoder=new TextDecoder();
+  try{for(;;){const {value,done}=await r.read();if(done)break;size+=value.length;if(size>4096){await r.cancel();throw Error("large");}raw+=decoder.decode(value,{stream:true});}return JSON.parse(raw+decoder.decode());}finally{r.releaseLock();}
+}
+export async function serveStudyDispatch(request,env,deps){
+  const path=new URL(request.url).pathname;
+  if(path==="/clinical/study/status"&&request.method==="GET")return response({ok:true,enabled:studyEnabled(env)});
+  if(!studyEnabled(env))return blocked();
+  if(request.method!=="POST"||!["/clinical/study/check","/clinical/study/dispatch"].includes(path))return response({ok:false,error:"invalid_method"},405);
+  const operation=path.endsWith("/check")?"check":"dispatch";
+  let payload;try{payload=await boundedJson(request);}catch{return response({ok:false,error:"invalid_request"},400);}
+  const {token,phone,slug,name}=payload||{};
+  if(typeof token!=="string"||typeof slug!=="string"||!ID.test(token)||!ID.test(slug)||typeof phone!=="string"||!/^5939\d{8}$/.test(phone)||
+    (operation==="dispatch"&&(typeof name!=="string"||!name.trim()||name.length>180)))return response({ok:false,error:"invalid_request"},400);
+  let claimed=false;
+  try{
+    const digest=await deps.sha256(token),recipient=await deps.sha256(token+"|"+phone+"|"+slug+"|"+operation);
+    claimed=await deps.withClient(env,async c=>{
+      const r=await c.query("UPDATE whatsapp_cloud.clinical_delivery_caps SET claimed_at=now() WHERE token_hash=$1 AND recipient_hash=$2 AND mode='patient' AND expires_at>now() AND claimed_at IS NULL RETURNING token_hash",[digest,recipient]);return !!r.rows?.length;
+    });
+  }catch{return response({ok:false,error:"permission_unavailable"},503);}
+  if(!claimed)return response({ok:false,error:"invalid_or_used_permission"},403);
+  const fetcher=deps.fetcher||fetch;
+  if(!await approval(env,fetcher))return response({ok:false,error:"template_not_verified_approved"},409);
+  if(operation==="check")return response({ok:true,approved:true});
+  let record;
+  try{
+    const obj=await env.CLINICAL_LINKS_R2.get("clinical-temp/studies/"+slug+"/manifest.json");
+    if(!obj||obj.size>65536)return response({ok:false,error:"manifest_unavailable"},409);
+    record=JSON.parse(await obj.text());
+    const now=Math.floor(Date.now()/1000);
+    if(record.slug!==slug||record.revoked!==false||!Number.isSafeInteger(record.expires_epoch)||record.expires_epoch<=now||record.expires_epoch>now+604800||!Array.isArray(record.files)||!record.files.length)return response({ok:false,error:"manifest_invalid"},409);
+  }catch{return response({ok:false,error:"manifest_unavailable"},409);}
+  const expiry=new Date(record.expires_epoch*1000).toLocaleString("es-EC",{timeZone:"America/Guayaquil",dateStyle:"short",timeStyle:"short"});
+  const graph="https://graph.facebook.com/"+String(env.GRAPH_VERSION||"v26.0").replace(/^\//,"")+"/"+env.WHATSAPP_PHONE_NUMBER_ID+"/messages";
+  const message={messaging_product:"whatsapp",recipient_type:"individual",to:phone,type:"template",template:{name:TEMPLATE,language:{code:"es_EC"},components:[
+    {type:"body",parameters:[{type:"text",text:name},{type:"text",text:expiry}]},
+    {type:"button",sub_type:"url",index:"0",parameters:[{type:"text",text:slug}]}
+  ]}};
+  try{
+    const r=await fetcher(graph,{method:"POST",headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"Content-Type":"application/json"},body:JSON.stringify(message)});
+    const result=await r.json(),mid=String(result?.messages?.[0]?.id||"");
+    if(!r.ok||!mid)return response({ok:false,error:"meta_outcome_unconfirmed_no_retry"},502);
+    try{await deps.rememberClinicalReceipt(env,mid);}catch{}
+    return response({ok:true,accepted_by_meta:true,message_id:mid});
+  }catch{return response({ok:false,error:"meta_outcome_unconfirmed_no_retry"},502);}
+}
