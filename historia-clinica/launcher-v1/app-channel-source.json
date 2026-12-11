@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia 1.4.127: VLC directo, preparación LAN visible y HTML5 solo manual."
+  "notes": "Historia 1.4.127: preparación LAN estable, VLC directo y HTML5 solo manual."
 }

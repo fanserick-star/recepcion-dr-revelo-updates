@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const source=fs.readFileSync('historia-clinica/app/static/clinical_video_library.js','utf8');
-const code=source.slice(source.indexOf('  function inlineVlc('),source.indexOf('  function stopPlayer()'));
+const code=source.slice(source.indexOf('  function inlineVlc('),source.indexOf('  const html5Button=document.createElement'));
 let tasks=new Map(),next=0,messages=[],listener,anchor,hit,hidden=false,active=true;
 const owner={open:true};
 const rect={left:20,top:40,width:640,height:360};
