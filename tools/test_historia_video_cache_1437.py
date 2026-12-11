@@ -81,6 +81,15 @@ with tempfile.TemporaryDirectory(prefix="safe_video_cache_local_") as d:
     assert done["state"]=="ready",done
     file=cache.playable("patient-A","test-video-1").path
     assert Path(file).read_bytes()==mp4
+    assert cache.verified_native_path("patient-A","test-video-1")==Path(file)
+    try:cache.verified_native_path("patient-B","test-video-1")
+    except HTTPException as e:assert e.status_code==409
+    else:raise AssertionError("Cross-patient native playback accepted")
+    Path(file).write_bytes(b"x"+mp4[1:])
+    try:cache.verified_native_path("patient-A","test-video-1")
+    except HTTPException as e:assert e.status_code==409
+    else:raise AssertionError("Corrupt native playback accepted")
+    Path(file).write_bytes(mp4)
     assert "patient-A" not in str(file) and "test-video-1" not in str(file)
     assert list(cache.directory.glob("*.part"))==[]
     assert cache.begin("patient-A","test-video-1")["state"]=="ready"
@@ -121,3 +130,7 @@ assert "Preparar video para reproducir sin cortes" not in front
 assert "video_cache_local" in path.read_text(encoding="utf-8")
 assert "clinical_video_library.js?v=1.4.99" in (root/"patient_document_panel.py").read_text(encoding="utf-8")
 print("HISTORIA_VIDEO_1437_VERIFIED_TEMP_CACHE_NO_CLOUD_SPEED_8MB_PATIENT_ISOLATION_OK")
+
+assert 'def open_video_windows' in path.read_text(encoding="utf-8")
+assert 'os.startfile(str(path),"open")' in path.read_text(encoding="utf-8")
+assert 'Abrir en Windows' in front and 'openVerifiedWindows' in front

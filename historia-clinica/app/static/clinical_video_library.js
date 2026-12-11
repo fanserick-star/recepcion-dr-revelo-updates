@@ -16,7 +16,7 @@
   if(timeline&&!document.querySelector('link[data-clinical-video-timeline]')){
     const stylesheet=document.createElement('link');
     stylesheet.rel='stylesheet';
-    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99&study=1.4.121';
+    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99&study=1.4.122';
     stylesheet.dataset.clinicalVideoTimeline='1';
     document.head.append(stylesheet);
   }
@@ -61,6 +61,11 @@
   fullscreen.type='button';fullscreen.textContent='⛶ Pantalla completa';
   fullscreen.className='cp-video-gallery-fullscreen';fullscreen.hidden=true;
   viewerHead.append(viewerTitle,fullscreen);
+  const nativeButton=document.createElement('button');
+  nativeButton.type='button';nativeButton.className='cp-video-gallery-fullscreen';
+  nativeButton.textContent='Abrir en Windows';nativeButton.hidden=true;
+  nativeButton.style.cssText='font-weight:700;color:#145da0';
+  viewerHead.append(nativeButton);
   const viewerMeta=document.createElement('p');
   viewerMeta.className='cp-video-gallery-viewer-meta';
   viewerMeta.textContent='Elige un video de la galería para reproducirlo.';
@@ -92,6 +97,7 @@
     if(activeCard){activeCard.classList.remove('is-selected');activeCard.setAttribute('aria-pressed','false');}
     activeCard=null;
     fullscreen.hidden=true;
+    nativeButton.hidden=true;nativeButton.disabled=false;
     bigPlay.hidden=true;
     bigPlay.textContent='▶';
     placeholder.hidden=false;
@@ -129,6 +135,37 @@
     }finally{activeCanvasCapture=false;}
   }
 
+  async function openVerifiedWindows(item,button,detail,stillActive){
+    if(button.disabled||!stillActive())return;
+    button.disabled=true;
+    const videoId=encodeURIComponent(item.id);
+    const request=async(path,method='GET')=>{
+      const response=await fetch(url+path+'/'+videoId,{method,cache:'no-store',headers:{Accept:'application/json'}});
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||data.ok===false)throw Error(data.detail||data.error||'No se pudo acceder a la copia local');
+      return data;
+    };
+    try{
+      detail.textContent='Preparando copia original por la red local…';
+      let data=await request('/prepare','POST');
+      const until=Date.now()+15*60*1000;
+      while(stillActive()&&data.state==='downloading'&&Date.now()<until){
+        const n=Number(data.downloaded_bytes)||0,total=Number(data.total_bytes)||0;
+        const pct=total?Math.min(100,Math.round(n/total*100)):0;
+        detail.textContent='Copiando a la PC del doctor · '+pct+'% · '+(n/1048576).toFixed(1)+' MB';
+        await new Promise(resolve=>setTimeout(resolve,500));
+        if(!stillActive())return;
+        data=await request('/cache-status');
+      }
+      if(!stillActive())return;
+      if(data.state!=='ready')throw Error(data.error||'La copia no se completó. Reintenta cuando Recepción esté disponible.');
+      detail.textContent='Verificando integridad y abriendo el original en Windows…';
+      await request('/open-windows','POST');
+      if(stillActive())detail.textContent='Original verificado · abierto en el reproductor de Windows de esta PC.';
+    }catch(error){if(stillActive())detail.textContent=String(error.message||'No se pudo abrir el original');}
+    finally{button.disabled=false;}
+  }
+
   function selectVideo(item,card){
     if(activeId===item.id&&activeVideo){
       if(activeVideo.paused)activeVideo.play().catch(()=>{bigPlay.hidden=false;});
@@ -145,6 +182,8 @@
     card.setAttribute('aria-pressed','true');
     viewerTitle.textContent=title;
     viewerMeta.textContent=mb+' MB · '+(when||'Grabación clínica')+' · Recepción (LAN)';
+    nativeButton.hidden=false;
+    nativeButton.onclick=()=>{if(activeVideo)activeVideo.pause();openVerifiedWindows(item,nativeButton,viewerMeta,()=>dialog.open&&activeId===item.id);};
     const player=document.createElement('video');
     player.className='cp-video-gallery-player';
     player.controls=true;
@@ -170,7 +209,8 @@
     player.addEventListener('ended',()=>{if(activeVideo===player){bigPlay.hidden=false;bigPlay.textContent='▶';}});
     player.addEventListener('error',()=>{
       if(activeVideo!==player)return;
-      viewerMeta.textContent='No se pudo reproducir. Comprueba la conexión LAN o el formato MP4.';
+      viewerMeta.textContent=[3,4].includes(player.error?.code)?'El visor no decodifica esta grabación. Pulsa Abrir en Windows para reproducir el original verificado.':'No se pudo reproducir por LAN. Puedes intentar Abrir en Windows con una copia verificada.';
+      nativeButton.hidden=false;
       bigPlay.hidden=false;bigPlay.textContent='▶';
     });
     activeVideo=player;
@@ -246,7 +286,7 @@
     const b=studyEl('button','cp-study-button',label);b.type='button';b.onclick=action;return b;
   }
   function stopStudyMedia(){
-    if(studyPlayer){studyPlayer.pause();studyPlayer.removeAttribute('src');studyPlayer.load();studyPlayer=null;}
+    if(studyPlayer){studyPlayer._nativeActions?.remove();studyPlayer.pause();studyPlayer.removeAttribute('src');studyPlayer.load();studyPlayer=null;}
     if(studyFrame){studyFrame.removeAttribute('src');studyFrame=null;}
   }
   studyDialog.addEventListener('close',()=>{stopStudyMedia();studyDialog.replaceChildren();if(studyOpener?.isConnected)studyOpener.focus();studyOpener=null;});
@@ -272,9 +312,12 @@
       clearStage();const player=document.createElement('video');
       player.controls=true;player.playsInline=true;player.preload='metadata';
       player.src=url+'/play/'+encodeURIComponent(item.id);
-      player.onerror=()=>{detail.textContent='No se pudo reproducir. Comprueba Recepción y la red LAN.';};
+      const external=studyButton('Abrir en Windows',()=>{player.pause();openVerifiedWindows(item,external,detail,()=>studyDialog.open&&studyPlayer===player);});
+      external.style.cssText='font-weight:700;color:#145da0;flex-shrink:0';
+      const actions=studyEl('div','cp-study-note');actions.style.cssText='display:flex;justify-content:center;padding:6px';actions.append(external);
+      player.onerror=()=>{detail.textContent=[3,4].includes(player.error?.code)?'El visor no decodifica este video. Pulsa Abrir en Windows para ver el original verificado.':'No se pudo reproducir por LAN. Prueba Abrir en Windows con una copia verificada.';};
       player.onloadedmetadata=()=>{detail.textContent='Video original · '+player.videoWidth+' × '+player.videoHeight+' · Red LAN';};
-      studyPlayer=player;stage.append(player);player.play().catch(()=>{});
+      studyPlayer=player;stage.append(player);stage.after(actions);player._nativeActions=actions;player.play().catch(()=>{});
     }
     function showPhoto(item){
       clearStage();const image=studyEl('img');image.alt='Fotografía clínica original';

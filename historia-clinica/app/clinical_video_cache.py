@@ -220,6 +220,44 @@ class LocalVideoCache:
                      "Accept-Ranges": "bytes"}
         )
 
+    def verified_native_path(self, patient_id, video_id):
+        """Verify current Reception membership and the exact local copy before opening."""
+        key=self._key(patient_id,video_id)
+        try:
+            size,fingerprint=self._catalog_item(patient_id,video_id)
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503,"No se pudo verificar el original en Recepción") from None
+        with self.lock:
+            job=self.jobs.get(key)
+            if not job or job["state"]!="ready" or job["patient"]!=patient_id or job["video"]!=video_id:
+                raise HTTPException(409,"Primero completa la copia local verificada")
+            path=self.directory/(key+".mp4")
+            if job["total"]!=size or job["sha256"]!=fingerprint:
+                raise HTTPException(409,"El original cambió. Actualiza la ficha y reinicia Historia antes de reproducir")
+            try:
+                if path.is_symlink() or not path.is_file() or path.stat().st_size!=size:
+                    raise OSError("invalid cache file")
+                with path.open("rb") as source:
+                    digest=hashlib.file_digest(source,"sha256").hexdigest()
+                if not hmac.compare_digest(digest,fingerprint):
+                    raise OSError("hash mismatch")
+            except OSError:
+                raise HTTPException(409,"La copia local no supera la verificación de integridad") from None
+            job["accessed"]=time.monotonic()
+        return path
+
+    def open_windows(self,patient_id,video_id):
+        path=self.verified_native_path(patient_id,video_id)
+        if os.name!="nt":
+            raise HTTPException(501,"La reproducción alternativa requiere Windows")
+        try:
+            os.startfile(str(path),"open")
+        except OSError:
+            raise HTTPException(503,"Windows no pudo abrir el video. Comprueba el reproductor predeterminado") from None
+        return {"ok":True}
+
     def diagnostic(self):
         url = self.url_for("speed", "-", "-", "/api/clinical-videos/lan/speed")
         started = time.monotonic()
@@ -294,6 +332,11 @@ def install(app, root, url_for, fetch, local_only, existing_patient):
     def cache_play(patient_id: str, video_id: str, request: Request):
         guard(request, patient_id, video_id)
         return cache.playable(patient_id, video_id)
+
+    @app.post("/api/clinical-videos/patient/{patient_id}/open-windows/{video_id}")
+    def open_video_windows(patient_id: str, video_id: str, request: Request):
+        guard(request, patient_id, video_id)
+        return cache.open_windows(patient_id,video_id)
 
     @app.get("/api/clinical-videos/diagnostic")
     def clinical_wifi_diagnostic(request: Request):

@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.121",
-  "app_version": "1.4.121",
-  "runtime_version": "1.4.121",
+  "version": "1.4.122",
+  "app_version": "1.4.122",
+  "runtime_version": "1.4.122",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -99,8 +99,8 @@
     "neon_return_settings.py"
   ],
   "notes": {
-    "purpose": "Visor exclusivo del estudio en historial, galería de imágenes y documentos locales verificados.",
-    "previous_version": "1.4.120",
+    "purpose": "Reproductor alternativo Windows de Historia para videos originales por LAN con verificación SHA-256 y progreso; sin modificar estudios ni archivos.",
+    "previous_version": "1.4.121",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,

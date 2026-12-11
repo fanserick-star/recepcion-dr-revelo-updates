@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia Clínica 1.4.102: protección de fichas nuevas y sincronización SQLite por indicador legacy_no_depurable. Sin cambios destructivos, sin alteraciones de datos históricos ni cobros."
+  "notes": "Historia Clínica 1.4.122: apertura alternativa del video original en Windows desde galería y estudio; copia temporal por LAN con progreso e integridad SHA-256, sin nube ni duplicación."
 }
