@@ -150,3 +150,7 @@ with tempfile.TemporaryDirectory() as directory:
         else:raise AssertionError("Inline ticket replay accepted")
     finally:vlc.portable_root,vlc.portable_ready=old_root,old_ready
 assert "clinical-vlc-inline" in js and "inline_ticket" in source
+
+assert "Preparando video…" in js
+assert "enableHtml5Stage" in js
+assert "style.setProperty('display','none','important')" in js

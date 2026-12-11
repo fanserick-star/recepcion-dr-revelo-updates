@@ -146,3 +146,7 @@ assert "player._inlineActive" in front
 assert "anchor.getBoundingClientRect()" in front
 assert "++misses>=4" in front
 assert "owner&&!owner.open" in front
+
+assert "Preparando video…" in front
+assert "enableHtml5Stage" in front
+assert "style.setProperty('display','none','important')" in front

@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.59: visor LibVLC en la ventana principal, con launcher 1.0.15 compatible."
+  "notes": "Recepción 5.0.60: preparación visual limpia y VLC directo; HTML5 solo como respaldo manual."
 }

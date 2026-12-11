@@ -31,3 +31,8 @@ assert.equal(player._inlineActive,false);assert.equal(player.controls,true);
 assert.equal(anchor.isConnected,false);assert.equal(tasks.size,0);
 active=true;create(player,'ticket',()=>active,x=>statuses.push(x));owner.open=false;tick();assert.equal(messages.at(-1).action,'close');
 console.log('HISTORIA INLINE VLC STABLE ANCHOR AND LIFECYCLE OK');
+
+// Initial-stage regression: neither gallery nor grouped study assigns a media URL until the explicit HTML5 fallback.
+assert.match(source,/prepareVlcStage\(player\);\s*openVerifiedWindows/);
+assert.match(source,/style\.setProperty\('display','none','important'\)/);
+assert.match(source,/html5Button\.onclick=\(\)=>\{[\s\S]*?source\.src=url\+'\/play\/'/);

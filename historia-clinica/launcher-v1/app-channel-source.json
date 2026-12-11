@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia 1.4.126: evita cierre prematuro del VLC integrado por superposición de controles HTML5."
+  "notes": "Historia 1.4.127: VLC directo, preparación LAN visible y HTML5 solo manual."
 }
