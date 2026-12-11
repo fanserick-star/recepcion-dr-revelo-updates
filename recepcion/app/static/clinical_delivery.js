@@ -276,12 +276,39 @@
     const verify=cell('button','Comprobar archivo guardado');verify.type='button';verify.disabled=true;
     const external=cell('button','Abrir en reproductor de Windows');external.type='button';external.disabled=true;
     const retry=cell('button','Reintentar aquí');retry.type='button';retry.disabled=true;
-    tools.append(verify,external,retry);
+    const compat=cell('button','Modo compatible');compat.type='button';compat.disabled=true;compat.hidden=true;
+    compat.style.cssText='font-weight:700;color:#145da0';
+    tools.append(verify,external,retry,compat);
     const base='/api/clinical-videos/patients/'+pid+'/play/'+id;
-    let grant='';
+    let grant='',compatMode='',compatBusy=false,attemptedRemux=false;
+    async function compatible(){
+      if(closed||!grant||compatBusy||Number(state.pid)!==pid)return;
+      const mode=attemptedRemux?'software':'remux';
+      if(mode==='software'&&!window.confirm('Preparar una copia temporal H.264 para visualización compatible? Se recodifica solo la copia; el original clínico y el archivo que se envía al paciente no cambian.'))return;
+      compatBusy=true;compat.disabled=true;verify.disabled=external.disabled=retry.disabled=true;
+      player.pause();
+      hint.style.color='#22334a';
+      hint.textContent=mode==='remux'?'Preparando MP4 compatible sin recomprimir…':'Preparando copia temporal H.264 por software…';
+      resultNote.style.color='#22334a';
+      resultNote.textContent='Procesamiento local. El original permanece intacto.';
+      try{
+        await api(base+'/compatible?token='+encodeURIComponent(grant)+'&mode='+mode,{method:'POST'});
+        if(closed||Number(state.pid)!==pid)return;
+        compatMode=mode;attemptedRemux=true;
+        player.src=base+'/compatible?token='+encodeURIComponent(grant)+'&mode='+mode;
+        hint.textContent='Copia compatible lista · pulsa reproducir.';
+        player.play().catch(()=>{});
+      }catch(e){
+        if(!closed){resultNote.style.color='#b42318';resultNote.textContent=String(e.message||'No se pudo preparar la copia');if(mode==='remux'&&!/FFmpeg|Espacio|preparación/.test(String(e.message)))attemptedRemux=true;}
+      }finally{
+        compatBusy=false;
+        if(!closed){verify.disabled=external.disabled=retry.disabled=compat.disabled=false;compat.textContent=attemptedRemux?'Compatibilidad avanzada (H.264)':'Modo compatible';}
+      }
+    }
+    compat.onclick=compatible;
     async function localAction(action){
-      if(closed||Number(state.pid)!==pid||!grant)return;
-      verify.disabled=external.disabled=retry.disabled=true;
+      if(closed||Number(state.pid)!==pid||!grant||compatBusy)return;
+      verify.disabled=external.disabled=retry.disabled=compat.disabled=true;
       resultNote.style.color='#22334a';
       resultNote.textContent='Comprobando la integridad del original en esta PC…';
       try{
@@ -292,7 +319,7 @@
       }catch(e){
         if(!closed){resultNote.style.color='#b42318';resultNote.textContent=String(e.message||'No se pudo comprobar el original');}
       }finally{
-        if(!closed&&Number(state.pid)===pid)verify.disabled=external.disabled=retry.disabled=false;
+        if(!closed&&Number(state.pid)===pid)verify.disabled=external.disabled=retry.disabled=compat.disabled=false;
       }
     }
     verify.onclick=()=>localAction('verify');
@@ -300,13 +327,15 @@
     retry.onclick=()=>{if(!closed&&grant&&Number(state.pid)===pid){hint.style.color='#22334a';hint.textContent='Reintentando reproducción local…';player.load();player.play().catch(()=>{});}};
     const revoke=token=>{if(token)fetch(base+'/authorize?token='+encodeURIComponent(token),{method:'DELETE',keepalive:true}).catch(()=>{});};
     player.addEventListener('waiting',()=>{hint.textContent='Cargando segmento local…';});
-    player.addEventListener('playing',()=>{hint.style.color='#22334a';hint.textContent='Reproducción local del original · sin consultas repetidas a Neon.';});
+    player.addEventListener('playing',()=>{hint.style.color='#22334a';hint.textContent=compatMode==='software'?'Vista temporal H.264 recodificada · original clínico intacto.':compatMode==='remux'?'Reproducción compatible sin recomprimir · original intacto.':'Reproducción local del original · sin consultas repetidas a Neon.';});
     player.addEventListener('timeupdate',()=>{const q=player.getVideoPlaybackQuality?.();if(q&&q.totalVideoFrames>0)perf.textContent=player.videoWidth+' × '+player.videoHeight+' · fotogramas perdidos: '+q.droppedVideoFrames+' de '+q.totalVideoFrames;});
     player.addEventListener('error',()=>{
       if(closed)return;
       const errors={1:'Reproducción interrumpida',2:'Error de lectura local',3:'Error de decodificación del video',4:'Formato no admitido por el visor'};
       hint.style.color='#b42318';
-      hint.textContent=(errors[player.error?.code]||'No se pudo reproducir este archivo')+'. Comprueba el archivo guardado o ábrelo en Windows. El original no se modifica.';
+      hint.textContent=(errors[player.error?.code]||'No se pudo reproducir este archivo')+'. Prueba el modo compatible o abre el original en Windows.';
+      if([3,4].includes(player.error?.code)){compat.hidden=false;compat.textContent=attemptedRemux?'Compatibilidad avanzada (H.264)':'Modo compatible';}
+      if(compatMode==='software'){hint.textContent='El visor no pudo decodificar la copia compatible. Abre el original en Windows.';compat.hidden=true;}
     });
     let closed=false;
     const onKey=e=>{if(e.key==='Escape')dismiss()};
@@ -319,7 +348,7 @@
       if(!result.token)throw Error('No se pudo autorizar la reproducción');
       grant=result.token;hint.textContent='Video original local · pulsa reproducir.';
       player.src=base+'?token='+encodeURIComponent(grant);
-      verify.disabled=external.disabled=retry.disabled=false;
+      verify.disabled=external.disabled=retry.disabled=compat.disabled=false;
     }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
   let clinicalTab='usb',studyConfirmation=null;

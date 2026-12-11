@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "5.0.55: eliminar definitivamente videos e imágenes de la papelera, con confirmación y validación de paciente. Libera el registro para reimportar; documentos, respaldos externos y enlaces previos intactos."
+  "notes": "5.0.56: modo compatible local para videos que fallan en el visor; remux sin recomprimir y alternativa temporal H.264 por software. Originales, estudios y envíos intactos."
 }

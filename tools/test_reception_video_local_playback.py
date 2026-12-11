@@ -16,11 +16,11 @@ from fastapi.responses import FileResponse, StreamingResponse, Response
 root=Path(__file__).resolve().parents[1]
 source=(root/"recepcion/app/clinical_video_library.py").read_text()
 js=(root/"recepcion/app/static/clinical_delivery.js").read_text()
-names={"_playback_identity","_playback_grant","_playback_patient","_local_mp4_response","_verified_playback_original"}
+names={"_playback_identity","_playback_grant","_playback_patient","_local_mp4_response","_verified_playback_original","_compat_key","_compat_command"}
 tree=ast.parse(source)
 nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
 assert len(nodes)==len(names)
-ns=dict(re=re,secrets=secrets,time=time,hashlib=hashlib,hmac=hmac,core=SimpleNamespace(HTTPException=HTTPException),_PLAYBACK_LOCK=threading.Lock(),_PLAYBACK_GRANTS={},_PLAYBACK_TTL=1200,FileResponse=FileResponse,StreamingResponse=StreamingResponse,Response=Response)
+ns=dict(re=re,secrets=secrets,time=time,hashlib=hashlib,hmac=hmac,MAX_VIDEO=2*1024**3,core=SimpleNamespace(HTTPException=HTTPException),_PLAYBACK_LOCK=threading.Lock(),_PLAYBACK_GRANTS={},_PLAYBACK_TTL=1200,FileResponse=FileResponse,StreamingResponse=StreamingResponse,Response=Response)
 exec(compile(ast.Module(body=nodes,type_ignores=[]),"local_playback","exec"),ns)
 req=SimpleNamespace(cookies={"rp_session":"fake-session"})
 user=SimpleNamespace(id=1,username="synthetic")
@@ -80,3 +80,13 @@ assert "Eliminar video" in js and "Eliminar imagen" in js and "document-visibili
 
 assert 'Eliminar definitivamente' in js and 'def _purge_trashed_media' in source
 assert 'ELIMINAR DEFINITIVAMENTE' in js and 'ELIMINAR DEFINITIVAMENTE' in source
+
+cmd=ns["_compat_command"]("ffmpeg",Path("source.mp4"),Path("copy.mp4"),"remux")
+assert cmd[cmd.index("-c")+1]=="copy" and cmd[-1]=="copy.mp4"
+assert cmd[cmd.index("-protocol_whitelist")+1]=="file"
+advanced=ns["_compat_command"]("ffmpeg",Path("source.mp4"),Path("copy.mp4"),"software")
+assert advanced[advanced.index("-c:v")+1]=="libx264" and advanced[advanced.index("-pix_fmt")+1]=="yuv420p"
+assert "-xerror" in advanced and "-fs" in advanced
+assert ns["_compat_key"]("one")!=ns["_compat_key"]("two")
+assert "Modo compatible" in js and "Compatibilidad avanzada" in js
+assert 'def serve_compatible_playback' in source and 'def prepare_compatible_playback' in source

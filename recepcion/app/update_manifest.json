@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.55",
-  "app_version": "5.0.55",
-  "runtime_version": "5.0.55",
+  "version": "5.0.56",
+  "app_version": "5.0.56",
+  "runtime_version": "5.0.56",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -245,8 +245,8 @@
     "clinical_study_delivery_plan.py"
   ],
   "notes": {
-    "purpose": "Eliminación definitiva individual de videos e imágenes desde papelera, con protección de ficha y reimportación sin duplicados.",
-    "previous_version": "5.0.54",
+    "purpose": "Reproducción local compatible de videos problemáticos mediante remux y copia temporal H.264 por software, sin tocar originales.",
+    "previous_version": "5.0.55",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,

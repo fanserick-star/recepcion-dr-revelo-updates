@@ -982,6 +982,10 @@ async def _import_other_usb_video(pid,source,path,size,mtime,db,user):
 _PLAYBACK_LOCK = _usb_threading.Lock()
 _PLAYBACK_GRANTS = {}
 _PLAYBACK_TTL = 20 * 60
+_COMPAT_LOCK = _usb_threading.Lock()
+_COMPAT_FILES = {}
+_COMPAT_TTL = 60 * 60
+
 
 def _playback_identity(request, user):
     return (str(user.id),str(user.username),str(request.cookies.get("rp_session") or ""))
@@ -1026,10 +1030,14 @@ def authorize_reception_playback(pid:int,video_id:str,request:Request,user=core.
 @app.delete("/api/clinical-videos/patients/{pid}/play/{video_id}/authorize")
 def revoke_reception_playback(pid:int,video_id:str,request:Request,token:str,user=core.Depends(core.current_user)):
     _require_reception_loopback(request)
+    revoked=False
     with _PLAYBACK_LOCK:
         item = _PLAYBACK_GRANTS.get(token)
         if item and item[1:3]==(pid,video_id) and item[4]==_playback_identity(request,user):
             _PLAYBACK_GRANTS.pop(token,None)
+            revoked=True
+    if revoked:
+        _discard_compat_playback(token)
     return {"ok":True}
 
 def _local_mp4_response(source,range_header):
@@ -1098,6 +1106,116 @@ def open_reception_playback_windows(pid:int,video_id:str,request:Request,token:s
     except OSError:
         raise core.HTTPException(503,"Windows no pudo abrir el MP4. Comprueba el reproductor predeterminado.") from None
     return {"ok":True}
+
+
+def _compat_key(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _discard_compat_playback(token):
+    if not token:
+        return
+    with _PLAYBACK_LOCK:
+        item=_COMPAT_FILES.pop(_compat_key(token),None)
+    if item:
+        shutil.rmtree(item[1].parent,ignore_errors=True)
+
+
+def _compat_command(executable,source,target,mode):
+    # Explicit local file access only. A derivative is never a clinical original.
+    args=[executable,"-nostdin","-hide_banner","-loglevel","error","-xerror",
+          "-protocol_whitelist","file","-i",str(source),"-map","0:v:0","-map","0:a?","-map_metadata","-1","-map_chapters","-1"]
+    if mode=="remux":
+        args+=["-c","copy"]
+    else:
+        args+=["-c:v","libx264","-preset","veryfast","-crf","18","-pix_fmt","yuv420p",
+               "-threads","2","-c:a","aac","-b:a","192k"]
+    return args+["-movflags","+faststart","-fs",str(MAX_VIDEO),"-f","mp4",str(target)]
+
+
+def _compat_cleanup(root):
+    # Only private, application-generated scratch directories. Never touch STORE.
+    cutoff=time.time()-_COMPAT_TTL
+    with _PLAYBACK_LOCK:
+        live={item[1].parent for item in _COMPAT_FILES.values()}
+        for key,item in list(_COMPAT_FILES.items()):
+            if key not in {_compat_key(t) for t in _PLAYBACK_GRANTS}:
+                _COMPAT_FILES.pop(key,None)
+                live.discard(item[1].parent)
+    for directory in root.glob("play-*"):
+        try:
+            if directory not in live and not directory.is_symlink() and directory.is_dir() and directory.stat().st_mtime<cutoff:
+                shutil.rmtree(directory,ignore_errors=True)
+        except OSError:
+            pass
+
+
+@app.post("/api/clinical-videos/patients/{pid}/play/{video_id}/compatible")
+def prepare_compatible_playback(pid:int,video_id:str,request:Request,token:str,mode:str="remux",user=core.Depends(core.current_user)):
+    import subprocess
+    from clinical_delivery import _faststart_ffmpeg_path,_mp4_atom_details
+    if mode not in ("remux","software"):
+        raise core.HTTPException(400,"Modo de compatibilidad inválido")
+    source=_verified_playback_original(pid,video_id,token,request,user)
+    executable=_faststart_ffmpeg_path()
+    if not executable:
+        raise core.HTTPException(503,"Falta FFmpeg. Instálalo desde Herramientas técnicas de Archivos o reproduce el original en Windows.")
+    if not _COMPAT_LOCK.acquire(blocking=False):
+        raise core.HTTPException(409,"Ya hay una copia compatible en preparación. Vuelve a intentarlo cuando termine.")
+    folder=None
+    key=_compat_key(token)
+    try:
+        root=BASE/"playback_tmp"
+        root.mkdir(parents=True,exist_ok=True)
+        _compat_cleanup(root)
+        with _PLAYBACK_LOCK:
+            count=len(_COMPAT_FILES)
+        if count>=4 and key not in _COMPAT_FILES:
+            raise core.HTTPException(409,"Cierra otros reproductores antes de preparar una copia")
+        if shutil.disk_usage(root).free < MAX_VIDEO+128*1024*1024:
+            raise core.HTTPException(507,"Espacio local insuficiente para preparar una copia compatible")
+        folder=Path(tempfile.mkdtemp(prefix="play-",dir=root))
+        target=folder/"compatible.mp4"
+        try:
+            subprocess.run(_compat_command(executable,source,target,mode),stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=900,check=True,
+                           creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+            if not target.is_file() or not 1024<target.stat().st_size<MAX_VIDEO-16*1024*1024:
+                raise ValueError("Copia incompleta o fuera de tamaño")
+            if not _mp4_atom_details(target).get("moov_found"):
+                raise ValueError("MP4 sin índice")
+        except (OSError,ValueError,subprocess.SubprocessError):
+            raise core.HTTPException(415,"No se pudo preparar una copia compatible completa. El original se conserva; puedes abrirlo en Windows.") from None
+        clinical_id=_playback_patient(pid,video_id,token,request,user)
+        _local_file(_row_by_id(video_id,clinical_id))
+        with _PLAYBACK_LOCK:
+            grant=_PLAYBACK_GRANTS.get(token)
+            if not grant or grant[0]<=time.monotonic():
+                raise core.HTTPException(403,"La sesión de reproducción terminó")
+            previous=_COMPAT_FILES.get(key)
+            _COMPAT_FILES[key]=(mode,target)
+        folder=None
+        if previous:
+            shutil.rmtree(previous[1].parent,ignore_errors=True)
+        return {"ok":True,"mode":mode}
+    finally:
+        if folder is not None:
+            shutil.rmtree(folder,ignore_errors=True)
+        _COMPAT_LOCK.release()
+
+
+@app.get("/api/clinical-videos/patients/{pid}/play/{video_id}/compatible")
+def serve_compatible_playback(pid:int,video_id:str,request:Request,token:str,mode:str="remux",user=core.Depends(core.current_user)):
+    _require_reception_loopback(request)
+    if not token or not re.fullmatch(r"[0-9a-f]{32}",video_id):
+        raise core.HTTPException(403,"Sesión de reproducción no autorizada")
+    clinical_id=_playback_patient(pid,video_id,token,request,user)
+    _local_file(_row_by_id(video_id,clinical_id))
+    with _PLAYBACK_LOCK:
+        item=_COMPAT_FILES.get(_compat_key(token))
+    if not item or item[0]!=mode or not item[1].is_file():
+        raise core.HTTPException(404,"La copia temporal ya no está disponible")
+    return _local_mp4_response(item[1],request.headers.get("range",""))
 
 
 @app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
