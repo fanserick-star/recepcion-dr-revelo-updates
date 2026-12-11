@@ -5,7 +5,14 @@ The caller must verify patient ownership and original bytes before opening.
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import os
+import shutil
+import stat
+import tempfile
+import urllib.request
+import urllib.parse
+import zipfile
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +20,191 @@ import threading
 
 _LOCK = threading.Lock()
 _CHILD = None
+VLC_VERSION = "3.0.24"
+VLC_ZIP = "vlc-3.0.24-win64.zip"
+VLC_SHA256 = "fcf30850371ad10c9373cc4f0f4501e7dee49e3e9ae9f20c72fb2661a1ca6323"
+VLC_BYTES = 82765861
+VLC_URL = "https://download.videolan.org/pub/videolan/vlc/3.0.24/win64/" + VLC_ZIP
+VLC_FALLBACK = "https://download.videolan.org/pub/videolan/vlc/last/win64/" + VLC_ZIP
+MAX_EXPANDED = 350 * 1024**2
+
+def portable_root():
+    local=os.environ.get("LOCALAPPDATA")
+    if not local:
+        raise RuntimeError("Windows no proporciona una carpeta local para instalar el motor")
+    return Path(local)/"DrRevelo"/"ClinicalVLC"/VLC_VERSION/("vlc-"+VLC_VERSION)
+
+def portable_ready(root):
+    try:
+        return (root/".verified-package").read_text(encoding="ascii").strip()==VLC_SHA256 and locate_vlc([root]) is not None
+    except OSError:
+        return False
+
+class OfficialRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):
+        u=urllib.parse.urlsplit(newurl)
+        if u.scheme!="https" or u.hostname not in {"download.videolan.org","downloads.videolan.org","ftp.videolan.org"} or u.username or u.password:
+            raise RuntimeError("El servidor redirigió la descarga fuera de VideoLAN")
+        return super().redirect_request(req,fp,code,msg,headers,newurl)
+
+def fetch_portable(archive,progress):
+    opener=urllib.request.build_opener(OfficialRedirect())
+    for url in (VLC_URL,VLC_FALLBACK):
+        try:
+            response=opener.open(urllib.request.Request(url,headers={"User-Agent":"DrRevelo-ClinicalVLC/1.0","Accept-Encoding":"identity"}),timeout=30)
+        except (OSError,RuntimeError):
+            if url==VLC_FALLBACK:
+                raise RuntimeError("No se pudo conectar con la descarga oficial de VideoLAN") from None
+            continue
+        digest=hashlib.sha256()
+        count=0
+        with response, archive.open("wb") as target:
+            expected=response.headers.get("Content-Length")
+            if expected and int(expected)!=VLC_BYTES:
+                raise RuntimeError("El tamaño del paquete oficial no coincide")
+            while True:
+                block=response.read(256*1024)
+                if not block:
+                    break
+                count+=len(block)
+                if count>VLC_BYTES:
+                    raise RuntimeError("La descarga supera el tamaño esperado")
+                digest.update(block)
+                target.write(block)
+                progress("Descargando motor VLC",count,VLC_BYTES)
+            target.flush()
+            os.fsync(target.fileno())
+        if count!=VLC_BYTES or digest.hexdigest()!=VLC_SHA256:
+            raise RuntimeError("El paquete descargado no supera SHA-256. No se ejecutará.")
+        return
+    raise RuntimeError("Descarga oficial no disponible")
+
+def extract_portable(archive,staging,progress):
+    prefix="vlc-"+VLC_VERSION
+    seen=set()
+    with zipfile.ZipFile(archive) as package:
+        entries=package.infolist()
+        total=sum(x.file_size for x in entries)
+        if len(entries)>4000 or total>MAX_EXPANDED:
+            raise RuntimeError("El paquete VLC supera los límites de extracción")
+        done=0
+        for entry in entries:
+            name=entry.filename
+            parts=name.rstrip("/").split("/")
+            if (not parts or parts[0]!=prefix or any(not x or x in {".",".."} or
+                any(c in x for c in ('\\',':','\x00')) or x.endswith((" ",".")) for x in parts)
+                or stat.S_ISLNK(entry.external_attr >> 16)):
+                raise RuntimeError("Ruta no permitida dentro del paquete VLC")
+            key="/".join(parts).casefold()
+            if key in seen:
+                raise RuntimeError("Ruta duplicada dentro del paquete VLC")
+            seen.add(key)
+            dest=staging.joinpath(*parts)
+            if not dest.resolve().is_relative_to(staging.resolve()):
+                raise RuntimeError("Ruta de extracción inválida")
+            if entry.is_dir():
+                dest.mkdir(parents=True,exist_ok=True)
+                continue
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            with package.open(entry) as src,dest.open("xb") as out:
+                while True:
+                    block=src.read(256*1024)
+                    if not block:
+                        break
+                    done+=len(block)
+                    if done>total or done>MAX_EXPANDED:
+                        raise RuntimeError("Paquete VLC excede tamaño declarado")
+                    out.write(block)
+                    progress("Verificando y preparando motor VLC",done,total)
+    if locate_vlc([staging/prefix]) is None:
+        raise RuntimeError("El paquete no contiene las bibliotecas requeridas")
+    return staging/prefix
+
+def ensure_portable(progress):
+    root=portable_root()
+    if portable_ready(root):
+        return root
+    root.parent.mkdir(parents=True,exist_ok=True)
+    if root.exists():
+        raise RuntimeError("El motor portátil existente está incompleto. No se sobrescribirá automáticamente.")
+    if shutil.disk_usage(root.parent).free < 450*1024**2:
+        raise RuntimeError("Libera al menos 450 MB en la PC para descargar el motor VLC")
+    with tempfile.TemporaryDirectory(prefix="vlc-stage-",dir=root.parent) as directory:
+        staging=Path(directory)
+        archive=staging/"engine.zip"
+        fetch_portable(archive,progress)
+        ready=extract_portable(archive,staging,progress)
+        (ready/".verified-package").write_text(VLC_SHA256,encoding="ascii")
+        try:
+            ready.rename(root)
+        except OSError:
+            if not portable_ready(root):
+                raise
+    if not portable_ready(root):
+        raise RuntimeError("No se pudo comprobar el motor portátil instalado")
+    return root
+
+def install_with_window(parent_pid):
+    import tkinter as tk
+    from tkinter import ttk
+    from queue import Queue,Empty
+    window=tk.Tk()
+    window.title("Dr. Revelo · Preparando motor VLC")
+    window.geometry("480x190")
+    window.resizable(False,False)
+    tk.Label(window,text="Preparación automática del reproductor",font=("Segoe UI",14,"bold")).pack(pady=(16,8))
+    label=tk.StringVar(value="Conectando con VideoLAN…")
+    tk.Label(window,textvariable=label,wraplength=440).pack(pady=5)
+    bar=ttk.Progressbar(window,maximum=100,length=420)
+    bar.pack(pady=10)
+    tk.Label(window,text="Solo se descarga el motor. No se envían archivos clínicos.").pack()
+    events=Queue(maxsize=8)
+    cancel=threading.Event()
+    result={}
+    kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+    P,I=ctypes.c_void_p,ctypes.c_int
+    handle=bind(kernel,"OpenProcess",P,ctypes.c_uint,I,ctypes.c_uint)(0x00100000,0,parent_pid)
+    wait=bind(kernel,"WaitForSingleObject",ctypes.c_uint,P,ctypes.c_uint)
+    close_handle=bind(kernel,"CloseHandle",I,P)
+    if not handle:
+        window.destroy()
+        raise RuntimeError("El programa clínico ya no está abierto")
+    def progress(stage,done,total):
+        if cancel.is_set():
+            raise RuntimeError("Descarga cancelada")
+        try:events.put_nowait((stage,done,total))
+        except Exception:pass
+    def worker():
+        try:result["root"]=ensure_portable(progress)
+        except Exception as e:result["error"]=str(e) if isinstance(e,RuntimeError) else "No se pudo descargar o preparar el motor VLC"
+        finally:result["done"]=True
+    def stop():
+        cancel.set()
+        label.set("Cancelando de forma segura…")
+    window.protocol("WM_DELETE_WINDOW",stop)
+    thread=threading.Thread(target=worker,daemon=True)
+    thread.start()
+    def poll():
+        if wait(handle,0)!=0x102:
+            cancel.set()
+        try:
+            while True:
+                stage,done,total=events.get_nowait()
+                pct=int(100*done/max(total,1))
+                bar["value"]=pct
+                label.set(stage+" · "+str(pct)+"%")
+        except Empty:pass
+        if result.get("done"):
+            window.destroy()
+        else:window.after(150,poll)
+    poll()
+    try:window.mainloop()
+    finally:close_handle(handle)
+    if cancel.is_set():
+        raise RuntimeError("Preparación cancelada")
+    if "error" in result:
+        raise RuntimeError(result["error"])
+    return result["root"]
 
 def locate_vlc(roots=None):
     if roots is None:
@@ -36,21 +228,25 @@ def launch_verified(source):
     source = Path(source).resolve(strict=True)
     if not source.is_file() or source.suffix.lower() != ".mp4":
         raise RuntimeError("Original MP4 local inválido")
-    root = locate_vlc()
-    if root is None:
-        raise RuntimeError("VLC no está instalado. Instala VLC 3 de 64 bits desde videolan.org y vuelve a pulsar Reproducir con VLC.")
+    if os.name!="nt" or ctypes.sizeof(ctypes.c_void_p)!=8:
+        raise RuntimeError("El motor portátil requiere Windows y Python de 64 bits")
+    portable=portable_root()
+    root=portable if portable_ready(portable) else locate_vlc()
+    # No admin install, no network access until the user explicitly opens VLC.
     with _LOCK:
         if _CHILD is not None and _CHILD.poll() is None:
             raise RuntimeError("Cierra la ventana VLC anterior antes de abrir otro video.")
         env = dict(os.environ)
         # Restrict VLC to the installed local plugin directory.
-        env["VLC_PLUGIN_PATH"] = str(root/"plugins")
+        env.pop("VLC_PLUGIN_PATH",None)
+        if root is not None:
+            env["VLC_PLUGIN_PATH"]=str(root/"plugins")
         _CHILD = subprocess.Popen(
-            native_command(sys.executable, Path(__file__).resolve(), root, source, os.getpid()),
-            cwd=str(root), env=env, stdin=subprocess.DEVNULL,
+            native_command(sys.executable, Path(__file__).resolve(), root or "AUTO", source, os.getpid()),
+            cwd=str(Path(__file__).resolve().parent), env=env, stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             shell=False, creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-    return {"ok": True, "engine": "libvlc", "started": True}
+    return {"ok": True, "engine": "libvlc", "started": True, "installing":root is None}
 
 def bind(dll, name, result, *args):
     fn = getattr(dll,name)
@@ -215,6 +411,9 @@ def run_player(root, source, parent_pid):
 if __name__=="__main__":
     if os.name=="nt" and len(sys.argv)==4:
         try:
-            run_player(Path(sys.argv[1]),Path(sys.argv[2]),int(sys.argv[3]))
-        except Exception:
-            ctypes.windll.user32.MessageBoxW(None,"No se pudo abrir el reproductor nativo. Comprueba VLC de 64 bits y los componentes de Python.","Reproductor clínico",0x10)
+            root=install_with_window(int(sys.argv[3])) if sys.argv[1]=="AUTO" else Path(sys.argv[1])
+            os.environ["VLC_PLUGIN_PATH"]=str(root/"plugins")
+            run_player(root,Path(sys.argv[2]),int(sys.argv[3]))
+        except Exception as error:
+            message=str(error) if isinstance(error,RuntimeError) else "No se pudo abrir el reproductor nativo. Comprueba la conexión y los componentes de Python."
+            ctypes.windll.user32.MessageBoxW(None,message,"Reproductor clínico",0x10)

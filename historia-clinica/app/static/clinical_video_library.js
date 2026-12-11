@@ -16,7 +16,7 @@
   if(timeline&&!document.querySelector('link[data-clinical-video-timeline]')){
     const stylesheet=document.createElement('link');
     stylesheet.rel='stylesheet';
-    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99&study=1.4.123';
+    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99&study=1.4.124';
     stylesheet.dataset.clinicalVideoTimeline='1';
     document.head.append(stylesheet);
   }
@@ -165,8 +165,8 @@
       if(!stillActive())return;
       if(data.state!=='ready')throw Error(data.error||'La copia no se completó. Reintenta cuando Recepción esté disponible.');
       detail.textContent='Verificando integridad e iniciando '+(engine==='vlc'?'el motor VLC…':'Windows…');
-      await request(engine==='vlc'?'/open-vlc':'/open-windows','POST');
-      if(stillActive())detail.textContent=engine==='vlc'?'Motor VLC iniciado · original verificado, sin conversiones.':'Original verificado · abierto en el reproductor de Windows de esta PC.';
+      const opened=await request(engine==='vlc'?'/open-vlc':'/open-windows','POST');
+      if(stillActive())detail.textContent=engine==='vlc'?(opened.installing?'Preparando motor VLC automáticamente. Consulta la ventana de progreso.':'Motor VLC iniciado · original verificado, sin conversiones.'):'Original verificado · abierto en el reproductor de Windows de esta PC.';
     }catch(error){if(stillActive())detail.textContent=String(error.message||'No se pudo abrir el original');}
     finally{button.disabled=false;}
   }

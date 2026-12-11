@@ -111,3 +111,23 @@ assert 'def open_reception_playback_vlc' in source and 'Reproducir con VLC' in j
 assert 'libvlc_media_player_set_hwnd' in vlc_path.read_text(encoding="utf-8")
 assert '--avcodec-hw=none' in vlc_path.read_text(encoding="utf-8")
 assert vlc_path.read_bytes()==(root/"historia-clinica/app/clinical_vlc_player.py").read_bytes()
+
+import zipfile
+with tempfile.TemporaryDirectory() as directory:
+    folder=Path(directory);archive=folder/"synthetic.zip";stage=folder/"stage";stage.mkdir()
+    prefix="vlc-"+vlc.VLC_VERSION
+    with zipfile.ZipFile(archive,"w") as package:
+        for name in ("libvlc.dll","libvlccore.dll","plugins/example.dll"):
+            package.writestr(prefix+"/"+name,b"synthetic")
+    extracted=vlc.extract_portable(archive,stage,lambda *args:None)
+    assert vlc.locate_vlc([extracted])==extracted.resolve()
+    assert not vlc.portable_ready(extracted)
+    (extracted/".verified-package").write_text(vlc.VLC_SHA256,encoding="ascii")
+    assert vlc.portable_ready(extracted)
+    with zipfile.ZipFile(archive,"w") as package:package.writestr(prefix+"/../../escape.dll",b"bad")
+    try:vlc.extract_portable(archive,stage,lambda *args:None)
+    except RuntimeError:pass
+    else:raise AssertionError("ZIP traversal accepted")
+    assert not (folder/"escape.dll").exists()
+assert vlc.VLC_URL.startswith("https://download.videolan.org/") and len(vlc.VLC_SHA256)==64
+assert "Preparando motor VLC automáticamente" in js

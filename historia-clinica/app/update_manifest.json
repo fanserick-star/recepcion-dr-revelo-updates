@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.123",
-  "app_version": "1.4.123",
-  "runtime_version": "1.4.123",
+  "version": "1.4.124",
+  "app_version": "1.4.124",
+  "runtime_version": "1.4.124",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -100,8 +100,8 @@
     "clinical_vlc_player.py"
   ],
   "notes": {
-    "purpose": "Motor nativo LibVLC 3 para reproducir originales verificados desde LAN sin conversión ni nube.",
-    "previous_version": "1.4.122",
+    "purpose": "Motor VLC portátil 3.0.24 con descarga oficial bajo demanda, progreso, verificación SHA-256, extracción segura y reutilización local.",
+    "previous_version": "1.4.123",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,

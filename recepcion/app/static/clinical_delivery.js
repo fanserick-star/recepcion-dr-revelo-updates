@@ -331,8 +331,8 @@
       player.pause();vlc.disabled=true;
       resultNote.style.color='#22334a';resultNote.textContent='Verificando original e iniciando el motor VLC…';
       try{
-        await api(base+'/vlc?token='+encodeURIComponent(grant),{method:'POST'});
-        if(!closed)resultNote.textContent='Motor VLC iniciado en una ventana clínica nativa. El original se mantiene intacto.';
+        const result=await api(base+'/vlc?token='+encodeURIComponent(grant),{method:'POST'});
+        if(!closed)resultNote.textContent=result.installing?'Preparando motor VLC automáticamente. Consulta la ventana de progreso.':'Motor VLC iniciado en una ventana clínica nativa. El original se mantiene intacto.';
       }catch(error){if(!closed){resultNote.style.color='#b42318';resultNote.textContent=String(error.message||'No se pudo iniciar VLC');}}
       finally{if(!closed)vlc.disabled=false;}
     };

@@ -137,3 +137,5 @@ assert 'Abrir en Windows' in front and 'openVerifiedWindows' in front
 
 assert 'def open_video_vlc' in path.read_text(encoding="utf-8")
 assert 'Reproducir con VLC' in front and "'/open-vlc'" in front
+
+assert "Preparando motor VLC automáticamente" in front

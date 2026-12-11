@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia 1.4.123: motor nativo LibVLC, copia privada LAN verificada y controles propios. Requiere VLC 3 instalado."
+  "notes": "Historia 1.4.124: descarga automática de LibVLC portátil verificado, sin instalación manual."
 }
