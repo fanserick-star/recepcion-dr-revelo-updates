@@ -566,12 +566,12 @@
   async function changeMediaArchive(item,kind,action,pid){
     if(Number(state.pid)!==pid||state.saving_video||state.sending||state.benchmarking)return;
     const label=kind==='video'?'video':'imagen';
-    const message=action==='trash'?'¿Eliminar '+label+' de los archivos activos? Se moverá a la papelera y podrás restaurarlo. No se elimina el original del USB ni se revocan enlaces ya enviados.':'¿Restaurar '+label+' en los archivos del paciente?';
+    const message=action==='trash'?'¿Eliminar '+label+' de los archivos activos? Se moverá a la papelera y podrás restaurarlo. No se elimina el original del USB ni se revocan enlaces ya enviados.':action==='purge'?'¿Eliminar definitivamente este '+label+' de Recepción? No podrás restaurarlo desde la papelera. Se libera su registro para volver a importarlo. No se borran documentos médicos, respaldos externos ni enlaces enviados.':'¿Restaurar '+label+' en los archivos del paciente?';
     if(!window.confirm(state.name+' · '+label+' · '+clinicalDate(item.recorded_at)+'\n\n'+message)||Number(state.pid)!==pid)return;
     state.saving_video=true;
     try{
-      await api('/api/clinical-videos/patients/'+pid+'/media-archive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,id:String(item.id),action})});
-      if(Number(state.pid)===pid){state.saving_video=false;await load(pid,state.phone,state.name,true);notice(action==='trash'?'Archivo movido a la papelera.':'Archivo restaurado.','success');}
+      const result=await api('/api/clinical-videos/patients/'+pid+'/media-archive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,id:String(item.id),action,...(action==='purge'?{confirmation:'ELIMINAR DEFINITIVAMENTE'}:{})})});
+      if(Number(state.pid)===pid){state.saving_video=false;await load(pid,state.phone,state.name,true);notice(action==='trash'?'Archivo movido a la papelera.':action==='purge'?(result.cleanup_pending?'Registro eliminado; queda pendiente la limpieza física local. Puedes importar de nuevo.':'Archivo eliminado definitivamente de Recepción. Puedes volver a importarlo.'):'Archivo restaurado.',result.cleanup_pending?'error':'success');}
     }catch(e){notice(String(e.message||'No se pudo actualizar el archivo'),'error');}
     finally{state.saving_video=false;}
   }
@@ -689,7 +689,7 @@
     if(trashed.length){
       const bin=cell('details','','rp-clinical-tools');
       bin.append(cell('summary','Papelera de videos e imágenes ('+trashed.length+') · originales conservados'));
-      for(const item of trashed){const row=cell('div','','rp-clinical-row');row.append(cell('strong',item.kind==='video'?'Video':'Imagen'),cell('small',clinicalDate(item.recorded_at)+' · '+clinicalSize(item.size_bytes)));addButton(row,'Restaurar',()=>changeMediaArchive(item,item.kind,'restore',studyPid));bin.append(row);}
+      for(const item of trashed){const row=cell('div','','rp-clinical-row');row.append(cell('strong',item.kind==='video'?'Video':'Imagen'),cell('small',clinicalDate(item.recorded_at)+' · '+clinicalSize(item.size_bytes)));addButton(row,'Restaurar',()=>changeMediaArchive(item,item.kind,'restore',studyPid));const purge=addButton(row,'Eliminar definitivamente',()=>changeMediaArchive(item,item.kind,'purge',studyPid));purge.style.color='#b42318';bin.append(row);}
       panels.studies.append(bin);
     }
     if(studyChecks.length||imageChecks.length||docChecks.length){

@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.54",
-  "app_version": "5.0.54",
-  "runtime_version": "5.0.54",
+  "version": "5.0.55",
+  "app_version": "5.0.55",
+  "runtime_version": "5.0.55",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -245,8 +245,8 @@
     "clinical_study_delivery_plan.py"
   ],
   "notes": {
-    "purpose": "Importación local visible con progreso y verificación; papelera reversible solo para videos e imágenes.",
-    "previous_version": "5.0.53",
+    "purpose": "Eliminación definitiva individual de videos e imágenes desde papelera, con protección de ficha y reimportación sin duplicados.",
+    "previous_version": "5.0.54",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,

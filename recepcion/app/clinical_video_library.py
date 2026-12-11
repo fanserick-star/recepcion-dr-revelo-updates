@@ -706,9 +706,61 @@ def _trashed_media(clinical_id):
         return result
 
 
+def _purge_trashed_media(clinical_id,kind,media_id):
+    """Remove only one explicitly trashed, patient-owned local object.
+    Leave external backups, delivered links, source originals and medical documents untouched.
+    """
+    table="videos" if kind=="video" else "clinical_images"
+    moved=None
+    source=None
+    try:
+        with _db() as index:
+            index.execute("BEGIN IMMEDIATE")
+            row=index.execute(f"SELECT * FROM {table} WHERE id=? AND clinical_patient_id=?",(media_id,clinical_id)).fetchone()
+            if not row:
+                raise core.HTTPException(404,"Archivo no pertenece a esta ficha")
+            if not row["archived_at"]:
+                raise core.HTTPException(409,"Primero mueve el archivo a la papelera")
+            name=str(row["stored_name"])
+            pattern=r"[0-9a-f]{32}\.mp4" if kind=="video" else r"[0-9a-f]{32}\.(jpg|jpeg|png|bmp)"
+            if not re.fullmatch(pattern,name):
+                raise core.HTTPException(409,"Ruta del archivo inválida")
+            source=STORE/name
+            if source.is_symlink() or not source.resolve().is_relative_to(STORE.resolve()):
+                raise core.HTTPException(409,"Ruta del archivo inválida")
+            if source.exists():
+                if not source.is_file():
+                    raise core.HTTPException(409,"Ruta del archivo inválida")
+                target=STORE/(".purge-"+secrets.token_hex(16)+".part")
+                try:
+                    os.replace(source,target)
+                except OSError:
+                    raise core.HTTPException(409,"Cierra los reproductores y vuelve a intentar") from None
+                moved=target
+            if kind=="video":
+                index.execute("DELETE FROM clinical_study_videos WHERE clinical_patient_id=? AND video_id=?",(clinical_id,media_id))
+                if index.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='video_sources'").fetchone():
+                    index.execute("DELETE FROM video_sources WHERE video_id=?",(media_id,))
+            index.execute(f"DELETE FROM {table} WHERE id=? AND clinical_patient_id=? AND archived_at IS NOT NULL",(media_id,clinical_id))
+            index.commit()
+    except Exception:
+        if moved is not None and source is not None and moved.exists():
+            os.replace(moved,source)
+        raise
+    cleanup_pending=False
+    if moved is not None:
+        try:
+            moved.unlink(missing_ok=True)
+        except OSError:
+            cleanup_pending=True
+    return {"ok":True,"cleanup_pending":cleanup_pending}
+
+
 def _change_media_archive(clinical_id,kind,media_id,action):
-    if kind not in ("video","image") or action not in ("trash","restore") or not isinstance(media_id,str) or not re.fullmatch(r"[0-9a-f]{32}",media_id):
+    if kind not in ("video","image") or action not in ("trash","restore","purge") or not isinstance(media_id,str) or not re.fullmatch(r"[0-9a-f]{32}",media_id):
         raise core.HTTPException(400,"Acción o archivo inválido")
+    if action=="purge":
+        return _purge_trashed_media(clinical_id,kind,media_id)
     table="videos" if kind=="video" else "clinical_images"
     with _db() as index:
         index.execute("BEGIN IMMEDIATE")
@@ -732,6 +784,8 @@ def reception_media_archive(pid:int,payload:dict,request:Request,
     _patient(db,pid)
     clinical_id,_,conn=_linked_patient(pid)
     conn.close()
+    if payload.get("action")=="purge" and payload.get("confirmation")!="ELIMINAR DEFINITIVAMENTE":
+        raise core.HTTPException(400,"Confirma la eliminación definitiva")
     return _change_media_archive(clinical_id,payload.get("kind"),payload.get("id"),payload.get("action"))
 
 

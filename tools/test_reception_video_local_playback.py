@@ -77,3 +77,6 @@ assert "class _UsbImportStream" in source and "self.progress(total,self.size" in
 assert "beforeunload" in js and "importWithProgress" in js
 assert "def _change_media_archive" in source and "Papelera de videos e imágenes" in js
 assert "Eliminar video" in js and "Eliminar imagen" in js and "document-visibility" not in js
+
+assert 'Eliminar definitivamente' in js and 'def _purge_trashed_media' in source
+assert 'ELIMINAR DEFINITIVAMENTE' in js and 'ELIMINAR DEFINITIVAMENTE' in source
