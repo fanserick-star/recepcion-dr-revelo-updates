@@ -56,7 +56,7 @@ assert.match(home,/document\.addEventListener\('keydown',event=>/);
 assert.match(launcher,/web\.CoreWebView2\.Settings\.IsZoomControlEnabled = false;/);
 assert.match(launcher,/web\.ZoomFactor = 1\.0;/);
 assert.match(launcher,/web\.ZoomFactorChanged/);
-assert.match(launcher,/const string LauncherVersion = "1\.0\.14"/);
+assert.match(launcher,/const string LauncherVersion = "1\.0\.15"/);
 assert.equal((home.match(/api\('\/api\//g)||[]).length,1);
 new vm.Script(home);
 for(const k of ['patient_data_changes','database_schema_changes','history_logic_changes','tv_turn_logic_changes'])
