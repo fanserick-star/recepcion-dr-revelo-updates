@@ -261,32 +261,65 @@
     shade.setAttribute('role','dialog');shade.setAttribute('aria-modal','true');
     shade.setAttribute('aria-label','Reproductor de videocistoscopia');
     const panel=document.createElement('section');
-    panel.style.cssText='background:#fff;border-radius:14px;width:min(1000px,94vw);padding:15px;display:grid;gap:12px;box-sizing:border-box';
+    panel.style.cssText='background:#fff;border-radius:14px;width:min(1000px,94vw);max-height:94vh;overflow:auto;padding:15px;display:grid;gap:10px;box-sizing:border-box';
     const top=document.createElement('div');top.style.cssText='display:flex;justify-content:space-between;gap:12px;align-items:center';
     const title=cell('strong','Videocistoscopia · '+state.name);
     const close=cell('button','Cerrar');close.type='button';
     const player=document.createElement('video');player.controls=true;player.preload='auto';player.playsInline=true;
     player.style.cssText='width:100%;max-height:70vh;background:#111;border-radius:8px';
-    const hint=cell('small','Verificando ficha una sola vez para reproducción local…');
-    const perf=cell('small','');
+    const hint=cell('div','Verificando ficha una sola vez para reproducción local…');
+    hint.style.cssText='color:#22334a;font-size:14px;line-height:1.45;overflow-wrap:anywhere';
+    hint.setAttribute('role','status');
+    const perf=cell('small','');perf.style.color='#46586e';
+    const tools=cell('div');tools.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+    const resultNote=cell('div','');resultNote.style.cssText='color:#22334a;font-size:14px;line-height:1.45';resultNote.setAttribute('role','status');
+    const verify=cell('button','Comprobar archivo guardado');verify.type='button';verify.disabled=true;
+    const external=cell('button','Abrir en reproductor de Windows');external.type='button';external.disabled=true;
+    const retry=cell('button','Reintentar aquí');retry.type='button';retry.disabled=true;
+    tools.append(verify,external,retry);
     const base='/api/clinical-videos/patients/'+pid+'/play/'+id;
     let grant='';
+    async function localAction(action){
+      if(closed||Number(state.pid)!==pid||!grant)return;
+      verify.disabled=external.disabled=retry.disabled=true;
+      resultNote.style.color='#22334a';
+      resultNote.textContent='Comprobando la integridad del original en esta PC…';
+      try{
+        if(action==='windows')player.pause();
+        const data=await api(base+'/'+action+'?token='+encodeURIComponent(grant),{method:'POST'});
+        if(closed||Number(state.pid)!==pid)return;
+        resultNote.textContent=action==='windows'?'Windows recibió la solicitud para abrir el original.':'El archivo guardado coincide con la huella de importación ('+(Number(data.size_bytes)/1048576).toFixed(1)+' MiB). Si el visor falla, prueba el reproductor de Windows.';
+      }catch(e){
+        if(!closed){resultNote.style.color='#b42318';resultNote.textContent=String(e.message||'No se pudo comprobar el original');}
+      }finally{
+        if(!closed&&Number(state.pid)===pid)verify.disabled=external.disabled=retry.disabled=false;
+      }
+    }
+    verify.onclick=()=>localAction('verify');
+    external.onclick=()=>localAction('windows');
+    retry.onclick=()=>{if(!closed&&grant&&Number(state.pid)===pid){hint.style.color='#22334a';hint.textContent='Reintentando reproducción local…';player.load();player.play().catch(()=>{});}};
     const revoke=token=>{if(token)fetch(base+'/authorize?token='+encodeURIComponent(token),{method:'DELETE',keepalive:true}).catch(()=>{});};
     player.addEventListener('waiting',()=>{hint.textContent='Cargando segmento local…';});
-    player.addEventListener('playing',()=>{hint.textContent='Reproducción local del original · sin consultas repetidas a Neon.';});
+    player.addEventListener('playing',()=>{hint.style.color='#22334a';hint.textContent='Reproducción local del original · sin consultas repetidas a Neon.';});
     player.addEventListener('timeupdate',()=>{const q=player.getVideoPlaybackQuality?.();if(q&&q.totalVideoFrames>0)perf.textContent=player.videoWidth+' × '+player.videoHeight+' · fotogramas perdidos: '+q.droppedVideoFrames+' de '+q.totalVideoFrames;});
-    player.addEventListener('error',()=>{hint.textContent='No se pudo reproducir este archivo. Comprueba el códec, la conexión local o la disponibilidad del original.'});
+    player.addEventListener('error',()=>{
+      if(closed)return;
+      const errors={1:'Reproducción interrumpida',2:'Error de lectura local',3:'Error de decodificación del video',4:'Formato no admitido por el visor'};
+      hint.style.color='#b42318';
+      hint.textContent=(errors[player.error?.code]||'No se pudo reproducir este archivo')+'. Comprueba el archivo guardado o ábrelo en Windows. El original no se modifica.';
+    });
     let closed=false;
     const onKey=e=>{if(e.key==='Escape')dismiss()};
     function dismiss(){if(closed)return;closed=true;player.pause();player.removeAttribute('src');player.load();revoke(grant);grant='';shade.remove();document.removeEventListener('keydown',onKey);if(closeClinicalPreview===dismiss)closeClinicalPreview=null;}
     close.onclick=dismiss;shade.addEventListener('click',e=>{if(e.target===shade)dismiss()});
-    top.append(title,close);panel.append(top,player,hint,perf);shade.append(panel);document.body.append(shade);
+    top.append(title,close);panel.append(top,player,hint,perf,tools,resultNote);shade.append(panel);document.body.append(shade);
     document.addEventListener('keydown',onKey);closeClinicalPreview=dismiss;close.focus();
     api(base+'/authorize',{method:'POST'}).then(result=>{
       if(closed||state.pid!==pid){revoke(result.token);return;}
       if(!result.token)throw Error('No se pudo autorizar la reproducción');
       grant=result.token;hint.textContent='Video original local · pulsa reproducir.';
       player.src=base+'?token='+encodeURIComponent(grant);
+      verify.disabled=external.disabled=retry.disabled=false;
     }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
   let clinicalTab='usb',studyConfirmation=null;

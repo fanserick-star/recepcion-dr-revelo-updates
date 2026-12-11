@@ -692,13 +692,17 @@ class _UsbImportStream:
         self.source,self.size,self.mtime = source,size,mtime
 
     async def stream(self):
+        total = 0
         while True:
             piece = await _usb_asyncio.to_thread(self.source.read,CHUNK)
             if not piece:
                 break
+            total += len(piece)
+            if total > self.size:
+                raise core.HTTPException(409,"El archivo cambió durante la importación")
             yield piece
         info = os.fstat(self.source.fileno())
-        if info.st_size != self.size or info.st_mtime_ns != self.mtime:
+        if total != self.size or info.st_size != self.size or info.st_mtime_ns != self.mtime:
             raise core.HTTPException(409,"El archivo cambió durante la importación")
 
 
@@ -913,6 +917,43 @@ def _local_mp4_response(source,range_header):
                 remaining -= len(block)
                 yield block
     return StreamingResponse(chunks(),status_code=206,media_type="video/mp4",headers={**headers,"Content-Range":f"bytes {start}-{end}/{total}","Content-Length":str(count)})
+
+def _verified_playback_original(pid,video_id,token,request,user):
+    _require_reception_loopback(request)
+    if not re.fullmatch(r"[0-9a-f]{32}",video_id):
+        raise core.HTTPException(404,"Video no encontrado")
+    if not token:
+        raise core.HTTPException(403,"Abre nuevamente el video para autorizar esta acción")
+    clinical_id = _playback_patient(pid,video_id,token,request,user)
+    row = _row_by_id(video_id,clinical_id)
+    try:
+        source = _local_file(row)
+        with source.open("rb") as stream:
+            digest = hashlib.file_digest(stream,"sha256").hexdigest()
+    except OSError:
+        raise core.HTTPException(503,"El original local no está disponible o su tamaño cambió") from None
+    if not hmac.compare_digest(digest,str(row["sha256"])):
+        raise core.HTTPException(409,"El archivo local no coincide con la huella de importación. Conserva el USB y no borres el estudio.")
+    return source
+
+
+@app.post("/api/clinical-videos/patients/{pid}/play/{video_id}/verify")
+def verify_reception_playback(pid:int,video_id:str,request:Request,token:str,user=core.Depends(core.current_user)):
+    source = _verified_playback_original(pid,video_id,token,request,user)
+    return {"ok":True,"size_bytes":source.stat().st_size}
+
+
+@app.post("/api/clinical-videos/patients/{pid}/play/{video_id}/windows")
+def open_reception_playback_windows(pid:int,video_id:str,request:Request,token:str,user=core.Depends(core.current_user)):
+    source = _verified_playback_original(pid,video_id,token,request,user)
+    if os.name != "nt":
+        raise core.HTTPException(501,"El reproductor externo está disponible en Windows")
+    try:
+        os.startfile(str(source),"open")
+    except OSError:
+        raise core.HTTPException(503,"Windows no pudo abrir el MP4. Comprueba el reproductor predeterminado.") from None
+    return {"ok":True}
+
 
 @app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
 def reception_play_video(pid: int, video_id: str, request: Request,

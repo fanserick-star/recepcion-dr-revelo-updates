@@ -1,6 +1,8 @@
 """Synthetic-only playback grant, range, and patient isolation checks."""
 import ast
 import asyncio
+import hashlib
+import hmac
 import re
 import secrets
 import tempfile
@@ -14,11 +16,11 @@ from fastapi.responses import FileResponse, StreamingResponse, Response
 root=Path(__file__).resolve().parents[1]
 source=(root/"recepcion/app/clinical_video_library.py").read_text()
 js=(root/"recepcion/app/static/clinical_delivery.js").read_text()
-names={"_playback_identity","_playback_grant","_playback_patient","_local_mp4_response"}
+names={"_playback_identity","_playback_grant","_playback_patient","_local_mp4_response","_verified_playback_original"}
 tree=ast.parse(source)
 nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in names]
 assert len(nodes)==len(names)
-ns=dict(re=re,secrets=secrets,time=time,core=SimpleNamespace(HTTPException=HTTPException),_PLAYBACK_LOCK=threading.Lock(),_PLAYBACK_GRANTS={},_PLAYBACK_TTL=1200,FileResponse=FileResponse,StreamingResponse=StreamingResponse,Response=Response)
+ns=dict(re=re,secrets=secrets,time=time,hashlib=hashlib,hmac=hmac,core=SimpleNamespace(HTTPException=HTTPException),_PLAYBACK_LOCK=threading.Lock(),_PLAYBACK_GRANTS={},_PLAYBACK_TTL=1200,FileResponse=FileResponse,StreamingResponse=StreamingResponse,Response=Response)
 exec(compile(ast.Module(body=nodes,type_ignores=[]),"local_playback","exec"),ns)
 req=SimpleNamespace(cookies={"rp_session":"fake-session"})
 user=SimpleNamespace(id=1,username="synthetic")
@@ -44,6 +46,29 @@ with tempfile.TemporaryDirectory() as folder:
         assert asyncio.run(read(response))==expected
     assert ns["_local_mp4_response"](path,"bytes=99999-").status_code==416
     assert path.read_bytes()==payload
+    # Use a synthetic video ID and verify both authorization and byte integrity.
+    vid="a"*32
+    authorized=ns["_playback_grant"](1,vid,"patient-A",req,user)
+    row={"sha256":hashlib.sha256(payload).hexdigest()}
+    ns.update(_require_reception_loopback=lambda request:None,
+              _row_by_id=lambda video_id,clinical_id:row,
+              _local_file=lambda item:path)
+    verify=ns["_verified_playback_original"]
+    assert verify(1,vid,authorized,req,user)==path
+    for bad_pid,bad_token in [(2,authorized),(1,"")]:
+        try:verify(bad_pid,vid,bad_token,req,user)
+        except HTTPException as exc:assert exc.status_code==403
+        else:raise AssertionError("Unauthorized original access")
+    path.write_bytes(b"x"+payload[1:])
+    try:verify(1,vid,authorized,req,user)
+    except HTTPException as exc:assert exc.status_code==409
+    else:raise AssertionError("Modified original passed hash check")
+    assert path.read_bytes()==b"x"+payload[1:]
 assert "api(base+'/authorize',{method:'POST'})" in js
 assert "player.src=base+'?token='" in js
 print("LOCAL PLAYBACK GRANT RANGE PRIVACY OK")
+
+assert 'os.startfile(str(source),"open")' in source
+assert "Abrir en reproductor de Windows" in js
+assert "Comprobar archivo guardado" in js
+assert "total != self.size" in source
