@@ -1637,3 +1637,12 @@ button{border:1px solid transparent}.primary{background:linear-gradient(135deg,#
 .rp-study-confirm-dialog .rp-study-confirm-cancel{background:#fff;color:#33566b;border:1px solid #c5d8e2}
 .rp-study-confirm-dialog .rp-study-confirm-accept{background:#176781;color:#fff;border:1px solid #176781}
 .rp-study-confirm-dialog button:focus-visible{outline:3px solid #62a9c4;outline-offset:2px}
+
+/* Study delivery is a preview only until independent activation. */
+.rp-clinical-gallery .rp-gallery-study-head .rp-study-delivery-button{background:#16804b;color:#fff;border:1px solid #126d40;border-radius:9px;padding:9px 13px;font-weight:700;cursor:pointer}
+.rp-study-delivery-dialog{width:min(640px,94vw)}
+.rp-study-delivery-files{display:grid;gap:6px;margin:10px 0;max-height:230px;overflow:auto}
+.rp-study-delivery-file{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;border:1px solid #d9e6ee;border-radius:8px;padding:9px;background:#f8fbfd;font-size:13px}
+.rp-study-delivery-file small{color:#607889}
+.rp-study-delivery-pending{padding:11px;border-radius:8px;background:#fff5df;border:1px solid #e7cf93;color:#795519;font-weight:650;font-size:13px;margin:10px 0}
+.rp-study-confirm-dialog .rp-study-confirm-accept:disabled{opacity:.5;cursor:not-allowed}

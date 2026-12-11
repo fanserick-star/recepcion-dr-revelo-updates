@@ -1,0 +1,96 @@
+"""Study delivery preparation. Read-only until explicitly activated and validated.
+No upload, Meta call, ZIP or patient send is performed by preparation.
+"""
+from datetime import datetime
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import time
+from fastapi import Request
+
+from clinical_study_delivery_plan import TYPES
+MAX_FILE=2*1024**3
+MAX_FILES=125
+
+def install(app, delivery):
+    core=delivery.core
+
+    def inventory(pid,sid):
+        from clinical_video_library import _db,_local_file,_image_file
+        import clinical_study_index as studies
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}",sid):
+            raise core.HTTPException(400,"Estudio inválido")
+        documents,_,clinical_id=delivery._documents(pid,refresh=True)
+        catalog={(str(d["kind"]),str(d["id"])):d for d in documents}
+        with _db() as index:
+            study=index.execute("SELECT id,study_type,performed_at FROM clinical_studies WHERE id=? AND clinical_patient_id=?",(sid,clinical_id)).fetchone()
+            if not study:
+                raise core.HTTPException(404,"Estudio no pertenece a la ficha verificada")
+            videos=index.execute("""SELECT v.* FROM clinical_study_videos m
+                JOIN videos v ON v.id=m.video_id AND v.clinical_patient_id=m.clinical_patient_id
+                WHERE m.study_id=? AND m.clinical_patient_id=? AND v.archived_at IS NULL
+                ORDER BY v.recorded_at,v.id""",(sid,clinical_id)).fetchall()
+            images=index.execute("""SELECT * FROM clinical_images WHERE study_id=? AND clinical_patient_id=?
+                ORDER BY recorded_at,id""",(sid,clinical_id)).fetchall()
+            refs=index.execute("""SELECT kind,document_id FROM clinical_study_documents
+                WHERE study_id=? AND clinical_patient_id=? ORDER BY kind,document_id""",(sid,clinical_id)).fetchall()
+        files=[]; problems=[]
+        for row in videos:
+            try:
+                f=_local_file(row)
+                files.append({"kind":"video","id":str(row["id"]),"size":f.stat().st_size,"label":"Video original"})
+            except OSError:
+                problems.append("Falta un video original en Recepción")
+        for row in images:
+            try:
+                f,mime=_image_file(row)
+                kind={".jpg":"jpg",".jpeg":"jpg",".png":"png",".bmp":"bmp"}[f.suffix.lower()]
+                files.append({"kind":kind,"id":str(row["id"]),"size":f.stat().st_size,"label":"Fotografía clínica"})
+            except (OSError,KeyError):
+                problems.append("Falta una fotografía original en Recepción")
+        for kind,did in refs:
+            d=catalog.get((kind,did))
+            if not d:
+                problems.append("Un documento vinculado ya no está disponible en la ficha")
+                continue
+            if kind not in TYPES:
+                problems.append("Hay un tipo de documento aún no admitido en el portal")
+                continue
+            files.append({"kind":kind,"id":did,"size":None,"label":str(d.get("label") or kind)[:100]})
+        total=sum(f["size"] or 0 for f in files)
+        images_bytes=sum(f["size"] or 0 for f in files if f["kind"] in ("jpg","png","bmp"))
+        # ZIP del estudio + ZIP de fotos: conservatively count duplicated bytes.
+        known_minimum=2*total+images_bytes
+        if len(files)+1+bool(images)>MAX_FILES or any((f["size"] or 0)>MAX_FILE for f in files) or total>=MAX_FILE:
+            problems.append("El estudio completo excede el tamaño o cantidad admitidos por el portal")
+        if not files:
+            problems.append("No hay archivos disponibles para entregar")
+        return {"study_id":sid,"title":studies.STUDY_TYPES[study["study_type"]],
+                "performed_at":study["performed_at"],"files":files,
+                "known_bytes":total,"minimum_with_zips":known_minimum,
+                "pdf_sizes_pending":sum(f["size"] is None for f in files),
+                "problems":problems}
+
+    @app.get("/api/clinical-delivery/patients/{pid}/study/{sid}/prepare")
+    def prepare_study(pid:int,sid:str,request:Request,db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+        from clinical_video_library import _require_reception_loopback
+        _require_reception_loopback(request)
+        patient=delivery._patient(db,pid)
+        data=inventory(pid,sid)
+        data["phone"]=delivery._phone(patient)
+        data["name"]=" ".join(str(patient.nombre or "").split())
+        # Never claim approval from the existing individual-template switches.
+        data["ready"]=False
+        data["template"]="entrega_estudio_clinico"
+        data["language"]="es_EC"
+        data["activation_status"]="pending_meta_and_live_validation"
+        data["r2_budget_bytes"]=delivery._R2_TOTAL_BUDGET
+        data["r2_video_budget_bytes"]=delivery._R2_VIDEO_BUDGET
+        return {"ok":True,**data}
+
+    @app.post("/api/clinical-delivery/patients/{pid}/study/{sid}/send")
+    def blocked_study_send(pid:int,sid:str,request:Request,user=core.Depends(core.current_user)):
+        # Independent, fail-closed boundary: the private portal / dispatch must
+        # be integrated and validated after exact template approval.
+        raise core.HTTPException(503,"Entrega conjunta bloqueada hasta aprobación y validación de Meta")

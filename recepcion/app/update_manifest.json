@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.51",
-  "app_version": "5.0.51",
-  "runtime_version": "5.0.51",
+  "version": "5.0.52",
+  "app_version": "5.0.52",
+  "runtime_version": "5.0.52",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -118,7 +118,9 @@
     "static/reception_new_attention_507.css",
     "static/reception_new_attention_507.js",
     "dr-revelo-tv.apk",
-    "clinical_study_index.py"
+    "clinical_study_index.py",
+    "clinical_study_delivery.py",
+    "clinical_study_delivery_plan.py"
   ],
   "installation_prerequisites": [],
   "copy": [
@@ -238,11 +240,13 @@
     "static/reception_new_attention_507.css",
     "static/reception_new_attention_507.js",
     "dr-revelo-tv.apk",
-    "clinical_study_index.py"
+    "clinical_study_index.py",
+    "clinical_study_delivery.py",
+    "clinical_study_delivery_plan.py"
   ],
   "notes": {
-    "purpose": "Confirmación visual nativa para crear o ampliar estudios clínicos, con resumen y selección inmutable.",
-    "previous_version": "5.0.50",
+    "purpose": "Preparación visual de entrega conjunta con inventario verificado y envío bloqueado hasta aprobación e integración segura.",
+    "previous_version": "5.0.51",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -917,7 +921,8 @@
     "clinical_gallery": true,
     "clinical_gallery_thumbnail_regression": true,
     "clinical_study_documents": true,
-    "clinical_study_documents_lan": true
+    "clinical_study_documents_lan": true,
+    "clinical_study_delivery_prepare": true
   },
   "channel": "launcher-v1-stable"
 }

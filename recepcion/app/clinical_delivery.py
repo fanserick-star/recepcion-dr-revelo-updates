@@ -2306,3 +2306,9 @@ async def delivery_send_video(pid:int,request:Request,confirmed_phone:str,
         if tmp:
             try:os.unlink(tmp)
             except OSError:pass
+
+
+# Read-only preparation of complete studies. Individual send routes unchanged.
+import sys as _clinical_study_sys
+import clinical_study_delivery
+clinical_study_delivery.install(app,_clinical_study_sys.modules[__name__])
