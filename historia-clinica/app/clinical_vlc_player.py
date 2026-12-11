@@ -219,6 +219,41 @@ def locate_vlc(roots=None):
             return root
     return None
 
+
+# Single-use capability. The original path is not sent to the web interface.
+_INLINE_LOCK=threading.Lock()
+_INLINE_TICKETS={}
+
+def inline_ticket(source):
+    import secrets
+    import time
+    root=portable_root()
+    engine=root if portable_ready(root) else locate_vlc()
+    if engine is None:
+        return {"ok":True,"available":False}
+    source=Path(source).resolve(strict=True)
+    if source.suffix.lower()!=".mp4" or not source.is_file():
+        raise RuntimeError("Original local no disponible")
+    token=secrets.token_hex(32)
+    with _INLINE_LOCK:
+        now=time.monotonic()
+        for key,value in list(_INLINE_TICKETS.items()):
+            if value[0]<now:_INLINE_TICKETS.pop(key,None)
+        while len(_INLINE_TICKETS)>=16:_INLINE_TICKETS.pop(next(iter(_INLINE_TICKETS)))
+        _INLINE_TICKETS[token]=(now+30,str(source),str(engine))
+    return {"ok":True,"available":True,"ticket":token}
+
+def consume_inline_ticket(token):
+    import time
+    import re
+    if not re.fullmatch(r"[0-9a-f]{64}",token or ""):
+        raise RuntimeError("Autorización inválida")
+    with _INLINE_LOCK:
+        value=_INLINE_TICKETS.pop(token,None)
+    if not value or value[0]<time.monotonic():
+        raise RuntimeError("Autorización vencida")
+    return {"path":value[1],"engine":value[2]}
+
 def native_command(python, script, root, source, parent_pid):
     return [str(python), str(script), str(root), str(source), str(parent_pid)]
 

@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia 1.4.124: descarga automática de LibVLC portátil verificado, sin instalación manual."
+  "notes": "Historia 1.4.125: visor LibVLC en galería y estudio, con launcher compatible."
 }

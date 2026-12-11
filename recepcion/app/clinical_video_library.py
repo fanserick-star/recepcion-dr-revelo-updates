@@ -1229,6 +1229,22 @@ def open_reception_playback_vlc(pid:int,video_id:str,request:Request,token:str,u
         raise core.HTTPException(503,message) from None
 
 
+@app.post("/api/clinical-videos/patients/{pid}/play/{video_id}/inline-vlc")
+def authorize_inline_vlc(pid:int,video_id:str,request:Request,token:str,user=core.Depends(core.current_user)):
+    source=_verified_playback_original(pid,video_id,token,request,user)
+    from clinical_vlc_player import inline_ticket
+    try:return inline_ticket(source)
+    except (OSError,RuntimeError):raise core.HTTPException(503,"Motor VLC local no disponible") from None
+
+@app.post("/api/clinical-vlc/consume/{ticket}")
+def consume_reception_vlc(ticket:str,request:Request):
+    _require_reception_loopback(request)
+    if request.headers.get("origin") or request.headers.get("sec-fetch-site"):
+        raise core.HTTPException(403,"Solo launcher nativo")
+    from clinical_vlc_player import consume_inline_ticket
+    try:return consume_inline_ticket(ticket)
+    except RuntimeError:raise core.HTTPException(403,"Autorización vencida") from None
+
 @app.get("/api/clinical-videos/patients/{pid}/play/{video_id}")
 def reception_play_video(pid: int, video_id: str, request: Request,
                          token: str = "", user=core.Depends(core.current_user)):

@@ -352,6 +352,22 @@ def install(app, root, url_for, fetch, local_only, existing_patient):
         guard(request, patient_id, video_id)
         return cache.open_vlc(patient_id,video_id)
 
+    @app.post("/api/clinical-videos/patient/{patient_id}/inline-vlc/{video_id}")
+    def authorize_inline_vlc(patient_id:str,video_id:str,request:Request):
+        guard(request,patient_id,video_id)
+        from clinical_vlc_player import inline_ticket
+        try:return inline_ticket(cache.verified_native_path(patient_id,video_id))
+        except (OSError,RuntimeError):raise HTTPException(503,"Motor VLC local no disponible") from None
+
+    @app.post("/api/clinical-vlc/consume/{ticket}")
+    def consume_historia_vlc(ticket:str,request:Request):
+        local_only(request)
+        if request.headers.get("origin") or request.headers.get("sec-fetch-site"):
+            raise HTTPException(403,"Solo launcher nativo")
+        from clinical_vlc_player import consume_inline_ticket
+        try:return consume_inline_ticket(ticket)
+        except RuntimeError:raise HTTPException(403,"Autorización vencida") from None
+
     @app.get("/api/clinical-videos/diagnostic")
     def clinical_wifi_diagnostic(request: Request):
         local_only(request)

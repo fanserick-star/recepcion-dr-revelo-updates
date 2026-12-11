@@ -120,7 +120,7 @@ internal static class ShortcutRepair
 
 internal sealed class LauncherForm : Form
 {
-    const string LauncherVersion = "1.0.9";
+    const string LauncherVersion = "1.0.10";
     const string ChannelUrl = "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/main/historia-clinica/launcher-v1/app-channel.json";
     const string LauncherChannelUrl = "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/main/historia-clinica/launcher-v1/launcher-channel.json";
     const int Port = 8787;
@@ -1708,6 +1708,7 @@ internal sealed class HistoriaForm : Form
     readonly bool silentPrint;
     readonly string printerName;
     readonly WebView2 web = new();
+    ClinicalVlcSurface? clinicalVlc;
     CoreWebView2Environment? environment;
 
     public HistoriaForm(string rootPath, string targetUrl, bool childWindow = false, bool silentPrint = false, string printerName = "")
@@ -1884,6 +1885,7 @@ internal sealed class HistoriaForm : Form
                 catch { }
             };
 
+            if (!silentPrint) { clinicalVlc = new ClinicalVlcSurface(this,web,url); await clinicalVlc.EnableAsync(); }
             web.Source = new Uri(url);
             return true;
         }
@@ -1897,6 +1899,7 @@ internal sealed class HistoriaForm : Form
     {
         if (disposing)
         {
+            try { clinicalVlc?.Dispose(); } catch { }
             try { web.Dispose(); } catch { }
         }
         base.Dispose(disposing);

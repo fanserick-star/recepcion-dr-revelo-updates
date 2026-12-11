@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.58: descarga automática de LibVLC portátil verificado, sin instalación manual."
+  "notes": "Recepción 5.0.59: visor LibVLC en la ventana principal, con launcher compatible."
 }

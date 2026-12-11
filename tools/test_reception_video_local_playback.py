@@ -131,3 +131,22 @@ with tempfile.TemporaryDirectory() as directory:
     assert not (folder/"escape.dll").exists()
 assert vlc.VLC_URL.startswith("https://download.videolan.org/") and len(vlc.VLC_SHA256)==64
 assert "Preparando motor VLC automáticamente" in js
+
+# Inline handoff: opaque, expiring, single-use local capability.
+with tempfile.TemporaryDirectory() as directory:
+    from pathlib import Path
+    root=Path(directory)
+    original=root/"test.mp4"
+    original.write_bytes(b"synthetic")
+    old_root,old_ready=vlc.portable_root,vlc.portable_ready
+    vlc.portable_root=lambda:root
+    vlc.portable_ready=lambda p:True
+    try:
+        handoff=vlc.inline_ticket(original)
+        assert handoff["available"] and "path" not in handoff
+        assert vlc.consume_inline_ticket(handoff["ticket"])["path"]==str(original.resolve())
+        try:vlc.consume_inline_ticket(handoff["ticket"])
+        except RuntimeError:pass
+        else:raise AssertionError("Inline ticket replay accepted")
+    finally:vlc.portable_root,vlc.portable_ready=old_root,old_ready
+assert "clinical-vlc-inline" in js and "inline_ticket" in source

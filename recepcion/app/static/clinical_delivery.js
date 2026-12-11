@@ -253,6 +253,45 @@
     return window.confirm(['sent','delivered','read'].includes(old?.status)?'Este archivo ya fue enviado. ¿Deseas iniciar otro envío manual?':
       'Verifica el estado en WhatsApp antes de repetir. ¿Continuar?');
   }
+
+  // The native video surface is leased only while the exact player is visible.
+  function inlineVlc(player,ticket,stillActive,onStatus){
+    if(!window.__clinicalVlcInline||!window.chrome?.webview||!ticket)return null;
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+    const bridge=window.chrome.webview;
+    let stopped=false,timer=0;
+    const prior=player.style.cssText;
+    player.pause();player.style.aspectRatio='16 / 9';player.style.width='100%';
+    if(player.getBoundingClientRect().height<100)player.style.minHeight='240px';
+    const send=(action)=>{
+      const r=player.getBoundingClientRect();
+      bridge.postMessage({type:'clinical-vlc-inline',id,action,ticket:action==='open'?ticket:undefined,
+        rect:{x:r.left,y:r.top,w:r.width,h:r.height,scale:window.devicePixelRatio||1}});
+    };
+    function stop(){
+      if(stopped)return;stopped=true;clearTimeout(timer);
+      bridge.removeEventListener('message',receive);window.removeEventListener('pagehide',stop);
+      send('close');player.style.cssText=prior;
+    }
+    function receive(event){
+      const x=event.data;
+      if(x?.type!=='clinical-vlc-inline-status'||x.id!==id)return;
+      if(x.status==='error'||x.status==='closed')stop();
+      onStatus(x.status);
+    }
+    function tick(){
+      if(stopped)return;
+      if(!player.isConnected||!stillActive()||document.hidden){stop();return;}
+      // Do not leave clinical imagery above a different document or dialog.
+      const r=player.getBoundingClientRect();
+      const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+      if(!hit||!(hit===player||player.contains(hit))){stop();return;}
+      send('layout');timer=setTimeout(tick,250);
+    }
+    bridge.addEventListener('message',receive);window.addEventListener('pagehide',stop,{once:true});
+    send('open');timer=setTimeout(tick,250);return stop;
+  }
+
   function openOriginalVideo(pid,id){
     if(Number(state.pid)!==pid||!/^[0-9a-f]{32}$/.test(id))return;
     if(closeClinicalPreview)closeClinicalPreview();
@@ -282,9 +321,26 @@
     vlc.style.cssText='font-weight:700;background:#145da0;color:white';
     tools.append(vlc,verify,external,retry,compat);
     const base='/api/clinical-videos/patients/'+pid+'/play/'+id;
-    let grant='',compatMode='',compatBusy=false,attemptedRemux=false;
+    let grant='',compatMode='',compatBusy=false,attemptedRemux=false,stopInline=null,inlineEpoch=0;
+    async function tryInline(){
+      if(!window.__clinicalVlcInline||closed||!grant)return false;
+      const generation=++inlineEpoch;
+      try{
+        const answer=await api(base+'/inline-vlc?token='+encodeURIComponent(grant),{method:'POST'});
+        if(closed||generation!==inlineEpoch||Number(state.pid)!==pid)return true;
+        if(!answer.available)return false;
+        if(stopInline)stopInline();
+        stopInline=inlineVlc(player,answer.ticket,()=>!closed&&Number(state.pid)===pid,status=>{
+          if(status==='playing'){hint.textContent='Motor VLC integrado · original verificado';}
+          else{stopInline=null;hint.textContent='Visor VLC cerrado o no disponible. Puedes usar VLC o Windows.';}
+        });
+        return !!stopInline;
+      }catch(e){return false;}
+    }
+    function closeInline(){inlineEpoch++;if(stopInline){stopInline();stopInline=null;}}
     async function compatible(){
       if(closed||!grant||compatBusy||Number(state.pid)!==pid)return;
+      closeInline();
       const mode=attemptedRemux?'software':'remux';
       if(mode==='software'&&!window.confirm('Preparar una copia temporal H.264 para visualización compatible? Se recodifica solo la copia; el original clínico y el archivo que se envía al paciente no cambian.'))return;
       compatBusy=true;compat.disabled=true;verify.disabled=external.disabled=retry.disabled=true;
@@ -314,7 +370,7 @@
       resultNote.style.color='#22334a';
       resultNote.textContent='Comprobando la integridad del original en esta PC…';
       try{
-        if(action==='windows')player.pause();
+        if(action==='windows'){closeInline();player.pause();}
         const data=await api(base+'/'+action+'?token='+encodeURIComponent(grant),{method:'POST'});
         if(closed||Number(state.pid)!==pid)return;
         resultNote.textContent=action==='windows'?'Windows recibió la solicitud para abrir el original.':'El archivo guardado coincide con la huella de importación ('+(Number(data.size_bytes)/1048576).toFixed(1)+' MiB). Si el visor falla, prueba el reproductor de Windows.';
@@ -328,15 +384,17 @@
     external.onclick=()=>localAction('windows');
     vlc.onclick=async()=>{
       if(closed||!grant||compatBusy||Number(state.pid)!==pid||vlc.disabled)return;
-      player.pause();vlc.disabled=true;
+      closeInline();player.pause();vlc.disabled=true;
       resultNote.style.color='#22334a';resultNote.textContent='Verificando original e iniciando el motor VLC…';
       try{
+        if(await tryInline())return;
+        if(closed)return;
         const result=await api(base+'/vlc?token='+encodeURIComponent(grant),{method:'POST'});
         if(!closed)resultNote.textContent=result.installing?'Preparando motor VLC automáticamente. Consulta la ventana de progreso.':'Motor VLC iniciado en una ventana clínica nativa. El original se mantiene intacto.';
       }catch(error){if(!closed){resultNote.style.color='#b42318';resultNote.textContent=String(error.message||'No se pudo iniciar VLC');}}
       finally{if(!closed)vlc.disabled=false;}
     };
-    retry.onclick=()=>{if(!closed&&grant&&Number(state.pid)===pid){hint.style.color='#22334a';hint.textContent='Reintentando reproducción local…';player.load();player.play().catch(()=>{});}};
+    retry.onclick=()=>{closeInline();if(!closed&&grant&&Number(state.pid)===pid){hint.style.color='#22334a';hint.textContent='Reintentando reproducción local…';player.load();player.play().catch(()=>{});}};
     const revoke=token=>{if(token)fetch(base+'/authorize?token='+encodeURIComponent(token),{method:'DELETE',keepalive:true}).catch(()=>{});};
     player.addEventListener('waiting',()=>{hint.textContent='Cargando segmento local…';});
     player.addEventListener('playing',()=>{hint.style.color='#22334a';hint.textContent=compatMode==='software'?'Vista temporal H.264 recodificada · original clínico intacto.':compatMode==='remux'?'Reproducción compatible sin recomprimir · original intacto.':'Reproducción local del original · sin consultas repetidas a Neon.';});
@@ -351,7 +409,7 @@
     });
     let closed=false;
     const onKey=e=>{if(e.key==='Escape')dismiss()};
-    function dismiss(){if(closed)return;closed=true;player.pause();player.removeAttribute('src');player.load();revoke(grant);grant='';shade.remove();document.removeEventListener('keydown',onKey);if(closeClinicalPreview===dismiss)closeClinicalPreview=null;}
+    function dismiss(){if(closed)return;closed=true;closeInline();player.pause();player.removeAttribute('src');player.load();revoke(grant);grant='';shade.remove();document.removeEventListener('keydown',onKey);if(closeClinicalPreview===dismiss)closeClinicalPreview=null;}
     close.onclick=dismiss;shade.addEventListener('click',e=>{if(e.target===shade)dismiss()});
     top.append(title,close);panel.append(top,player,hint,perf,tools,resultNote);shade.append(panel);document.body.append(shade);
     document.addEventListener('keydown',onKey);closeClinicalPreview=dismiss;close.focus();
@@ -361,6 +419,7 @@
       grant=result.token;hint.textContent='Video original local · pulsa reproducir.';
       player.src=base+'?token='+encodeURIComponent(grant);
       verify.disabled=external.disabled=retry.disabled=compat.disabled=vlc.disabled=false;
+      tryInline().then(started=>{if(!started&&!closed)hint.textContent='Original local · pulsa reproducir o Reproducir con VLC.';});
     }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
   let clinicalTab='usb',studyConfirmation=null;

@@ -65,7 +65,7 @@ internal static class Program
 
 internal sealed class LauncherForm : Form
 {
-    const string LauncherVersion = "1.0.14";
+    const string LauncherVersion = "1.0.15";
     const string ChannelUrl = "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/main/launcher-v1/app-channel.json";
     const string LauncherChannelUrl = "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/main/launcher-v1/launcher-channel.json";
     const int Port = 8000;
@@ -1312,6 +1312,7 @@ internal sealed class ReceptionForm : Form
     readonly string root;
     readonly string url;
     readonly WebView2 web = new();
+    ClinicalVlcSurface? clinicalVlc;
 
     public ReceptionForm(string rootPath, string targetUrl)
     {
@@ -1374,6 +1375,7 @@ internal sealed class ReceptionForm : Form
                 catch { }
             };
 
+            { clinicalVlc = new ClinicalVlcSurface(this,web,url); await clinicalVlc.EnableAsync(); }
             web.Source = new Uri(url);
             return true;
         }
@@ -1387,6 +1389,7 @@ internal sealed class ReceptionForm : Form
     {
         if (disposing)
         {
+            try { clinicalVlc?.Dispose(); } catch { }
             try { web.Dispose(); } catch { }
         }
         base.Dispose(disposing);

@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.58",
-  "app_version": "5.0.58",
-  "runtime_version": "5.0.58",
+  "version": "5.0.59",
+  "app_version": "5.0.59",
+  "runtime_version": "5.0.59",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -246,8 +246,8 @@
     "clinical_vlc_player.py"
   ],
   "notes": {
-    "purpose": "Motor VLC portátil 3.0.24 con descarga oficial bajo demanda, progreso, verificación SHA-256, extracción segura y reutilización local.",
-    "previous_version": "5.0.57",
+    "purpose": "Visor VLC integrado en la superficie original del launcher, con autorización temporal local y fallback previo.",
+    "previous_version": "5.0.58",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
