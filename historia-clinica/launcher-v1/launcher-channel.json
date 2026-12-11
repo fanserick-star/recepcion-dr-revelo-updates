@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "product": "historia-launcher-dr-revelo",
-  "latestVersion": "1.0.11",
+  "latestVersion": "1.0.12",
   "mandatory": true,
-  "notes": "Launcher Historia 1.0.11: VLC integrado con reproducción progresiva por LAN, búfer y copia completa opcional; mantiene impresión nativa.",
-  "installerUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.11/INSTALAR_LAUNCHER_HISTORIA_CLINICA_DR_REVELO_V1_0_11.exe",
-  "installerSha256": "1ce709cb79babffaf6ab2b7aa3305a11d0bbb6bea31337066eb70448f6566f72",
-  "updaterUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.11/HistoriaLauncherUpdater.exe",
-  "updaterSha256": "b01f1592b672a1a1832e0dbb688ecaeeaea9cbba0b45540abe8fbfa740b7ba41"
+  "notes": "Launcher Historia 1.0.12: controles VLC claros y legibles, conserva reproducción progresiva por LAN e impresión nativa.",
+  "installerUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.12/INSTALAR_LAUNCHER_HISTORIA_CLINICA_DR_REVELO_V1_0_12.exe",
+  "installerSha256": "05cd40af25b0119e9bbdeb9cb47379bfb4327c2c2af70289296a67f41c79b3dc",
+  "updaterUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/historia-launcher-v1.0.12/HistoriaLauncherUpdater.exe",
+  "updaterSha256": "f4e4f8956ee1548914e933bcf321ab169662db8e1c4e46490c0f4b625ff14f66"
 }
