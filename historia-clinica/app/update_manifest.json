@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.125",
-  "app_version": "1.4.125",
-  "runtime_version": "1.4.125",
+  "version": "1.4.126",
+  "app_version": "1.4.126",
+  "runtime_version": "1.4.126",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -100,8 +100,8 @@
     "clinical_vlc_player.py"
   ],
   "notes": {
-    "purpose": "Visor VLC integrado en la superficie original del launcher, con autorización temporal local y fallback previo.",
-    "previous_version": "1.4.124",
+    "purpose": "Visor VLC estable en Historia: superficie DOM independiente, suspensión de controles HTML5 y cierre seguro al cambiar de archivo.",
+    "previous_version": "1.4.125",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,

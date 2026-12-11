@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia 1.4.125: visor LibVLC en galería y estudio, con launcher compatible."
+  "notes": "Historia 1.4.126: evita cierre prematuro del VLC integrado por superposición de controles HTML5."
 }

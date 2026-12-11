@@ -73,6 +73,7 @@ jobs:
           python tools/test_historia_wait_turn_contrast_1469.py
           python tools/test_clinical_video_private_lan_1431_4869.py
           node --check historia-clinica/app/static/clinical_video_library.js
+          node tools/test_historia_inline_vlc_14126.mjs
           python tools/test_historia_certificate_type_reconcile_1425.py
           node --check recepcion/app/static/clinical_delivery.js
           python -m py_compile recepcion/app/clinical_delivery.py historia-clinica/app/lan_bridge.py

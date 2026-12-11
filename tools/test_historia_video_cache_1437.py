@@ -139,3 +139,10 @@ assert 'def open_video_vlc' in path.read_text(encoding="utf-8")
 assert 'Reproducir con VLC' in front and "'/open-vlc'" in front
 
 assert "Preparando motor VLC automáticamente" in front
+
+assert "anchor.dataset.clinicalVlcSurface" in front
+assert "player.style.display='none'" in front
+assert "player._inlineActive" in front
+assert "anchor.getBoundingClientRect()" in front
+assert "++misses>=4" in front
+assert "owner&&!owner.open" in front
