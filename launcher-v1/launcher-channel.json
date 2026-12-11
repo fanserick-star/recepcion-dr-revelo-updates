@@ -1,11 +1,11 @@
 {
   "schema": 2,
   "product": "recepcion-launcher-dr-revelo",
-  "latestVersion": "1.0.14",
+  "latestVersion": "1.0.15",
   "mandatory": true,
-  "notes": "Launcher Recepción 1.0.14: solo descarga archivos nuevos o con SHA-256 diferente; preprueba completa, respaldo selectivo y rollback verificado.",
-  "installerUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/launcher-v1.0.14/INSTALAR_LAUNCHER_RECEPCION_DR_REVELO_V1_0_14.exe",
-  "installerSha256": "d57700a36a99d14d4cbbb7b73d83e9c8e8cd39cbf4c2347bccb6057d6dd42a2d",
-  "updaterUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/launcher-v1.0.14/LauncherUpdater.exe",
-  "updaterSha256": "a131af33d716d2d918a4c903a457bb15be35cabfb2e8907548dac60fe080705e"
+  "notes": "Launcher Recepción 1.0.15: solo descarga archivos nuevos o con SHA-256 diferente; preprueba completa, respaldo selectivo y rollback verificado.",
+  "installerUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/launcher-v1.0.15/INSTALAR_LAUNCHER_RECEPCION_DR_REVELO_V1_0_15.exe",
+  "installerSha256": "cd3d3b1ab8b2ad0e5885007a9ea8e757320daa0ab1693aeece6e27c9d1f66f00",
+  "updaterUrl": "https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/launcher-v1.0.15/LauncherUpdater.exe",
+  "updaterSha256": "0ee64e78fe7698337c8cdce9e2c2ef940ba4b11c7612165b9e6c707a3d7cf400"
 }
