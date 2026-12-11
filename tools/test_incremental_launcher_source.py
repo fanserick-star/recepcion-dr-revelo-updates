@@ -9,7 +9,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = [
     ("Recepción", ROOT / "launcher-v1/RecepcionLauncher/Program.cs", "1.0.15"),
-    ("Historia", ROOT / "historia-clinica/launcher-v1/HistoriaLauncher/Program.cs", "1.0.11"),
+    ("Historia", ROOT / "historia-clinica/launcher-v1/HistoriaLauncher/Program.cs", "1.0.12"),
 ]
 
 for product, path, expected in SOURCES:
@@ -59,7 +59,7 @@ for product, path, expected in SOURCES:
 
 reception_workflow = (ROOT / ".github/workflows/build-reception-launcher-v1.yml").read_text(encoding="utf-8")
 historia_workflow = (ROOT / ".github/workflows/build-historia-launcher-v1.yml").read_text(encoding="utf-8")
-for text, name, version in [(reception_workflow, "Recepción", "1.0.15"), (historia_workflow, "Historia", "1.0.11")]:
+for text, name, version in [(reception_workflow, "Recepción", "1.0.15"), (historia_workflow, "Historia", "1.0.12")]:
     assert "if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'" in text
     assert "if: github.event_name == 'pull_request'" in text
     assert "dotnet build" in text
@@ -78,3 +78,7 @@ assert ':network-caching=1500' in stream_surface
 assert 'streamUri.IsLoopback' in stream_surface
 assert 'RevokeStream(previousToken)' in stream_surface
 assert 'window.__clinicalVlcStream=1' in stream_surface
+
+assert 'StyleHudButton(play,true)' in stream_surface
+assert 'HudBackground' in stream_surface and 'Font("Segoe UI",11,FontStyle.Bold)' in stream_surface
+assert 'WrapContents=false' in stream_surface

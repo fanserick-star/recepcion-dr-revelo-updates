@@ -61,3 +61,9 @@ assert "grid-template-columns:repeat(2,minmax(0,1fr))" in css
 assert "object-fit:contain" in css
 assert "background-image:radial-gradient(" in css
 print("HISTORIA_1442_VIDEOGALERIA_TARJETAS_REPRODUCTOR_LAN_SEGURA_OK")
+
+assert 'function photoGalleryItems' in js and 'function selectPhoto' in js
+assert 'card.onclick=()=>selectPhoto(image,card)' in js
+assert 'photoGalleryItems(onlyImage,clinicalImages)' in js
+assert 'ArrowLeft' in js and 'ArrowRight' in js
+assert 'cp-gallery-full-photo' in js

@@ -195,3 +195,5 @@ assert "recovery_guard" in path.read_text(encoding="utf-8")
 assert "WaitForSingleObject(handle,180000)" in recovery_path.read_text(encoding="utf-8")
 assert len(recover.ASSETS)==2 and all(len(v[1])==64 for v in recover.ASSETS.values())
 print("HISTORIA_LAUNCHER_RECOVERY_PINNED_ASSETS_AND_OPT_IN_OK")
+
+assert 'cp-vlc-stage-anchor' in front and 'photoNavigation' in front

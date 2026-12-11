@@ -13,10 +13,10 @@
   const id=host.getAttribute('data-clinical-video-patient');
   const timeline=document.querySelector('.cp-history-window .cp-timeline');
   // Style only; the video metadata comes from the existing patient-scoped LAN endpoint.
-  if(timeline&&!document.querySelector('link[data-clinical-video-timeline]')){
+  if(!document.querySelector('link[data-clinical-video-timeline]')){
     const stylesheet=document.createElement('link');
     stylesheet.rel='stylesheet';
-    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99&study=1.4.125';
+    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99&study=1.4.130';
     stylesheet.dataset.clinicalVideoTimeline='1';
     document.head.append(stylesheet);
   }
@@ -29,7 +29,7 @@
   const previewById=new Map(); // Session-only screenshots of a video *after* the doctor plays it.
   const durationById=new Map();
   let busy=false,loaded=false,activeVideo=null,activeId=null,activeCard=null,pendingId=null;
-  let activeCanvasCapture=false;
+  let activeCanvasCapture=false,activePhoto=null,activePhotoNav=null;
 
   const counter=document.createElement('strong');
   counter.className='cp-video-trigger-count';
@@ -93,7 +93,7 @@
   function prepareVlcStage(player,message='Preparando video…'){
     if(!player._vlcPlaceholder){
       const anchor=document.createElement('div');
-      anchor.style.cssText='width:100%;min-height:180px;max-height:65vh;aspect-ratio:16/9;background:#102536;border-radius:8px;grid-area:1/1;flex:1 1 auto;align-self:stretch;box-sizing:border-box;display:grid;place-items:center;color:#dceaf5;font-size:15px;font-weight:600;text-align:center;padding:12px;';
+      anchor.className='cp-vlc-stage-anchor';anchor.style.cssText='width:100%;height:100%;min-height:0;background:#102536;border-radius:8px;grid-area:1/1;flex:1 1 auto;align-self:stretch;box-sizing:border-box;display:grid;place-items:center;color:#dceaf5;font-size:15px;font-weight:600;text-align:center;padding:12px;';
       anchor.setAttribute('role','status');
       player.parentElement.insertBefore(anchor,player);
       player._vlcPlaceholder=anchor;
@@ -212,6 +212,8 @@
   recoveryButton.type='button';recoveryButton.className='cp-video-gallery-fullscreen';recoveryButton.textContent='Actualizar launcher';recoveryButton.hidden=true;viewerHead.append(recoveryButton);
 
   function stopPlayer(){
+    activePhoto?.remove();activePhoto=null;activePhotoNav?.remove();activePhotoNav=null;
+    stage.classList.remove('cp-photo-mode');
     if(activeVideo){
       activeVideo._vlcRequest=(activeVideo._vlcRequest||0)+1;
       removeVlcStage(activeVideo);
@@ -330,6 +332,43 @@
     finally{button.disabled=false;}
   }
 
+  // Every card belongs to the catalogue of this exact patient.
+  function photoGalleryItems(selected,items){
+    if(!selected||!items.some(x=>x.id===selected.id))return [];
+    return selected.study?.id?items.filter(x=>x.study?.id===selected.study.id):items.filter(x=>!x.study?.id);
+  }
+  function photoNavigation(items,selected,onPick){
+    const nav=document.createElement('div');nav.className='cp-photo-navigation';
+    const index=items.findIndex(x=>x.id===selected.id);
+    const prev=studyButton('‹ Anterior',()=>{if(index>0)onPick(items[index-1]);});
+    const next=studyButton('Siguiente ›',()=>{if(index+1<items.length)onPick(items[index+1]);});
+    prev.disabled=index<=0;next.disabled=index>=items.length-1;
+    const count=studyEl('strong','',String(index+1)+' de '+items.length);
+    const expand=studyButton('⛶ Ampliar',()=>{
+      const area=nav.previousElementSibling;
+      if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+      else area?.requestFullscreen?.().catch(()=>{});
+    });
+    nav.append(prev,count,next,expand);return nav;
+  }
+  function selectPhoto(item,card){
+    const photos=photoGalleryItems(item,clinicalImages);
+    if(!photos.length)return;
+    stopPlayer();
+    activeCard=card||Array.from(list.children).find(x=>x.dataset.photoId===item.id);
+    if(activeCard){activeCard.classList.add('is-selected');activeCard.setAttribute('aria-pressed','true');}
+    viewerTitle.textContent='Galería fotográfica · '+videoDate(item);
+    viewerMeta.textContent='Fotografía original · Red LAN · '+(photos.findIndex(x=>x.id===item.id)+1)+' de '+photos.length;
+    placeholder.hidden=true;bigPlay.hidden=true;
+    stage.classList.add('cp-photo-mode');
+    const image=studyEl('img','cp-gallery-full-photo');image.alt='Fotografía clínica original';
+    image.onerror=()=>{if(activePhoto===image)viewerMeta.textContent='No se pudo cargar la fotografía. Comprueba Recepción.';};
+    activePhoto=image;stage.prepend(image);image.src=url+'/image/'+encodeURIComponent(item.id);
+    activePhotoNav=photoNavigation(photos,item,next=>selectPhoto(next));
+    stage.after(activePhotoNav);
+    activePhotoNav.dataset.photoIndex=String(photos.findIndex(x=>x.id===item.id));
+    activePhotoNav._move=step=>{const index=photos.findIndex(x=>x.id===item.id)+step;if(index>=0&&index<photos.length)selectPhoto(photos[index]);};
+  }
   function selectVideo(item,card){
     if(activeId===item.id&&activeVideo){
       if(!activeVideo._html5Enabled)return;
@@ -406,6 +445,9 @@
     else if(document.fullscreenElement&&document.exitFullscreen)document.exitFullscreen().catch(()=>{});
   });
   dialog.addEventListener('keydown',event=>{
+    if(activePhoto&&activePhotoNav&&['ArrowLeft','ArrowRight'].includes(event.key)){
+      event.preventDefault();activePhotoNav._move(event.key==='ArrowLeft'?-1:1);return;
+    }
     if(!activeVideo||!activeVideo._html5Enabled||event.code!=='Space')return;
     const tag=document.activeElement?.tagName||'';
     if(['BUTTON','INPUT','TEXTAREA','SELECT','VIDEO'].includes(tag))return;
@@ -453,7 +495,7 @@
   studyDialog.className='cp-study-dialog';
   studyDialog.setAttribute('aria-label','Estudio clínico');
   document.body.append(studyDialog);
-  let studyPlayer=null,studyFrame=null,studyOpener=null;
+  let studyPlayer=null,studyFrame=null,studyOpener=null,studyPhotoNav=null;
   function studyEl(tag,cls='',text=''){
     const node=document.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;return node;
   }
@@ -461,28 +503,31 @@
     const b=studyEl('button','cp-study-button',label);b.type='button';b.onclick=action;return b;
   }
   function stopStudyMedia(){
+    studyPhotoNav?.remove();studyPhotoNav=null;
     if(studyPlayer){studyPlayer._vlcRequest=(studyPlayer._vlcRequest||0)+1;removeVlcStage(studyPlayer);studyPlayer._nativeActions?.remove();studyPlayer.pause();studyPlayer.removeAttribute('src');studyPlayer.load();studyPlayer=null;}
     if(studyFrame){studyFrame.removeAttribute('src');studyFrame=null;}
   }
+  studyDialog.addEventListener('keydown',event=>{if(studyPhotoNav&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();studyPhotoNav._move(event.key==='ArrowLeft'?-1:1);}});
   studyDialog.addEventListener('close',()=>{stopStudyMedia();studyDialog.replaceChildren();if(studyOpener?.isConnected)studyOpener.focus();studyOpener=null;});
   function openStudy(study,onlyImage=null){
     if(studyDialog.open)studyDialog.close();
     stopPlayer();stopStudyMedia();
     const matches=x=>x.study?.id===study?.id;
     const videos=onlyImage?[]:catalogVideos.filter(matches);
-    const photos=onlyImage?[onlyImage]:clinicalImages.filter(matches);
+    const photos=onlyImage?photoGalleryItems(onlyImage,clinicalImages):clinicalImages.filter(matches);
     const docs=onlyImage?[]:clinicalDocuments.filter(matches);
     studyOpener=document.activeElement;
     const header=studyEl('header','cp-study-head');
     const title=studyEl('div');
-    title.append(studyEl('h2','',onlyImage?'Fotografía clínica':'Estudio de '+study.title),studyEl('p','',onlyImage?videoDate(onlyImage):videoDate({recorded_at:study.performed_at})+' · '+videos.length+' videos · '+photos.length+' imágenes · '+docs.length+' documentos'));
+    title.append(studyEl('h2','',onlyImage?'Galería fotográfica':'Estudio de '+study.title),studyEl('p','',onlyImage?videoDate(onlyImage):videoDate({recorded_at:study.performed_at})+' · '+videos.length+' videos · '+photos.length+' imágenes · '+docs.length+' documentos'));
     header.append(title,studyButton('Cerrar ×',()=>studyDialog.close()));
     const content=studyEl('div','cp-study-content');
     const media=studyEl('section','cp-study-section'),stage=studyEl('div','cp-study-stage');
     const detail=studyEl('p','cp-study-note','Selecciona un archivo para visualizarlo.');
     media.append(studyEl('h3','','Visualización'),stage,detail);
     stage.append(studyEl('span','cp-study-placeholder','Selecciona un video, imagen o documento'));
-    function clearStage(){stopStudyMedia();stage.replaceChildren();}
+    const photoCards=new Map();
+    function clearStage(){stopStudyMedia();stage.classList.remove('cp-photo-mode');stage.replaceChildren();for(const card of photoCards.values()){card.classList.remove('is-selected');card.setAttribute('aria-pressed','false');}}
     function showVideo(item){
       clearStage();const player=document.createElement('video');
       player.controls=true;player.playsInline=true;player.preload='none';
@@ -499,9 +544,14 @@
       openVerifiedWindows(item,vlc,detail,()=>studyDialog.open&&studyPlayer===player,'vlc',player);
     }
     function showPhoto(item){
-      clearStage();const image=studyEl('img');image.alt='Fotografía clínica original';
-      image.onerror=()=>{detail.textContent='No se pudo cargar la fotografía. Comprueba Recepción.';};
-      image.src=url+'/image/'+encodeURIComponent(item.id);stage.append(image);detail.textContent='Fotografía original · Red LAN';
+      clearStage();stage.classList.add('cp-photo-mode');const image=studyEl('img','cp-gallery-full-photo');image.alt='Fotografía clínica original';
+      image.onerror=()=>{if(image.isConnected)detail.textContent='No se pudo cargar la fotografía. Comprueba Recepción.';};
+      image.src=url+'/image/'+encodeURIComponent(item.id);stage.append(image);
+      const index=photos.findIndex(x=>x.id===item.id);
+      detail.textContent='Fotografía original · Red LAN · '+(index+1)+' de '+photos.length;
+      const card=photoCards.get(item.id);if(card){card.classList.add('is-selected');card.setAttribute('aria-pressed','true');}
+      studyPhotoNav=photoNavigation(photos,item,showPhoto);stage.after(studyPhotoNav);
+      studyPhotoNav._move=step=>{if(index+step>=0&&index+step<photos.length)showPhoto(photos[index+step]);};
     }
     function showDocument(doc,print=false){
       clearStage();const frame=studyEl('iframe');frame.title=doc.label;
@@ -518,7 +568,7 @@
     if(photos.length){
       const section=studyEl('section','cp-study-section');section.append(studyEl('h3','','Galería fotográfica'));
       const grid=studyEl('div','cp-study-grid');
-      photos.forEach((image,i)=>{const b=studyButton('',()=>showPhoto(image));b.classList.add('cp-study-photo-card');const img=studyEl('img');img.alt='Imagen '+(i+1);img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();img.src=url+'/image/'+encodeURIComponent(image.id);b.append(img,studyEl('span','','Imagen '+(i+1)));grid.append(b);});section.append(grid);aside.append(section);
+      photos.forEach((image,i)=>{const b=studyButton('',()=>showPhoto(image));b.classList.add('cp-study-photo-card');b.setAttribute('aria-pressed','false');photoCards.set(image.id,b);const img=studyEl('img');img.alt='Imagen '+(i+1);img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();img.src=url+'/image/'+encodeURIComponent(image.id);b.append(img,studyEl('span','','Imagen '+(i+1)));grid.append(b);});section.append(grid);aside.append(section);
     }
     if(docs.length){
       const section=studyEl('section','cp-study-section');section.append(studyEl('h3','','Documentos del estudio'));
@@ -718,9 +768,11 @@
       videos.sort((a,b)=>String(b.recorded_at||'').localeCompare(String(a.recorded_at||'')));
       videos.forEach((item,index)=>list.append(makeCard(item,index)));
       for(const image of clinicalImages){
-        const card=document.createElement('button');card.type='button';card.className='cp-video-card';
-        card.textContent='▧ Fotografía · '+videoDate(image)+(image.study?' · '+image.study.title:'');
-        card.onclick=()=>openStudy(image.study||null,image.study?null:image);
+        const card=document.createElement('button');card.type='button';card.className='cp-video-card cp-video-gallery-card cp-photo-gallery-card';card.dataset.photoId=image.id;
+        card.setAttribute('aria-pressed','false');
+        const thumb=studyEl('img','cp-photo-card-thumb');thumb.alt='';thumb.loading='lazy';thumb.decoding='async';thumb.src=url+'/image/'+encodeURIComponent(image.id);thumb.onerror=()=>{thumb.removeAttribute('src');thumb.alt='Foto';};
+        const info=studyEl('span','cp-photo-card-info');info.append(studyEl('strong','','Fotografía'),studyEl('small','',videoDate(image)+(image.study?' · '+image.study.title:'')));
+        card.append(thumb,info);card.onclick=()=>selectPhoto(image,card);
         list.append(card);
       }
       renderTimeline(videos);

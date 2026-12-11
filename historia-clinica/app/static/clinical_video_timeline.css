@@ -155,3 +155,38 @@
 .cp-study-document strong,.cp-study-document small{display:block}
 .cp-study-document small{font-size:11px;color:#60788a;margin-top:4px}
 @media(max-width:780px){.cp-study-content{grid-template-columns:1fr}.cp-study-stage{min-height:180px}.cp-study-head h2{font-size:18px}}
+
+/* 1.4.130: same-patient photo gallery, full clinical frame and compact chrome. */
+@media(min-width:900px){
+  .cp-remaster-app .cp-videos-dialog-content .cp-clinical-videos{
+    grid-template-columns:minmax(200px,21%) minmax(0,1fr)!important;
+  }
+  .cp-study-dialog{width:98vw;max-width:98vw;height:96vh;max-height:96vh;overflow:hidden}
+  .cp-study-dialog[open]{display:flex;flex-direction:column}
+  .cp-study-content{flex:1;min-height:0;grid-template-columns:minmax(0,1fr) minmax(200px,22%);gap:10px;padding:10px;align-items:stretch;overflow:hidden}
+  .cp-study-content> .cp-study-section{display:flex;flex-direction:column;min-height:0;margin:0;padding:8px;gap:5px}
+  .cp-study-content> .cp-study-section h3{margin:0;font-size:14px}
+  .cp-study-files{overflow:auto;min-height:0}
+  .cp-study-head{padding:10px 16px}
+  .cp-study-stage{flex:1 1 auto;min-height:0;aspect-ratio:auto;height:auto}
+  .cp-study-stage:has(iframe){height:auto;flex:1 1 auto}
+  .cp-study-stage img,.cp-study-stage video{max-height:100%;min-height:0}
+  .cp-study-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cp-remaster-app .cp-video-gallery-viewer-head{gap:6px!important;flex-wrap:wrap!important;padding:7px 10px!important}
+  .cp-remaster-app .cp-video-gallery-viewer-meta{margin:3px 10px 5px!important}
+  .cp-remaster-app .cp-video-gallery-stage{margin:0 6px 6px!important}
+}
+.cp-remaster-app .cp-photo-gallery-card{grid-template-columns:86px minmax(0,1fr)!important;gap:8px!important;text-align:left}
+.cp-photo-card-thumb{display:block;width:86px;height:60px;object-fit:contain;background:#102536;border-radius:6px}
+.cp-photo-card-info{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
+.cp-photo-card-info strong{font-size:13px;color:#173c56}
+.cp-photo-card-info small{font-size:11px;color:#526a7b}
+.cp-photo-navigation{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;padding:5px;color:#173c56;flex:0 0 auto}
+.cp-photo-navigation button:disabled{opacity:.45;cursor:default}
+.cp-photo-navigation strong{font-variant-numeric:tabular-nums;min-width:65px;text-align:center}
+.cp-study-photo-card.is-selected,.cp-photo-gallery-card.is-selected{outline:2px solid #1672ab;outline-offset:-2px;background:#e8f5ff!important}
+.cp-photo-mode{background:#080c10!important}
+.cp-photo-mode .cp-gallery-full-photo{display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;min-width:0;min-height:0}
+.cp-photo-mode:fullscreen{width:100vw!important;height:100vh!important;margin:0!important}
+.cp-vlc-stage-anchor{max-height:100%;min-width:0}
+@media(max-width:899px){.cp-study-stage{height:62vh;min-height:180px;aspect-ratio:auto}.cp-remaster-app .cp-video-gallery-stage{min-height:280px!important}}

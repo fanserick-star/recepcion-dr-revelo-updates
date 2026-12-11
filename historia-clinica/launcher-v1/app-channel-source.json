@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "historia-clinica/app",
-  "notes": "Historia 1.4.129: recuperación del launcher desde la aplicación cuando no se actualiza automáticamente."
+  "notes": "Historia 1.4.130: galería fotográfica y visor de video ampliados."
 }

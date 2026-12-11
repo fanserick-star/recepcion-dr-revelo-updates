@@ -16,9 +16,12 @@ internal sealed class ClinicalVlcSurface : IDisposable
     readonly Uri origin;
     readonly Panel surface=new(){BackColor=Color.Black,Visible=false};
     readonly Panel video=new(){Dock=DockStyle.Fill,BackColor=Color.Black};
-    readonly FlowLayoutPanel controls=new(){Dock=DockStyle.Bottom,Height=44,BackColor=Color.FromArgb(25,40,55),WrapContents=true};
-    readonly TrackBar seek=new(){Dock=DockStyle.Bottom,Height=30,Minimum=0,Maximum=1000,TickStyle=TickStyle.None};
-    readonly Label time=new(){AutoSize=true,ForeColor=Color.White,Margin=new Padding(5,12,5,0)};
+    static readonly Color HudBackground=Color.FromArgb(239,246,252);
+    static readonly Color HudText=Color.FromArgb(20,56,83);
+    static readonly Color HudAccent=Color.FromArgb(19,89,145);
+    readonly FlowLayoutPanel controls=new(){Dock=DockStyle.Bottom,Height=48,BackColor=HudBackground,WrapContents=false,Padding=new Padding(8,4,8,4),AutoScroll=true};
+    readonly TrackBar seek=new(){Dock=DockStyle.Bottom,Height=26,Minimum=0,Maximum=1000,TickStyle=TickStyle.None,BackColor=HudBackground};
+    readonly Label time=new(){AutoSize=true,ForeColor=HudText,Font=new Font("Segoe UI",11,FontStyle.Bold),Margin=new Padding(8,8,10,0)};
     readonly Button play=new(){Text="Pausa",AutoSize=true};
     readonly System.Windows.Forms.Timer timer=new(){Interval=250};
     readonly HttpClient http=new(new HttpClientHandler{AllowAutoRedirect=false,UseProxy=false}){Timeout=TimeSpan.FromSeconds(15)};
@@ -29,17 +32,29 @@ internal sealed class ClinicalVlcSurface : IDisposable
     bool seeking,expanded,disposed;
     Rectangle normal;
     int epoch;
+    static void StyleHudButton(Button button,bool primary=false)
+    {
+        button.Font=new Font("Segoe UI",10,FontStyle.Bold);
+        button.AutoSize=true;button.MinimumSize=new Size(80,32);button.Padding=new Padding(8,0,8,0);
+        button.Margin=new Padding(3,1,3,1);button.FlatStyle=FlatStyle.Flat;
+        button.FlatAppearance.BorderSize=1;button.FlatAppearance.BorderColor=Color.FromArgb(155,186,208);
+        button.UseVisualStyleBackColor=false;
+        button.BackColor=primary?HudAccent:Color.White;button.ForeColor=primary?Color.White:HudText;
+        button.Cursor=Cursors.Hand;
+    }
     public ClinicalVlcSurface(Form form,WebView2 web,string target)
     {
         this.form=form;this.web=web;origin=new Uri(target);
         surface.Controls.Add(video);surface.Controls.Add(seek);surface.Controls.Add(controls);
-        controls.Controls.Add(play);controls.Controls.Add(time);
-        var volume=new TrackBar{Minimum=0,Maximum=100,Value=80,Width=65,Height=36,TickStyle=TickStyle.None};
-        var rate=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=55};
+        StyleHudButton(play,true);controls.Controls.Add(play);controls.Controls.Add(time);
+        var volumeLabel=new Label{Text="Vol.",AutoSize=true,ForeColor=HudText,Font=new Font("Segoe UI",10,FontStyle.Bold),Margin=new Padding(3,8,0,0)};
+        var volume=new TrackBar{Minimum=0,Maximum=100,Value=80,Width=74,Height=34,TickStyle=TickStyle.None,BackColor=HudBackground,AccessibleName="Volumen",Margin=new Padding(0,0,5,0)};
+        var rate=new ComboBox{DropDownStyle=ComboBoxStyle.DropDownList,Width=70,Font=new Font("Segoe UI",10),BackColor=Color.White,ForeColor=HudText,AccessibleName="Velocidad de reproducción",Margin=new Padding(3,5,8,0)};
         rate.Items.AddRange(new object[]{"0.5","0.75","1.0","1.25","1.5","2.0"});rate.SelectedIndex=2;
         var full=new Button{Text="Ampliar",AutoSize=true};
         var close=new Button{Text="Cerrar visor",AutoSize=true};
-        controls.Controls.Add(volume);controls.Controls.Add(rate);controls.Controls.Add(full);controls.Controls.Add(close);
+        StyleHudButton(full);StyleHudButton(close);
+        controls.Controls.Add(volumeLabel);controls.Controls.Add(volume);controls.Controls.Add(rate);controls.Controls.Add(full);controls.Controls.Add(close);
         play.Click+=(_,_)=>Safe(()=>{if(player==IntPtr.Zero)return;int s=Fn<GetInt>("libvlc_media_player_get_state")(player);if(s==3||s==4)Fn<SetInt>("libvlc_media_player_set_pause")(player,s==3?1:0);else{if(s==6)Fn<VoidPtr>("libvlc_media_player_stop")(player);Fn<GetInt>("libvlc_media_player_play")(player);}});
         volume.ValueChanged+=(_,_)=>Safe(()=>{if(player!=IntPtr.Zero)Fn<SetIntResult>("libvlc_audio_set_volume")(player,volume.Value);});
         rate.SelectedIndexChanged+=(_,_)=>Safe(()=>{if(player!=IntPtr.Zero&&float.TryParse(rate.Text,System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out float speed))Fn<SetFloat>("libvlc_media_player_set_rate")(player,speed);});
