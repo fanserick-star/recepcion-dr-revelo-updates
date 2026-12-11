@@ -41,7 +41,11 @@ assert "const previewById=new Map()" in js
 assert "player.currentTime>0.15" in js
 assert "canvas.toDataURL('image/jpeg',0.68)" in js
 assert "setInterval(" not in js
-assert "document.createElement('video')" in js and js.count("document.createElement('video')")==1
+assert js.count("document.createElement('video')")==2  # mutually exclusive legacy and study players
+assert "stopPlayer();stopStudyMedia()" in js
+assert "studyDialog.addEventListener('close'" in js
+assert "catalogVideos.filter(matches)" in js and "clinicalDocuments.filter(matches)" in js
+assert "openStudy(item.study)" in js
 assert "dialog.addEventListener('close',stopPlayer)" in js
 assert "stopPlayer()" in js
 assert "setCount(null,true)" in js

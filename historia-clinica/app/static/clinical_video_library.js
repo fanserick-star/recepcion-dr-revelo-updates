@@ -16,7 +16,7 @@
   if(timeline&&!document.querySelector('link[data-clinical-video-timeline]')){
     const stylesheet=document.createElement('link');
     stylesheet.rel='stylesheet';
-    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99';
+    stylesheet.href='/static/clinical_video_timeline.css?v=1.4.99&study=1.4.121';
     stylesheet.dataset.clinicalVideoTimeline='1';
     document.head.append(stylesheet);
   }
@@ -25,7 +25,7 @@
   const refresh=host.querySelector('.cp-video-refresh');
   const label=host.querySelector('.cp-video-section-head strong');
   const url='/api/clinical-videos/patient/'+encodeURIComponent(id);
-  let clinicalImages=[];
+  let clinicalImages=[],clinicalDocuments=[],catalogVideos=[];
   const previewById=new Map(); // Session-only screenshots of a video *after* the doctor plays it.
   const durationById=new Map();
   let busy=false,loaded=false,activeVideo=null,activeId=null,activeCard=null,pendingId=null;
@@ -278,6 +278,89 @@
     return stampKey(date?.textContent,time?.textContent);
   }
 
+  // A study is an explicit membership, never guessed from timestamps.
+  // Separate native modal, no external browser, no prefetch of MP4 bytes.
+  const studyDialog=document.createElement('dialog');
+  studyDialog.className='cp-study-dialog';
+  studyDialog.setAttribute('aria-label','Estudio clínico');
+  document.body.append(studyDialog);
+  let studyPlayer=null,studyFrame=null,studyOpener=null;
+  function studyEl(tag,cls='',text=''){
+    const node=document.createElement(tag);if(cls)node.className=cls;if(text)node.textContent=text;return node;
+  }
+  function studyButton(label,action){
+    const b=studyEl('button','cp-study-button',label);b.type='button';b.onclick=action;return b;
+  }
+  function stopStudyMedia(){
+    if(studyPlayer){studyPlayer.pause();studyPlayer.removeAttribute('src');studyPlayer.load();studyPlayer=null;}
+    if(studyFrame){studyFrame.removeAttribute('src');studyFrame=null;}
+  }
+  studyDialog.addEventListener('close',()=>{stopStudyMedia();studyDialog.replaceChildren();if(studyOpener?.isConnected)studyOpener.focus();studyOpener=null;});
+  function openStudy(study,onlyImage=null){
+    if(studyDialog.open)studyDialog.close();
+    stopPlayer();stopStudyMedia();
+    const matches=x=>x.study?.id===study?.id;
+    const videos=onlyImage?[]:catalogVideos.filter(matches);
+    const photos=onlyImage?[onlyImage]:clinicalImages.filter(matches);
+    const docs=onlyImage?[]:clinicalDocuments.filter(matches);
+    studyOpener=document.activeElement;
+    const header=studyEl('header','cp-study-head');
+    const title=studyEl('div');
+    title.append(studyEl('h2','',onlyImage?'Fotografía clínica':'Estudio de '+study.title),studyEl('p','',onlyImage?videoDate(onlyImage):videoDate({recorded_at:study.performed_at})+' · '+videos.length+' videos · '+photos.length+' imágenes · '+docs.length+' documentos'));
+    header.append(title,studyButton('Cerrar ×',()=>studyDialog.close()));
+    const content=studyEl('div','cp-study-content');
+    const media=studyEl('section','cp-study-section'),stage=studyEl('div','cp-study-stage');
+    const detail=studyEl('p','cp-study-note','Selecciona un archivo para visualizarlo.');
+    media.append(studyEl('h3','','Visualización'),stage,detail);
+    stage.append(studyEl('span','cp-study-placeholder','Selecciona un video, imagen o documento'));
+    function clearStage(){stopStudyMedia();stage.replaceChildren();}
+    function showVideo(item){
+      clearStage();const player=document.createElement('video');
+      player.controls=true;player.playsInline=true;player.preload='metadata';
+      player.src=url+'/play/'+encodeURIComponent(item.id);
+      player.onerror=()=>{detail.textContent='No se pudo reproducir. Comprueba Recepción y la red LAN.';};
+      player.onloadedmetadata=()=>{detail.textContent='Video original · '+player.videoWidth+' × '+player.videoHeight+' · Red LAN';};
+      studyPlayer=player;stage.append(player);player.play().catch(()=>{});
+    }
+    function showPhoto(item){
+      clearStage();const image=studyEl('img');image.alt='Fotografía clínica original';
+      image.onerror=()=>{detail.textContent='No se pudo cargar la fotografía. Comprueba Recepción.';};
+      image.src=url+'/image/'+encodeURIComponent(item.id);stage.append(image);detail.textContent='Fotografía original · Red LAN';
+    }
+    function showDocument(doc,print=false){
+      clearStage();const frame=studyEl('iframe');frame.title=doc.label;
+      // URLs are constructed by the verified local patient document resolver.
+      frame.src=print?doc.print_url:doc.preview_url;studyFrame=frame;stage.append(frame);
+      detail.textContent=doc.signed?'PDF original firmado · Usa el botón de impresión del visor.':'Documento guardado sin firma electrónica.';
+    }
+    const aside=studyEl('div','cp-study-files');
+    if(videos.length){
+      const section=studyEl('section','cp-study-section');section.append(studyEl('h3','','Videos del estudio'));
+      const grid=studyEl('div','cp-study-grid');
+      videos.forEach((item,i)=>{const b=studyButton('▶ Video '+(i+1),()=>showVideo(item));b.classList.add('cp-study-video-card');grid.append(b);});section.append(grid);aside.append(section);
+    }
+    if(photos.length){
+      const section=studyEl('section','cp-study-section');section.append(studyEl('h3','','Galería fotográfica'));
+      const grid=studyEl('div','cp-study-grid');
+      photos.forEach((image,i)=>{const b=studyButton('',()=>showPhoto(image));b.classList.add('cp-study-photo-card');const img=studyEl('img');img.alt='Imagen '+(i+1);img.loading='lazy';img.decoding='async';img.onerror=()=>img.remove();img.src=url+'/image/'+encodeURIComponent(image.id);b.append(img,studyEl('span','','Imagen '+(i+1)));grid.append(b);});section.append(grid);aside.append(section);
+    }
+    if(docs.length){
+      const section=studyEl('section','cp-study-section');section.append(studyEl('h3','','Documentos del estudio'));
+      for(const doc of docs){
+        const row=studyEl('article','cp-study-document');const copy=studyEl('div');
+        copy.append(studyEl('strong','',doc.label),studyEl('small','',doc.signed?'Firmado electrónicamente':'Guardado · sin firma'));
+        row.append(copy,studyButton('Ver',()=>showDocument(doc)),studyButton('Imprimir',()=>showDocument(doc,true)));section.append(row);
+      }
+      aside.append(section);
+    }
+    if(!videos.length&&!photos.length&&!docs.length)aside.append(studyEl('p','cp-study-note','No hay archivos disponibles en este estudio.'));
+    content.append(media,aside);studyDialog.replaceChildren(header,content);studyDialog.showModal();
+    if(onlyImage)showPhoto(onlyImage);
+    else if(videos.length)showVideo(videos[0]);
+    else if(photos.length)showPhoto(photos[0]);
+    else if(docs.length)showDocument(docs[0]);
+  }
+
   function makeTimelineEntry(item){
     const row=document.createElement('section');
     row.className='legacy-segment compact cp-flat-history-entry cp-video-timeline-entry';
@@ -310,15 +393,16 @@
     title.textContent=item.study?'Estudio de '+item.study.title:item.kind==='image'?'Fotografía clínica':'Grabación de cistoscopía';
     const meta=document.createElement('small');
     const mb=(Math.max(0,Number(item.size_bytes)||0)/1048576).toFixed(1);
-    meta.textContent=item.study?((item.studyCount||0)+' video(s) · '+(item.imageCount||0)+' imagen(es)'):mb+' MB · Original disponible en Recepción (LAN)';
+    meta.textContent=item.study?((item.studyCount||0)+' video(s) · '+(item.imageCount||0)+' imagen(es) · '+(item.documentCount||0)+' documento(s)'):mb+' MB · Original disponible en Recepción (LAN)';
     info.append(title,meta);
     // Toda la tarjeta se comporta como botón accesible, sin controles
     // anidados ni llamadas adicionales al catálogo de Recepción.
     row.setAttribute('role','button');
     row.tabIndex=0;
-    row.setAttribute('aria-label','Reproducir videocistoscopía del '+videoDate(item));
+    row.setAttribute('aria-label',(item.study?'Abrir estudio clínico del ':item.kind==='image'?'Ver fotografía del ':'Reproducir videocistoscopía del ')+videoDate(item));
     const openRecording=()=>{
-      if(item.kind==='image'||item.study){open.click();return;}
+      if(item.study){openStudy(item.study);return;}
+      if(item.kind==='image'){openStudy(null,item);return;}
       pendingId=item.id;
       // El botón del encabezado abre el modal nativo y preserva el foco.
       // Si el catálogo ya se consultó, seleccionar inicia la reproducción
@@ -343,13 +427,13 @@
   function renderTimeline(videos){
     if(!timeline)return;
     const grouped=new Map(), timelineItems=[];
-    for(const item of [...videos,...clinicalImages]){
+    for(const item of [...videos,...clinicalImages,...clinicalDocuments]){
       if(!item.study){timelineItems.push(item);continue;}
       const existing=grouped.get(item.study.id);
-      if(existing){if(item.kind==='image')existing.imageCount++;else existing.studyCount++;continue;}
+      if(existing){if(item.kind==='image')existing.imageCount++;else if(item.kind==='document')existing.documentCount++;else existing.studyCount++;continue;}
       const date=new Date(item.study.performed_at);
       const localStamp=Number.isFinite(date.getTime())?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,19):item.recorded_at;
-      const representative={...item,recorded_at:localStamp,studyCount:item.kind==='image'?0:1,imageCount:item.kind==='image'?1:0};
+      const representative={...item,recorded_at:localStamp,studyCount:item.kind==='image'||item.kind==='document'?0:1,imageCount:item.kind==='image'?1:0,documentCount:item.kind==='document'?1:0};
       grouped.set(item.study.id,representative);timelineItems.push(representative);
     }
     const shown=timelineItems.filter(visibleInSearch);
@@ -403,6 +487,8 @@
         item=>item&&typeof item.id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(item.id)
       );
       clinicalImages=(Array.isArray(data.images)?data.images:[]).filter(item=>item&&typeof item.id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(item.id)).map(item=>({...item,kind:'image'}));
+      catalogVideos=videos;
+      clinicalDocuments=(Array.isArray(data.study_documents)?data.study_documents:[]).filter(item=>item&&item.study&&typeof item.id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(item.id)&&typeof item.preview_url==='string'&&/^\/(api\/firma\/original\/(receta|informe|certificado|reposo)\/[A-Za-z0-9_-]+|recetas\/[A-Za-z0-9_-]+\/vista|informes\/[A-Za-z0-9_-]+\/vista|certificados\/(reposo\/)?[A-Za-z0-9_-]+\/vista)$/.test(item.preview_url)).map(item=>({...item,print_url:item.signed?item.preview_url:item.preview_url+'?print_now=1',kind:'document'}));
       setCount(videos.length+clinicalImages.length);
       if(activeVideo)stopPlayer();
       list.replaceChildren();
@@ -412,7 +498,7 @@
       for(const image of clinicalImages){
         const card=document.createElement('button');card.type='button';card.className='cp-video-card';
         card.textContent='▧ Fotografía · '+videoDate(image)+(image.study?' · '+image.study.title:'');
-        card.onclick=()=>{window.open(url+'/image/'+encodeURIComponent(image.id),'_blank','noopener,noreferrer');};
+        card.onclick=()=>openStudy(image.study||null,image.study?null:image);
         list.append(card);
       }
       renderTimeline(videos);
@@ -430,7 +516,8 @@
       status.textContent=(error&&error.message)||'No se pudo conectar con Recepción. Pulsa Actualizar para reintentar.';
       if(activeVideo)stopPlayer();
       list.replaceChildren();
-      clinicalImages=[];
+      clinicalImages=[];clinicalDocuments=[];catalogVideos=[];
+      if(studyDialog.open)studyDialog.close();
       renderTimeline([]);
       pendingId=null;
       loaded=false;

@@ -177,5 +177,39 @@ def render_patient_videos(patient_id: str) -> str:
         "<button type='button' class='cp-video-refresh'>Actualizar</button></div>"
         "<p class='cp-video-status'>Consulta las grabaciones almacenadas en Recepción.</p>"
         "<div class='cp-video-list'></div></section>"
-        "<script defer src='/static/clinical_video_library.js?v=1.4.99&study=1.4.120'></script>"
+        "<script defer src='/static/clinical_video_library.js?v=1.4.99&study=1.4.121'></script>"
     )
+
+
+def resolve_study_documents(conn, patient_id, references):
+    """Intersect the authenticated LAN membership with this active local chart.
+    Return only known local viewer URLs; never trust a URL or label from LAN.
+    """
+    if not isinstance(references,list) or not references:
+        return []
+    import re
+    safe = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
+    available = {(d["kind"], d["id"]): d for d in read_documents(conn,patient_id)}
+    output, seen = [], set()
+    for item in references[:300]:
+        if not isinstance(item,dict):
+            continue
+        kind,did,study = item.get("kind"),item.get("id"),item.get("study")
+        if not isinstance(kind,str) or not isinstance(did,str) or not safe.fullmatch(did) or not isinstance(study,dict):
+            continue
+        sid=study.get("id")
+        if not isinstance(sid,str) or not safe.fullmatch(sid):
+            continue
+        ref=(kind,did)
+        d=available.get(ref)
+        if not d or ref in seen:
+            continue
+        seen.add(ref)
+        signed=bool(d["signed"])
+        url=f"/api/firma/original/{kind}/{quote(did,safe='')}" if signed else _unsigned_url(d)
+        output.append({"id":did,"kind":kind,"label":d["label"],"signed":signed,
+                       "preview_url":url,"print_url":url if signed else url+"?print_now=1",
+                       "recorded_at":d["issued_at"][:32],
+                       "study":{"id":sid,"title":str(study.get("title") or "Estudio")[:80],
+                                "performed_at":str(study.get("performed_at") or "")[:32]}})
+    return output

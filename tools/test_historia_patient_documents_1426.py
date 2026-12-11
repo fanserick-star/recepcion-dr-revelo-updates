@@ -83,6 +83,16 @@ def main():
             assert any(d["kind"]=="certificado" for d in docs)
             assert any(d["kind"]=="reposo" for d in docs)
             assert {d["id"] for d in docs if d["signed"]}=={"cyst","rx1"}
+            refs=[{"kind":"receta","id":"rx1","study":{"id":"study-a","title":"Cistoscopia","performed_at":"2026-12-10T10:00:00"}},
+                  {"kind":"receta","id":"rx-other","study":{"id":"study-a"}},
+                  {"kind":"receta","id":"rx-deleted","study":{"id":"study-a"}},
+                  {"kind":"informe","id":"cyst","study":{"id":"study-a"}},
+                  {"kind":"receta","id":"rx1","study":{"id":"study-b"}}]
+            linked=patient_document_panel.resolve_study_documents(conn,"p1",refs)
+            assert {d["id"] for d in linked}=={"rx1","cyst"}
+            assert all(d["study"]["id"]=="study-a" for d in linked)
+            assert all(d["preview_url"].startswith("/api/firma/original/") for d in linked)
+            assert not patient_document_panel.resolve_study_documents(conn,"p2",[refs[0],refs[3]])
             assert len(patient_document_panel.read_documents(conn,"p2"))==2
             html = patient_document_panel.render_patient_documents(conn,"p1")
             assert "Documentos del paciente" in html

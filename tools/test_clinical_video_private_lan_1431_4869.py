@@ -56,6 +56,7 @@ with tempfile.TemporaryDirectory(prefix="clinical_video_private_listener_") as t
     synthetic_video=SimpleNamespace(
         _verify_lan=check,
         _image_records=lambda patient:[],
+        _study_document_records=lambda patient:{("receta","rx-test"):{"id":"study-test","title":"Cistoscopia","performed_at":"2026-12-10T10:00:00"}} if patient=="patient-1" else {},
         _records=lambda patient: [{"id":"test-video-1","recorded_at":"2026-10-23T12:00:00",
                                    "size_bytes":len(contents),"backup":False}]
              if patient=="patient-1" else [],
@@ -92,8 +93,13 @@ with tempfile.TemporaryDirectory(prefix="clinical_video_private_listener_") as t
             doc=json.loads(response.read())
             assert response.status==200
             assert len(doc["videos"])==1
+            assert doc["study_documents"][0]["id"]=="rx-test"
+            assert doc["study_documents"][0]["study"]["id"]=="study-test"
             assert doc["videos"][0]["size_bytes"]==len(contents)
             assert doc["videos"][0]["sha256"]==hashlib.sha256(contents).hexdigest()
+        with get(url("catalog",patient="patient-2",video="-")) as response:
+            other=json.loads(response.read())
+            assert not other["study_documents"] and not other["videos"]
         with get(url("speed",patient="-",video="-")) as response:
             assert response.status==200
             assert response.headers["Content-Type"]=="application/octet-stream"

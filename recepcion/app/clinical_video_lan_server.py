@@ -131,7 +131,9 @@ class PrivateVideoLanServer:
                             for item in records:
                                 source = videos._row_by_id(item["id"], clinical_id)
                                 item["sha256"] = str(source["sha256"])
-                            self._json(200, {"ok": True, "videos": records, "images": videos._image_records(clinical_id)})
+                            links = videos._study_document_records(clinical_id)
+                            documents = [{"kind":kind,"id":did,"study":study} for (kind,did),study in list(links.items())[:300]]
+                            self._json(200, {"ok": True, "videos": records, "images": videos._image_records(clinical_id), "study_documents":documents})
                             return
                         if action == "speed":
                             if clinical_id != "-" or v_id != "-":

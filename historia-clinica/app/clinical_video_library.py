@@ -143,7 +143,18 @@ def install(app, root: Path, db_path: Path, lan_service):
                         if isinstance(study,dict) and _SAFE.fullmatch(str(study.get("id") or "")):
                             image["study"] = {"id":study["id"],"title":str(study.get("title") or "Estudio")[:80],"performed_at":str(study.get("performed_at") or "")[:32]}
                         images.append(image)
-                    return {"ok": True, "videos": videos,"images":images}
+                    documents = []
+                    references = payload.get("study_documents")
+                    if isinstance(references,list) and references:
+                        try:
+                            from patient_document_panel import resolve_study_documents
+                            with sqlite3.connect(db_path,timeout=5) as local:
+                                local.row_factory=sqlite3.Row
+                                documents=resolve_study_documents(local,patient_id,references)
+                        except (sqlite3.Error,ValueError,TypeError):
+                            # Local document metadata is not available; preserve media catalogue.
+                            documents=[]
+                    return {"ok": True, "videos": videos,"images":images,"study_documents":documents}
             except urllib.error.HTTPError as exc:
                 if exc.code == 403:
                     message = ("Recepción respondió, pero rechazó la clave privada de videos. "
