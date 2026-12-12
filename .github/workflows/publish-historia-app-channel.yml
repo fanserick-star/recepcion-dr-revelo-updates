@@ -70,6 +70,7 @@ jobs:
           python tools/test_historia_videocystoscopy_viewer_1441.py
           python tools/test_historia_videocystoscopy_gallery_1442.py
           python tools/test_historia_recetas_firma_informes_1443.py
+          python tools/test_historia_pdf_renderer_recovery.py
           python tools/test_historia_recipe_row_alignment_1465.py
           python tools/test_historia_wait_turn_contrast_1469.py
           python tools/test_clinical_video_private_lan_1431_4869.py

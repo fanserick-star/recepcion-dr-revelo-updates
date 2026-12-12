@@ -525,47 +525,124 @@ def _find_edge() -> Path:
     raise FileNotFoundError("Microsoft Edge no está disponible para generar el PDF firmado.")
 
 
-def _render_pdf_from_url(url: str, output: Path) -> None:
-    edge = _find_edge()
-    output.parent.mkdir(parents=True, exist_ok=True)
-    profile_dir = Path(tempfile.mkdtemp(prefix="historia_firma_edge_"))
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    variants = ["--headless=new", "--headless"]
-    last_error = ""
+def _pdf_browser_candidates():
+    """Prefer Edge, then an installed Chromium alternative."""
+    candidates = []
     try:
-        for headless in variants:
-            try:
-                if output.exists():
-                    output.unlink()
-            except Exception:
-                pass
-            cmd = [
-                str(edge),
-                headless,
-                "--disable-gpu",
-                "--no-first-run",
-                "--disable-extensions",
-                "--no-pdf-header-footer",
-                "--print-to-pdf-no-header",
-                f"--user-data-dir={profile_dir}",
-                f"--print-to-pdf={output}",
-                url,
-            ]
-            proc = subprocess.run(
-                cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=60,
-                check=False,
-                creationflags=flags,
-            )
-            if proc.returncode == 0 and output.is_file() and output.stat().st_size > 500:
-                return
-            last_error = (proc.stderr or proc.stdout or b"").decode("utf-8", errors="replace").strip()
-        raise RuntimeError(last_error or "Edge no pudo generar el PDF del documento.")
-    finally:
-        shutil.rmtree(profile_dir, ignore_errors=True)
+        candidates.append(("Edge", _find_edge()))
+    except FileNotFoundError:
+        pass
+    for env_name in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        base = os.environ.get(env_name)
+        if base:
+            candidates.append(("Edge", Path(base) / "Microsoft" / "Edge" / "Application" / "msedge.exe"))
+            candidates.append(("Chrome", Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe"))
+    for name, exe in (("Edge", "msedge"), ("Chrome", "chrome.exe"),
+                      ("Chrome", "google-chrome"), ("Chromium", "chromium"),
+                      ("Chromium", "chromium-browser")):
+        found = shutil.which(exe)
+        if found:
+            candidates.append((name, Path(found)))
+    seen = set()
+    for name, path in candidates:
+        key = os.path.normcase(str(path.resolve()))
+        if path.is_file() and key not in seen:
+            seen.add(key)
+            yield name, path
+
+
+def _validate_local_preview(url: str) -> None:
+    """Reject missing, redirected or non-clinical pages before PAdES."""
+    import re
+    import urllib.request
+    u = urlsplit(url)
+    if (u.scheme != "http" or u.hostname not in {"127.0.0.1", "::1", "localhost"}
+            or u.username or u.password or u.fragment
+            or not re.fullmatch(r"/(?:recetas|informes|certificados(?:/reposo)?)/[A-Za-z0-9_-]{1,100}/vista", u.path)):
+        raise RuntimeError("La vista del documento no es una ruta clínica local válida.")
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    try:
+        with opener.open(urllib.request.Request(url, headers={"Cache-Control": "no-store", "Accept": "text/html"}), timeout=10) as response:
+            if response.status != 200 or response.headers.get_content_type() != "text/html":
+                raise ValueError("invalid response")
+            raw = response.read(16*1024*1024+1)
+            if len(raw) > 16*1024*1024:
+                raise ValueError("preview too large")
+            html = raw.decode("utf-8", errors="replace")
+            if not re.search(r"<(?:main|div|article|section)\b[^>]*\bclass\s*=\s*['\"][^'\"]*\bsheet\b", html, re.I):
+                raise ValueError("document sheet missing")
+    except Exception:
+        raise RuntimeError("No se pudo cargar la vista clínica original. El documento no fue firmado.") from None
+
+
+def _valid_rendered_pdf(path: Path) -> bool:
+    try:
+        if not path.is_file() or path.stat().st_size <= 500:
+            return False
+        with path.open("rb") as f:
+            if f.read(5) != b"%PDF-":
+                return False
+            f.seek(max(0, path.stat().st_size-4096))
+            if b"%%EOF" not in f.read():
+                return False
+        return _pdf_page_count(path) > 0
+    except Exception:
+        return False
+
+
+_RENDER_LOCK = threading.Lock()
+
+
+def _render_pdf_from_url(url: str, output: Path) -> None:
+    # A separate non-existing output and profile on every attempt avoids
+    # Windows Chromium profile locks and pre-existing output collisions.
+    _validate_local_preview(url)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    browsers = list(_pdf_browser_candidates())
+    if not browsers:
+        raise RuntimeError("No se encontró Edge ni Chrome para generar el PDF. El documento sigue guardado.")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    attempts = []
+    with _RENDER_LOCK:
+        for name, browser in browsers[:3]:
+            for headless in ("--headless=new", "--headless"):
+                with tempfile.TemporaryDirectory(prefix="historia_pdf_", ignore_cleanup_errors=True) as directory:
+                    work = Path(directory)
+                    profile = work / "profile"
+                    candidate = work / "document.pdf"
+                    cmd = [
+                        str(browser), headless, "--disable-gpu", "--no-first-run",
+                        "--no-default-browser-check", "--disable-extensions",
+                        "--disable-background-networking", "--disable-sync",
+                        "--no-pdf-header-footer", "--print-to-pdf-no-header",
+                        "--virtual-time-budget=3000",
+                        f"--user-data-dir={profile}", f"--print-to-pdf={candidate}", url,
+                    ]
+                    try:
+                        proc = subprocess.run(cmd, stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            timeout=35, check=False, creationflags=flags)
+                        reason = "sin PDF válido" if proc.returncode == 0 else "salida " + str(proc.returncode)
+                    except subprocess.TimeoutExpired:
+                        reason = "tiempo agotado"
+                    except OSError:
+                        attempts.append(name + ": no pudo iniciarse")
+                        continue
+                    deadline = time.monotonic() + 4
+                    while True:
+                        if _valid_rendered_pdf(candidate):
+                            _validate_local_preview(url)
+                            shutil.copyfile(candidate, output)
+                            return
+                        if time.monotonic() >= deadline:
+                            break
+                        time.sleep(.2)
+                    attempts.append(name + ": " + reason)
+    raise RuntimeError("No se pudo generar el PDF para la firma electrónica. El documento permanece guardado sin una nueva firma. "
+                       + " | ".join(attempts) + ". Cierra y vuelve a abrir Historia Clínica; comprueba Edge o Chrome si persiste.")
 
 
 def _pdf_page_count(path: Path) -> int:
@@ -599,8 +676,12 @@ def _render_report_pdf_with_reflow(preview_url: str, output: Path) -> int:
     compact = output.with_name(output.stem + "_compact" + output.suffix)
     try:
         separator = "&" if "?" in preview_url else "?"
-        _render_pdf_from_url(preview_url + separator + "compact=1", compact)
-        compact_pages = _pdf_page_count(compact)
+        try:
+            _render_pdf_from_url(preview_url + separator + "compact=1", compact)
+            compact_pages = _pdf_page_count(compact)
+        except (RuntimeError, OSError, ValueError):
+            # Keep the complete, previously validated original PDF.
+            return pages
         if compact_pages <= pages:
             os.replace(compact, output)
             return compact_pages
@@ -1046,6 +1127,18 @@ def install(app, context: dict) -> None:
             headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
         )
 
+    def signing_error(request, message, status):
+        if request.headers.get("sec-fetch-mode") == "navigate" or "text/html" in request.headers.get("accept", ""):
+            from html import escape
+            return HTMLResponse(
+                "<!doctype html><html lang='es'><meta charset='utf-8'><title>No se pudo firmar</title>"
+                "<body style='font:16px Arial;background:#f3f7fa;color:#234257;padding:36px'>"
+                "<main style='max-width:680px;margin:auto;background:white;border:1px solid #cbdce6;border-radius:14px;padding:24px'>"
+                "<h2>No se pudo generar el documento firmado</h2><p>" + escape(message) + "</p>"
+                "<p>El documento original sigue guardado. No se ha reemplazado ninguna firma previa.</p></main></body></html>",
+                status_code=status,headers={"Cache-Control":"no-store"})
+        return JSONResponse({"ok":False,"error":message},status_code=status,headers={"Cache-Control":"no-store"})
+
     @app.get("/api/firma/documento/{kind}/{doc_id}")
     def firma_document(request: Request, kind: str, doc_id: str):
         _require_local(request)
@@ -1105,9 +1198,9 @@ def install(app, context: dict) -> None:
                 meta = _sign_pdf(root, temp_pdf, final_pdf, doctor_name, kind, doc_id)
                 _audit_signature(db_path, root, kind, doc_id, final_pdf, meta)
             except PermissionError as exc:
-                return JSONResponse({"ok": False, "error": str(exc)}, status_code=423)
+                return signing_error(request,str(exc),423)
             except Exception as exc:
-                return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+                return signing_error(request,str(exc),500)
             finally:
                 try:
                     temp_pdf.unlink(missing_ok=True)

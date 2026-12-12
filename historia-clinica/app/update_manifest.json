@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.130",
-  "app_version": "1.4.130",
-  "runtime_version": "1.4.130",
+  "version": "1.4.131",
+  "app_version": "1.4.131",
+  "runtime_version": "1.4.131",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -101,8 +101,8 @@
     "launcher_recovery.py"
   ],
   "notes": {
-    "purpose": "Galería fotográfica navegable en el visor del paciente, miniaturas y área clínica ampliada sin recortar ni modificar imágenes.",
-    "previous_version": "1.4.129",
+    "purpose": "Recuperación de generación PDF previo a firma electrónica: perfiles Chromium aislados, Chrome alternativo, validación de vista local y mensajes claros.",
+    "previous_version": "1.4.130",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
