@@ -1,4 +1,4 @@
-source_sha=6aab836cf8608feed44e982923b3e410bb3dfad7
+source_sha=6dc24862e692cf72db76153fa4fe39aa6f0bd4d8
 workflow=reception
-failed_command=node tools/test_reception_home_true_render_506.mjs
+failed_command=python tools/test_clinical_study_prepare_5052.py
 
