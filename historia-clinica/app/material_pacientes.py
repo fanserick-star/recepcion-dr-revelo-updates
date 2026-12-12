@@ -340,6 +340,7 @@ section{{margin:0 0 8mm}}h2{{font-family:Georgia,serif;font-size:13pt;margin:0 0
 _HOSPITAL_FORMS = {
     "hospitalizacion": ("Hoja diaria de hospitalización", "Evolución, indicaciones y controles diarios"),
     "kardex": ("Kárdex de enfermería", "Medicación, administración y cuidados"),
+    "formulario-002": ("Formulario 002 – Consulta externa", "Respaldo de reposo IESS · 2 páginas A4"),
 }
 
 
@@ -657,6 +658,11 @@ def _install_on_app(app: FastAPI) -> None:
     @app.get("/material/kardex", response_class=HTMLResponse)
     def material_kardex(print_now: int = Query(default=0)):
         return HTMLResponse(_hospital_form_html("kardex", bool(print_now)))
+
+    @app.get("/material/formulario-002", response_class=HTMLResponse)
+    def material_formulario_002(print_now: int = Query(default=0)):
+        from material_formulario_002 import formulario_002_html
+        return HTMLResponse(formulario_002_html(bool(print_now)))
 
     @app.get("/material/ver/{rel_path:path}", response_class=HTMLResponse)
     def material_view(rel_path: str):
