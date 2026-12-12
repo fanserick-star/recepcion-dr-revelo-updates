@@ -1,0 +1,41 @@
+name: Build isolated recovery V3 preview
+on:
+  push:
+    branches: [master-recovery-v3]
+    paths: ['master-installer/v3/**', 'installer-online/**', '.github/workflows/build-recovery-v3-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offline validation
+        shell: pwsh
+        run: |
+          python -m py_compile master-installer/v3/recovery.py
+          node installer-online/test_enrollment.mjs
+          node installer-online/test_role_scoped.mjs
+          python master-installer/v3/test_recovery.py
+          $tokens=$null; $errors=$null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'master-installer/v3/start.ps1'),[ref]$tokens,[ref]$errors) | Out-Null
+          if($errors.Count){throw 'PowerShell syntax invalid'}
+      - name: Build preview EXE
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) {$iscc = "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"}
+          & $iscc master-installer/v3/Recovery.iss
+          if($LASTEXITCODE){exit $LASTEXITCODE}
+          $exe='master-installer/v3/output/CONSULTORIO_DR_REVELO_RECUPERACION_V3_PREVIEW.exe'
+          (Get-FileHash $exe -Algorithm SHA256).Hash | Set-Content master-installer/v3/output/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consultorio-recovery-v3-preview
+          path: master-installer/v3/output/*
+          if-no-files-found: error

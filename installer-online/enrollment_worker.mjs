@@ -35,8 +35,11 @@ function parseEnv(encoded, pattern) {
   }
   return env;
 }
-export function buildPrivateConfig(env) {
+export function buildPrivateConfig(env, role='both') {
+  if(!['rec','hist','both'].includes(role))throw new Error('invalid_role');
   const rec=parseEnv(env.RECEPTION_ENV_B64,ALLOWED.rec);
+  const clinicalExtras=parseEnv(env.RECEPTION_ENV_B64,/^(?:CLINICAL_R2_ACCOUNT_ID|CLINICAL_R2_BUCKET|CLINICAL_R2_ACCESS_KEY_ID|CLINICAL_R2_SECRET_ACCESS_KEY|CLINICAL_R2_7_DAY_LIFECYCLE_CONFIRMED|WHATSAPP_GRAPH_VERSION|WHATSAPP_PHONE_NUMBER_ID|WHATSAPP_CLINICAL_ACCESS_TOKEN|WHATSAPP_TEST_PHONE|WHATSAPP_CLINICAL_DOCUMENT_TEMPLATE|WHATSAPP_CLINICAL_VIDEO_TEMPLATE|WHATSAPP_CLINICAL_LANGUAGE|CLINICAL_DELIVERY_LAN_SECRET|CLINICAL_DELIVERY_LIVE_ENABLED|WHATSAPP_CLINICAL_TEMPLATES_APPROVED)$/);
+  if(role!=='hist')Object.assign(rec,clinicalExtras);
   const hist=parseEnv(env.HISTORIA_ENV_B64,ALLOWED.hist);
   const required=["DATABASE_URL","HISTORIA_DATABASE_URL","AZUR_BASE_URL","AZUR_API_KEY",
     "MOBILE_DOCTOR_TOKEN","MOBILE_RECEPTION_TOKEN"];
@@ -63,7 +66,7 @@ export function buildPrivateConfig(env) {
   rec.WHATSAPP_ENABLED="0";
   hist.HISTORIA_SYNC_ENABLED="1";
   const render = obj => Object.keys(obj).sort().map(k=>k+"="+obj[k]).join("\n");
-  const value="DR_REVELO_CONFIG_V2\n[RECEPTION]\n"+render(rec)+"\n[HISTORIA]\n"+render(hist)+"\n";
+  const value="DR_REVELO_CONFIG_V2\n[RECEPTION]\n"+render(role==='hist'?{}:rec)+"\n[HISTORIA]\n"+render(role==='rec'?{}:hist)+"\n";
   if(enc.encode(value).byteLength>65000)throw new Error("configuration_too_large");
   return value;
 }
@@ -99,7 +102,7 @@ export async function encryptForDevice(cfg,publicKey,ticket) {
 async function route(req,env) {
   const url=new URL(req.url);
   if(req.method==="GET"&&url.pathname==="/health")
-    return json({ok:true,service:"consultorio-enrollment",version:1,configured:
+    return json({ok:true,service:"consultorio-enrollment",version:1,role_scoped_version:3,configured:
       !!(env.ENROLLMENTS&&env.DR_REVELO_ADMIN_TOKEN&&env.RECEPTION_ENV_B64&&env.HISTORIA_ENV_B64)});
   if(req.method==="GET"&&url.pathname==="/approve") {
     const page='<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Autorizar PC · Dr. Revelo</title><style>body{background:#f5f7f9;color:#1d2830;font:16px system-ui;margin:8vh auto;max-width:440px;padding:20px}main{background:white;border:1px solid #dce2e9;border-radius:15px;padding:25px;box-shadow:0 8px 20px #243b5020}input,button{font:inherit;width:100%;box-sizing:border-box;padding:12px;margin:6px 0 16px;border-radius:8px;border:1px solid #aeb8c3}button{background:#143d6c;color:white;cursor:pointer}p{line-height:1.5}small{color:#536474}</style><main><h2>Autorizar nueva computadora</h2><p>Comprueba personalmente el código que aparece en la PC. Nunca introduzcas las claves de Neon ni de AZUR aquí.</p><form id="form"><label>Ticket de la PC<input id="ticket" pattern="[a-f0-9]{16}" required maxlength="16"></label><label>Código de seis cifras<input id="code" pattern="[0-9]{6}" required maxlength="6"></label><label>Contraseña administrativa de instalación<input id="admin" type="password" required autocomplete="off"></label><button>Autorizar esta PC</button></form><p id="result" aria-live="polite"></p><small>Si no reconoces la solicitud, no la apruebes.</small></main><script>document.getElementById("ticket").value=new URLSearchParams(location.search).get("ticket")||"";document.getElementById("form").addEventListener("submit",async e=>{e.preventDefault();const b=document.querySelector("button"),r=document.getElementById("result");b.disabled=true;r.textContent="Comprobando...";try{const a=await fetch("/admin/approve",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+document.getElementById("admin").value},body:JSON.stringify({ticket:document.getElementById("ticket").value,code:document.getElementById("code").value})});const d=await a.json();r.textContent=a.ok&&d.ok?"Computadora autorizada. La instalación continuará.":"No se aprobó. Verifica ticket, código y contraseña.";document.getElementById("admin").value="";}catch(_){r.textContent="No fue posible conectar con el servicio.";}finally{b.disabled=false;}});</script></html>';
@@ -122,6 +125,8 @@ async function route(req,env) {
     if(!Number.isFinite(rate) || rate >= 10) return json({error:"rate_limited"},429);
     await env.ENROLLMENTS.put(rateKey,String(rate+1),{expirationTtl:3700});
     const d=await bodyJson(req);
+    const role=d.role===undefined?"both":d.role;
+    if(!["rec","hist","both"].includes(role))return json({error:"invalid_role"},400);
     const pc=String(d.pc||"").replace(/[^a-zA-Z0-9._ -]/g,"").slice(0,64);
     if(!pc || !d.public_key || typeof d.public_key!=="object" ||
       !/^[A-Za-z0-9_-]{300,700}$/.test(d.public_key.n||"") ||
@@ -132,7 +137,7 @@ async function route(req,env) {
     const ticket=hex(random64(8)), token=to64(random64(32));
     const code=(100000+new DataView(random64(4).buffer).getUint32(0)%900000).toString();
     await env.ENROLLMENTS.put("ticket:"+ticket,JSON.stringify({
-      status:"pending",ticket,code,pc,public_key:d.public_key,
+      status:"pending",ticket,code,pc,role,public_key:d.public_key,
       token_hash:await sha(token),created_at:Date.now()
     }),{expirationTtl:900});
     return json({ticket,token,code,expires_in_seconds:900});
@@ -147,7 +152,7 @@ async function route(req,env) {
     if(stored.status==="pending")return json({status:"pending"});
     if(stored.status!=="approved")return json({error:"enrollment_unavailable"},410);
     let cfg;
-    try { cfg=buildPrivateConfig(env); } catch(_) { return json({error:"service_configuration_incomplete"},503); }
+    try { cfg=buildPrivateConfig(env,stored.role||"both"); } catch(_) { return json({error:"service_configuration_incomplete"},503); }
     const payload=await encryptForDevice(cfg,stored.public_key,stored.ticket);
     // Only enrolled device, in possession of RSA private key, can decrypt this.
     await env.ENROLLMENTS.put("ticket:"+stored.ticket,
@@ -171,7 +176,7 @@ async function route(req,env) {
       const stored=await env.ENROLLMENTS.get("ticket:"+ticket,"json");
       if(!stored)return json({error:"not_found"},404);
       return json({ticket,status:stored.status,pc:stored.pc,
-        created_at:stored.created_at});
+        created_at:stored.created_at,role:stored.role||"both"});
     }
     const d=await bodyJson(req);
     if(!validTicket(d.ticket)|| !/^\d{6}$/.test(String(d.code||"")))

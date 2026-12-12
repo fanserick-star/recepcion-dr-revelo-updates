@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {buildPrivateConfig} from './enrollment_worker.mjs';
+const b=s=>Buffer.from(s).toString('base64');
+const env={RECEPTION_ENV_B64:b('DATABASE_URL=postgresql://r:p@ep-rec.neon.tech/db\nHISTORIA_DATABASE_URL=postgresql://bridge:p@ep-sweet-mud-arlsk7qa.neon.tech/db\nAZUR_BASE_URL=https://test.invalid\nAZUR_API_KEY=TEST\nMOBILE_DOCTOR_TOKEN=TEST\nMOBILE_RECEPTION_TOKEN=TEST\nCLINICAL_R2_SECRET_ACCESS_KEY=FAKE_TEST\n'),HISTORIA_ENV_B64:b('HISTORIA_DATABASE_URL=postgresql://doctor:p@ep-sweet-mud-arlsk7qa.neon.tech/db\nHISTORIA_LAN_SECRET=FAKE_DOCTOR\n')};
+const rec=buildPrivateConfig(env,'rec'),hist=buildPrivateConfig(env,'hist');
+assert.ok(rec.includes('CLINICAL_R2_SECRET_ACCESS_KEY=FAKE_TEST'));
+assert.ok(!rec.includes('doctor:p')&&!rec.includes('FAKE_DOCTOR'));
+assert.ok(!hist.includes('AZUR_API_KEY')&&!hist.includes('FAKE_TEST')&&!hist.includes('bridge:p'));
+assert.ok(hist.includes('doctor:p'));
+assert.throws(()=>buildPrivateConfig(env,'bad'));
+console.log('ROLE_SCOPED_CONFIG_OK');
