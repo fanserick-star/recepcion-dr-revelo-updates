@@ -1,4 +1,4 @@
-source_sha=c3cd0404260cb6714618a79df177cf473badfbb5
+source_sha=8e606b41a461e7b64897a4449a1de90c34959ef8
 workflow=historia
-failed_command=node tools/test_historia_inline_vlc_14126.mjs
+failed_command=python tools/test_historia_canonical_source.py
 
