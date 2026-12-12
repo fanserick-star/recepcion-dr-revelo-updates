@@ -17,6 +17,15 @@ def url_allowed(url, prefix):
 def get(url, body=None, timeout=25):
     req=urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),headers={"User-Agent":"DrReveloRecovery/3.0","Cache-Control":"no-cache","Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=timeout) as r:return json.loads(r.read(2*1024*1024))
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+def authenticated_get(url,headers):
+    if urllib.parse.urlsplit(url).scheme!="https":raise Stop("Se requiere HTTPS")
+    req=urllib.request.Request(url,headers=headers,method="GET")
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=20) as r:
+        raw=r.read(2*1024*1024+1)
+        if len(raw)>2*1024*1024:raise Stop("Respuesta excede el límite")
+        return json.loads(raw)
 def download(url,path,digest,prefix):
     url_allowed(url,prefix)
     if not re.fullmatch(r"[0-9a-f]{64}",str(digest)):raise Stop("SHA-256 ausente o inválido")
@@ -149,19 +158,48 @@ def probe(role,log):
         def r2():
             needed=("CLINICAL_R2_ACCOUNT_ID","CLINICAL_R2_BUCKET","CLINICAL_R2_ACCESS_KEY_ID","CLINICAL_R2_SECRET_ACCESS_KEY")
             if not all(cfg.get(k) for k in needed) or cfg["CLINICAL_R2_BUCKET"]!="dr-revelo-clinical-2026" or not re.fullmatch(r"[a-fA-F0-9]{32}",cfg["CLINICAL_R2_ACCOUNT_ID"]):return False
-            tree=ast.parse((root/"clinical_delivery.py").read_text(encoding="utf-8"));nodes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=="_r2_list_request"]
-            if len(nodes)!=1:return False
-            ns=dict(globals(),_clinical_settings=lambda:cfg)
-            exec(compile(ast.Module(body=nodes,type_ignores=[]),"verified_local_signer","exec"),ns)
-            with urllib.request.urlopen(ns["_r2_list_request"]({"list-type":"2","max-keys":"1"}),timeout=20) as response:return response.status==200
+            host=cfg["CLINICAL_R2_ACCOUNT_ID"]+".r2.cloudflarestorage.com"
+            path="/"+cfg["CLINICAL_R2_BUCKET"];qs="list-type=2&max-keys=1"
+            stamp=datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ");day=stamp[:8];scope=day+"/auto/s3/aws4_request"
+            payload=hashlib.sha256(b"").hexdigest()
+            signed="host;x-amz-content-sha256;x-amz-date"
+            canonical=f"GET\n{path}\n{qs}\nhost:{host}\nx-amz-content-sha256:{payload}\nx-amz-date:{stamp}\n\n{signed}\n{payload}"
+            to_sign=f"AWS4-HMAC-SHA256\n{stamp}\n{scope}\n{hashlib.sha256(canonical.encode()).hexdigest()}"
+            sign=lambda k,v:hmac.digest(k,v.encode(),"sha256")
+            key=sign(sign(sign(sign(("AWS4"+cfg["CLINICAL_R2_SECRET_ACCESS_KEY"]).encode(),day),"auto"),"s3"),"aws4_request")
+            sig=hmac.new(key,to_sign.encode(),hashlib.sha256).hexdigest()
+            auth=f"AWS4-HMAC-SHA256 Credential={cfg['CLINICAL_R2_ACCESS_KEY_ID']}/{scope}, SignedHeaders={signed}, Signature={sig}"
+            request=urllib.request.Request("https://"+host+path+"?"+qs,headers={"Host":host,"x-amz-date":stamp,"x-amz-content-sha256":payload,"Authorization":auth},method="GET")
+            with urllib.request.build_opener(NoRedirect()).open(request,timeout=20) as response:return response.status==200
         check("Cloudflare R2 (listado privado)",r2)
         def agenda():
             url=cfg.get("AGENDA_CLOUD_BASE_URL") or "https://fanserick-star.github.io/recepcion-dr-revelo-updates/"
             if not url.startswith("https://"):return False
             with urllib.request.urlopen(url,timeout=12) as res:return res.status==200
         check("Agenda web (disponibilidad)",agenda)
-        log("PENDIENTE · AZUR autenticado, Meta plantillas, TV e impresora: requieren pruebas específicas sin emitir ni enviar.")
+        def azur():
+            key=cfg.get("AZUR_READ_API_KEY","");base=cfg.get("AZUR_BASE_URL","").rstrip("/")
+            p=urllib.parse.urlsplit(base)
+            if not key or p.scheme!="https" or not p.hostname or p.username or p.password or p.query or p.fragment:return False
+            # Same fixed read-only resource used by Reception. Response is never logged or saved.
+            base=urllib.parse.urlunsplit((p.scheme,p.netloc,"","",""))
+            result=authenticated_get(base+"/plataforma/api/v2/facturas?limite=1",{"X-Api-Key":key,"Accept":"application/json"})
+            return result.get("ok") is True and isinstance(result.get("datos"),(dict,list))
+        check("AZUR consulta autenticada (sin emitir)",azur)
+        def meta():
+            token=cfg.get("WHATSAPP_CLINICAL_ACCESS_TOKEN","");phone=cfg.get("WHATSAPP_PHONE_NUMBER_ID","");version=cfg.get("WHATSAPP_GRAPH_VERSION","")
+            if not token or not re.fullmatch(r"[0-9]{8,32}",phone) or not re.fullmatch(r"v[0-9]{2,3}\.[0-9]+",version):return False
+            x=authenticated_get("https://graph.facebook.com/"+version+"/"+phone+"?fields=id",{"Authorization":"Bearer "+token})
+            return x.get("id")==phone
+        check("Meta WhatsApp (credencial y número, sin enviar)",meta)
+        log("PENDIENTE · aprobación de plantillas y confirmación de entrega real.")
     else:check("Neon Historia Clínica",lambda:sql("HISTORIA_DATABASE_URL"))
+    for k,label2 in (("HISTORIA_OFFICIAL_DATABASE_URL","Neon Historia oficial"),("HISTORIA_EMERGENCY_DATABASE_URL","Neon Historia emergencia")):
+        if cfg.get(k):check(label2,lambda k=k:sql(k))
+        else:log("PENDIENTE · "+label2+" no configurado para esta estación")
+    check("VLC instalado",lambda:bool(shutil.which("vlc") or pathlib.Path(r"C:\Program Files\VideoLAN\VLC\vlc.exe").is_file() or pathlib.Path(r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe").is_file()))
+    check("FFmpeg disponible en PATH",lambda:bool(shutil.which("ffmpeg")))
+    log("PENDIENTE · verificación física de impresión, TV, certificado y WebView2.")
     log("PENDIENTE · respaldo de originales, certificado, sincronización real y LAN; no se declaran recuperados.")
 def verify_backup(path,log):
     import sqlite3
@@ -180,7 +218,12 @@ def main():
     tk.Label(win,text="Instalación segura · canales oficiales · diagnóstico sin operaciones clínicas",font=("Segoe UI",10),bg="#f0f5f8",fg="#526b7b").pack(pady=(2,14))
     cards=tk.Frame(win,bg="#f0f5f8");cards.pack(fill="x",padx=22);cards.columnconfigure((0,1),weight=1)
     output=tk.Text(win,height=10,bg="white",fg="#173b54",font=("Consolas",10),relief="flat",wrap="word",state="disabled")
-    def log(msg):events.put(("log",msg))
+    def log(msg):
+        events.put(("log",msg))
+        try:
+            logs=ROOT/"logs";logs.mkdir(parents=True,exist_ok=True)
+            with (logs/"recovery-v3-status.log").open("a",encoding="utf-8") as f:f.write(datetime.now().isoformat(timespec="seconds")+" "+msg+"\n")
+        except OSError:pass
     def approve(ticket,code):events.put(("approve",(ticket,code)))
     def start(mode):
         nonlocal busy
