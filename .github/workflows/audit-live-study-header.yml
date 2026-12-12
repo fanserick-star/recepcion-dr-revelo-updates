@@ -1,0 +1,31 @@
+name: Verify live study delivery header without sending
+on:
+  push:
+    branches: ['audit/study-header-20261212']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WORKER_URL: https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev
+    steps:
+      - name: Confirm manual route and original header media
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 "$WORKER_URL/clinical/study/status" -o /tmp/study-status.json
+          python - <<'PY'
+          import json
+          d=json.load(open('/tmp/study-status.json'))
+          assert d.get('enabled') is True and d.get('template')=='_entrega_estudio_clinico_v2',d
+          print('STUDY_ROUTE_ACTIVE')
+          PY
+          curl -sS --max-time 90 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Cache-Control: no-cache' "$WORKER_URL/clinical/study/preflight?audit=$(date +%s)" -o /tmp/study-header.json
+          python - <<'PY'
+          import json
+          d=json.load(open('/tmp/study-header.json'))
+          print('STUDY_PREFLIGHT_RESULT',json.dumps({k:d.get(k) for k in ('ok','enabled','approval_source','header_ready','media_upload_verified','template','language','sent_messages','error')}))
+          assert d.get('ok') is True and d.get('media_upload_verified') is True and d.get('sent_messages')==0
+          PY
