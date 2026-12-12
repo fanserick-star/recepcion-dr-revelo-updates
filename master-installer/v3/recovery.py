@@ -218,8 +218,52 @@ def probe(role,log):
         else:log("PENDIENTE · "+label2+" no configurado para esta estación")
     check("VLC instalado",lambda:bool(shutil.which("vlc") or pathlib.Path(r"C:\Program Files\VideoLAN\VLC\vlc.exe").is_file() or pathlib.Path(r"C:\Program Files (x86)\VideoLAN\VLC\vlc.exe").is_file()))
     check("FFmpeg disponible en PATH",lambda:bool(shutil.which("ffmpeg")))
-    log("PENDIENTE · verificación física de impresión, TV, certificado y WebView2.")
-    log("PENDIENTE · respaldo de originales, certificado, sincronización real y LAN; no se declaran recuperados.")
+    log("PENDIENTE · verificación física de impresión, TV y WebView2.")
+    if role=="hist":log("MANUAL · El doctor instala su certificado original y contraseña desde Firma electrónica.")
+    log("PENDIENTE · respaldo de originales, sincronización real y LAN; no se declaran recuperados.")
+TV_LOCAL="http://127.0.0.1:8899"
+def tv_get(path):
+    # Never proxy local TV requests; only read the documented local endpoints.
+    if path not in ("/api/status","/api/tv/discovery","/TV-APK/manifest","/api/tv/apk/status","/api/tv/presentation-status"):raise Stop("Consulta TV no permitida")
+    with urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect()).open(TV_LOCAL+path,timeout=5) as r:
+        return json.loads(r.read(65536))
+def tv_addresses(value):
+    import ipaddress
+    p=urllib.parse.urlsplit(value)
+    if p.scheme!="http" or p.port!=8899 or p.path!="/TV" or p.username or p.password or p.query or p.fragment:raise Stop("Dirección TV inválida")
+    ip=ipaddress.IPv4Address(p.hostname or "")
+    if not any(ip in ipaddress.ip_network(n) for n in ("10.0.0.0/8","172.16.0.0/12","192.168.0.0/16")):raise Stop("Recepción no tiene dirección LAN privada utilizable")
+    base="http://"+str(ip)+":8899"
+    return base+"/TV",base+"/TV-APK"
+def tv_install_info():
+    discovery=tv_get("/api/tv/discovery");status=tv_get("/api/status")
+    if discovery.get("service")!="dr-revelo-tv" or status.get("ok") is not True:raise Stop("Abre Recepción y activa la pantalla TV antes de continuar")
+    display,apk=tv_addresses(status["tv_url"])
+    out={"display":display,"apk":apk,"apk_ok":False,"version":"","fresh":False,"seen":bool(status.get("tv_online"))}
+    try:
+        manifest=tv_get("/TV-APK/manifest")
+        installed=PRODUCTS["rec"][0]/"dr-revelo-tv.apk"
+        if manifest.get("available") is True and installed.is_file() and 0<installed.stat().st_size<=20_000_000:
+            digest=hashlib.sha256(installed.read_bytes()).hexdigest()
+            app,_=channels("rec")
+            entries=[x for x in app["files"] if x.get("path")=="dr-revelo-tv.apk"]
+            if len(entries)==1 and digest==manifest.get("sha256")==entries[0].get("sha256"):
+                out.update(apk_ok=True,version=str(manifest.get("version_name","")),digest=digest)
+        report=tv_get("/api/tv/apk/status")
+        out["fresh"]=bool(report.get("installed_version"))
+        out["reported_version"]=str(report.get("installed_version",""))
+    except Exception:pass
+    return out
+def tv_export_apk(folder,info):
+    if not info.get("apk_ok"):raise Stop("APK sin verificación del canal oficial")
+    src=PRODUCTS["rec"][0]/"dr-revelo-tv.apk"
+    if src.stat().st_size>20_000_000:raise Stop("APK demasiado grande")
+    data=src.read_bytes()
+    if hashlib.sha256(data).hexdigest()!=info["digest"]:raise Stop("El APK cambió; vuelve a comprobar")
+    dest=folder/"dr-revelo-tv.apk"
+    if dest.exists():raise Stop("Ya existe un APK en la carpeta; elige otra")
+    with dest.open("xb") as f:f.write(data)
+    return dest
 def verify_backup(path,log):
     import sqlite3
     files=list(path.rglob("*.db"))+list(path.rglob("*.sqlite"))+list(path.rglob("*.sqlite3"))
@@ -278,6 +322,11 @@ def main():
                         create_private(r,pathlib.Path(p))
                         log("Paquete privado creado · "+PRODUCTS[r][4])
                     log("Guarda los paquetes junto al EXE en tu medio privado. No se subieron a Internet.")
+                elif mode=="tv":
+                    if not PRODUCTS["rec"][0].is_dir():raise Stop("Instala Recepción primero")
+                    info=tv_install_info()
+                    events.put(("tv",info))
+                    log("OK · servicio TV de Recepción localizado; instalación física de la nueva pantalla pendiente")
                 elif mode=="backup":verify_backup(pathlib.Path(p),log)
                 else:
                     for r in PRODUCTS:probe(r,log)
@@ -286,17 +335,51 @@ def main():
             except Exception as e:log("DETENIDO · "+type(e).__name__+" (detalle privado omitido)")
             finally:events.put(("done",None))
         threading.Thread(target=job,daemon=True).start()
-    options=[("Instalar Recepción","PC de secretaría","rec"),("Instalar Historia Clínica","PC del doctor","hist"),("Instalar ambos","Instalación completa","both"),("Reparar instalación","Conserva bases y configuración","repair"),("Verificar respaldo","Solo lectura · restauración pendiente","backup"),("Diagnóstico integral","Comprueba conexiones","diag"),("Preparar paquete privado","Desde una PC autorizada · sin códigos","private")]
+    options=[("Instalar Recepción","PC de secretaría","rec"),("Instalar Historia Clínica","PC del doctor","hist"),("Instalar ambos","Instalación completa","both"),("Reparar instalación","Conserva bases y configuración","repair"),("Verificar respaldo","Solo lectura · restauración pendiente","backup"),("Diagnóstico integral","Comprueba conexiones","diag"),("Preparar paquete privado","Desde una PC autorizada · sin códigos","private"),("Instalar o cambiar TV","Android / Google TV o navegador","tv")]
     buttons=[]
     for i,(title,desc,mode) in enumerate(options):
         b=tk.Button(cards,text=title+"\n"+desc,font=("Segoe UI",11),bg="white",fg="#173b54",activebackground="#d8eeef",relief="flat",bd=0,pady=12,command=lambda m=mode:start(m));b.grid(row=i//2,column=i%2,sticky="ew",padx=5,pady=5);buttons.append(b)
     output.pack(fill="both",expand=True,padx=27,pady=14)
     tk.Label(win,text="PREVISUALIZACIÓN V3 · No habilita servicios sin verificar",bg="#f0f5f8",fg="#8b602c").pack(pady=(0,12))
+    def tv_window(info):
+        dialog=tk.Toplevel(win);dialog.title("Instalar o cambiar televisor");dialog.geometry("710x550");dialog.configure(bg="#f0f5f8")
+        dialog.transient(win)
+        tk.Label(dialog,text="Conectar una pantalla nueva",font=("Segoe UI",19,"bold"),fg="#173b54",bg="#f0f5f8").pack(pady=(18,8))
+        def label(t):tk.Label(dialog,text=t,wraplength=650,justify="left",fg="#173b54",bg="#f0f5f8",font=("Segoe UI",10)).pack(anchor="w",padx=22,pady=5)
+        def urlbox(value):
+            frame=tk.Frame(dialog,bg="#f0f5f8");frame.pack(fill="x",padx=22,pady=3)
+            var=tk.StringVar(value=value);tk.Entry(frame,textvariable=var,state="readonly",font=("Consolas",11)).pack(side="left",fill="x",expand=True)
+            def copy():dialog.clipboard_clear();dialog.clipboard_append(value);dialog.update()
+            tk.Button(frame,text="Copiar",command=copy).pack(side="right",padx=5)
+        label("1. Cierra la aplicación de la TV anterior. Conecta la nueva TV a la misma red privada que Recepción. No hace falta usar la marca anterior.")
+        label("2. Android TV / Google TV: abre la dirección de instalación en el navegador o utiliza un USB.")
+        if info.get("apk_ok"):
+            urlbox(info["apk"]);label("APK piloto verificado · versión "+info["version"]+". Confirma la instalación en la TV; vuelve a desactivar fuentes desconocidas.")
+            def export():
+                folder=filedialog.askdirectory(parent=dialog,title="Elegir USB o carpeta de la APK")
+                if folder:
+                    try:tv_export_apk(pathlib.Path(folder),info);messagebox.showinfo("APK","APK verificada copiada. Instálala en la TV.",parent=dialog)
+                    except Exception:messagebox.showerror("APK","No se pudo copiar sin sobrescribir; vuelve a verificar o elige otra carpeta.",parent=dialog)
+            tk.Button(dialog,text="Copiar APK verificada a USB",command=export).pack(anchor="w",padx=22)
+        else:label("APK no verificada en el canal oficial. Actualiza Recepción o utiliza el navegador.")
+        label("3. Abre Dr. Revelo TV e introduce la dirección de Recepción. En otras Smart TV utiliza un navegador compatible; si no existe, un dispositivo Android TV externo.")
+        urlbox(info["display"])
+        label("4. En Recepción, comprueba conexión, publicidad, volumen, voz y campana en modo de pruebas sin pacientes. La reproducción nativa o la superposición dependen del televisor.")
+        status=tk.StringVar(value="Estado: "+("hay una pantalla conectada; no se ha identificado cuál" if info.get("seen") else "esperando conexión"))
+        tk.Label(dialog,textvariable=status,wraplength=650,fg="#247b83",bg="#f0f5f8").pack(pady=7)
+        def check():
+            try:
+                st=tv_get("/api/status");apk=tv_get("/api/tv/apk/status")
+                status.set("Estado: "+("pantalla detectada" if st.get("tv_online") else "sin pantalla detectada")+(" · APK "+str(apk.get("installed_version")) if apk.get("installed_version") else "")+"; confirma físicamente que es la nueva TV.")
+            except Exception:status.set("Recepción no responde. Revisa red y panel de TV.")
+        tk.Button(dialog,text="Comprobar conexión",command=check).pack()
+        tk.Button(dialog,text="Cerrar",command=dialog.destroy).pack(pady=8)
     def poll():
         nonlocal busy
         while not events.empty():
             kind,data=events.get()
             if kind=="log":output.configure(state="normal");output.insert("end",data+"\n");output.see("end");output.configure(state="disabled")
+            elif kind=="tv":tv_window(data)
             elif kind=="done":busy=False
         for b in buttons:b.configure(state="disabled" if busy else "normal")
         win.after(150,poll)

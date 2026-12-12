@@ -41,3 +41,14 @@ with tempfile.TemporaryDirectory() as t:
     else:raise AssertionError("tamper/damage")
 assert "def fetch_config(" not in src and "/enroll" not in src and "/poll" not in src
 print("PRIVATE_PACKAGE_ROUNDTRIP_AND_NO_REMOTE_ACTIVATION_OK")
+
+assert m.tv_addresses("http://192.168.1.10:8899/TV")==("http://192.168.1.10:8899/TV","http://192.168.1.10:8899/TV-APK")
+for bad in ("http://127.0.0.1:8899/TV","http://8.8.8.8:8899/TV","http://192.168.1.2:9999/TV","http://192.168.1.2:8899/TV?tv=1"):
+    try:m.tv_addresses(bad)
+    except (m.Stop,ValueError):pass
+    else:raise AssertionError("unsafe TV URL")
+try:m.tv_get("/api/firewall/repair")
+except m.Stop:pass
+else:raise AssertionError("TV mutation route")
+assert "clave_firma_windows.dpapi" not in src
+print("TV_PRIVATE_LAN_READONLY_AND_MANUAL_SIGNATURE_OK")

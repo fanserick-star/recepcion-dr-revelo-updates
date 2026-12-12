@@ -33,3 +33,6 @@ Revisión estática selectiva de Recepción 5.0.66, Historia 1.4.132 (main 15492
 
 ## Orden siguiente
 A. Completar exportador y diagnóstico de configuración por rol (solo configuración). B. Generar paquetes en las PCs existentes, con medio seguro. C. Dependencias y dispositivos. D. Firma y puesta en servicio controlada. E. Simulacro. F. Respaldo integral cifrado, al final. No publicar ni desplegar cambios a producción desde esta auditoría.
+
+## Decisión posterior del usuario
+Firma queda a cargo del doctor con su archivo y contraseña; no es bloqueo para el instalador. TV nueva: asistente local de instalación y diagnóstico en Recovery 3.0.2, sin migrar automáticamente identidad ni activar voz privada. Validación física pendiente. Mantener resto de hallazgos y respaldo integral al final.

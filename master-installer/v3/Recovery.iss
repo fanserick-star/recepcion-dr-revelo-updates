@@ -1,7 +1,7 @@
 [Setup]
 AppId=DrReveloRecoveryV3Preview
 AppName=Consultorio Dr. Armando Revelo - Recuperacion
-AppVersion=3.0.1-preview
+AppVersion=3.0.2-preview
 DefaultDirName={tmp}\DrReveloRecoveryV3
 DisableDirPage=yes
 DisableProgramGroupPage=yes
