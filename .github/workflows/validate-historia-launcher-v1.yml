@@ -65,7 +65,7 @@ jobs:
           assert app_source['sourceRoot']=='historia-clinica/app'
           assert 'appVersion' not in app_source
           assert 'files' not in app_source
-          assert str(manifest['launcher_minimum']) <= launcher_version
+          assert tuple(map(int, str(manifest['launcher_minimum']).split('.'))) <= tuple(map(int, launcher_version.split('.')))
           assert str(manifest['version'])==str(version)
           assert str(manifest['app_version'])==str(version)
           assert str(manifest['runtime_version'])==str(version)
