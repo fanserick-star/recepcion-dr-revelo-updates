@@ -16,7 +16,7 @@ let sends=0,authorized=true,metaReject=false;
 const env={CLINICAL_LINKS_R2:{get:async k=>k.endsWith("/manifest.json")?{size:100,text:async()=>JSON.stringify(manifest)}:null},DATABASE_URL:"test",WHATSAPP_ACCESS_TOKEN:"test",WHATSAPP_PHONE_NUMBER_ID:"123456789"};
 const deps={headerAsset:bytes,sha256:async x=>x,withClient:async(e,fn)=>fn({query:async()=>({rows:authorized?[{}]:[]})}),rememberClinicalReceipt:async()=>{},fetcher:async(u,o={})=>{
  const url=new URL(u);
- if(url.pathname.endsWith("/messages")){sends++;const body=JSON.parse(o.body);assert.equal(body.template.name,template.name);assert.equal(body.template.language.code,"es_EC");assert.equal(body.template.components[0].parameters[0].image.link,headerUrl);assert.equal(body.template.components[2].parameters[0].text,slug);return metaReject?Response.json({error:{code:132001}},{status:400}):Response.json({messages:[{id:"synthetic-id"}]});}
+ if(url.pathname.endsWith("/messages")){sends++;assert.equal(o.redirect,"manual");const body=JSON.parse(o.body);assert.equal(body.template.name,template.name);assert.equal(body.template.language.code,"es_EC");assert.equal(body.template.components[0].parameters[0].image.link,headerUrl);assert.equal(body.template.components[2].parameters[0].text,slug);return metaReject?Response.json({error:{code:132001}},{status:400}):Response.json({messages:[{id:"synthetic-id"}]});}
  throw Error("Unexpected external call");
 }};
 assert.equal((await serveStudyDispatch(req("dispatch"),{},{})).status,503);
@@ -25,6 +25,8 @@ assert.equal((await serveStudyDispatch(req("check"),env,{...deps,headerAsset:new
 const checked=await serveStudyDispatch(req("check"),env,deps);assert.equal(checked.status,200);assert.equal((await checked.json()).approval_source,"operator_confirmed");assert.equal(sends,0);
 const sent=await serveStudyDispatch(req("dispatch"),env,deps);assert.equal(sent.status,200);assert((await sent.json()).accepted_by_meta);assert.equal(sends,1);
 metaReject=true;const rejected=await serveStudyDispatch(req("dispatch"),env,deps);assert.equal(rejected.status,409);const rejection=await rejected.json();assert(rejection.no_send);assert.equal(rejection.meta_code,132001);assert.equal(rejection.meta_http,400);
+const redirectResult=await serveStudyDispatch(req("dispatch"),env,{...deps,fetcher:async(u,o)=>{assert.equal(o.redirect,"manual");return new Response(null,{status:302,headers:{Location:"https://example.invalid/never-follow"}});}});
+assert.equal(redirectResult.status,502);const redirectDiagnostic=await redirectResult.json();assert(redirectDiagnostic.uncertain);assert.equal(redirectDiagnostic.meta_http,302);
 const preflight=new Request(base+"preflight");assert.equal((await serveStudyPreflight(preflight,env,{...deps,authorized:async()=>false})).status,404);
 const check=await serveStudyPreflight(preflight,env,{...deps,authorized:async()=>true});assert.equal(check.status,200);assert.equal((await check.json()).header_url,headerUrl);assert.equal(sends,2);
 const banner=await serveStudyHeader(new Request(headerUrl),bytes);assert.equal(banner.status,200);assert.equal(banner.headers.get("Content-Type"),"image/png");assert.equal(createHash("sha256").update(Buffer.from(await banner.arrayBuffer())).digest("hex"),hash);
