@@ -338,8 +338,8 @@ section{{margin:0 0 8mm}}h2{{font-family:Georgia,serif;font-size:13pt;margin:0 0
 
 
 _HOSPITAL_FORMS = {
-    "hospitalizacion": ("Hoja diaria de hospitalización", "Evolución, indicaciones y controles diarios"),
-    "kardex": ("Kárdex de enfermería", "Medicación, administración y cuidados"),
+    "hospitalizacion": ("Hoja diaria de hospitalización", "Evolución, indicaciones y controles diarios · PDF A4"),
+    "kardex": ("Kárdex de enfermería", "Medicación, administración y cuidados · PDF A4"),
     "formulario-002": ("Formulario 002 – Consulta externa", "Respaldo de reposo IESS · 2 páginas A4"),
 }
 
@@ -355,122 +355,32 @@ def _hospital_cards() -> str:
 
 
 def _hospital_form_html(kind: str, print_now: bool = False) -> str:
-    title = _HOSPITAL_FORMS[kind][0].upper()
-
-    def section(number, heading, content):
-        return f"<section><h2>{number:02d}&nbsp; {_e(heading)}</h2>{content}</section>"
-
-    def fields(*items, height=8):
-        cols = "".join(f"<div class='field' style='flex:{weight};height:{height}mm'><b>{_e(label)}</b></div>" for label, weight in items)
-        return f"<div class='fields'>{cols}</div>"
-
-    def grid(columns, count, height=5.5):
-        cg = "".join(f"<col style='width:{width}%'>" for label, width in columns)
-        th = "".join(f"<th>{_e(label)}</th>" for label, width in columns)
-        row = "<tr>" + "".join("<td></td>" for _ in columns) + "</tr>"
-        return f"<table style='--row-h:{height}mm'><colgroup>{cg}</colgroup><thead><tr>{th}</tr></thead><tbody>{row * count}</tbody></table>"
-
-    def lines(count, height=5.3):
-        return f"<div class='lines' style='--line-h:{height}mm'>" + "<div></div>" * count + "</div>"
-
-    identification = fields(("Fecha", 1), ("N.º historia clínica", 1), ("Habitación / cama", 1))
-    if kind == "hospitalizacion":
-        patient = (
-            fields(("Apellidos y nombres", 2), ("Cédula", 1))
-            + fields(("Edad", .6), ("Sexo", .6), ("Fecha y hora de ingreso", 1.8))
-            + fields(("Diagnóstico de ingreso", 1.6), ("Alergias", 1.4))
-            + fields(("Procedimiento / cirugía", 1))
-        )
-        vital = grid([("Hora", 13), ("PA (mmHg)", 17), ("FC (lpm)", 12), ("FR (rpm)", 12), ("Temp. (°C)", 13), ("SpO₂ (%)", 12), ("Dolor 0–10", 12), ("Iniciales", 9)], 5, 5)
-        treatment = grid([("Medicamento / indicación", 42), ("Dosis", 18), ("Vía", 15), ("Frecuencia / horario", 25)], 4, 5)
-        balance = fields(("Ingresos (mL)", 1), ("Diuresis (mL)", 1), ("Otros egresos (mL)", 1), ("Balance (mL)", 1), height=9)
-        status = "<div class='status'><span>□ Estable</span><span>□ Observación</span><span>□ Alta</span><span>□ Traslado</span><span>Hora: __________</span></div>"
-        body = (
-            section(1, "Identificación del registro", identification)
-            + section(2, "Datos del paciente", patient)
-            + section(3, "Control de signos vitales", vital)
-            + section(4, "Evolución médica / examen clínico", lines(4))
-            + section(5, "Indicaciones médicas / plan terapéutico", lines(3))
-            + section(6, "Tratamiento / medicación indicada", treatment)
-            + section(7, "Observaciones de enfermería", lines(3))
-            + section(8, "Balance hídrico", balance)
-            + section(9, "Estado al final del día", status)
-        )
-        signatures = ("Firma y sello del médico", "Firma de enfermería / responsable")
-    else:
-        patient = fields(("Apellidos y nombres", 2.2), ("Cédula", 1), ("Edad", .5)) + fields(("Diagnóstico", 1.5), ("Alergias", 1.5))
-        orders = fields(("Dieta", 1), ("Actividad", 1), ("Vía venosa", 1)) + fields(("Oxígeno", 1), ("Sonda vesical", 1), ("Cuidados especiales", 1.5))
-        meds = grid([("Medicamento / solución", 24), ("Dosis", 11), ("Vía", 8), ("Frecuencia", 11), ("Hora prog.", 10), ("Hora real", 10), ("Firma / iniciales", 12), ("Observaciones", 14)], 10, 6.4)
-        care = grid([("Procedimiento / cuidado", 36), ("Hora", 13), ("Responsable", 22), ("Observaciones", 29)], 4, 6)
-        tracking = fields(("Diuresis (mL)", 1), ("Evacuaciones", 1), ("Dolor (0–10)", 1), ("Respuesta al tratamiento", 2), height=12)
-        body = (
-            section(1, "Identificación", identification)
-            + section(2, "Datos del paciente", patient)
-            + section(3, "Resumen de indicaciones", orders)
-            + section(4, "Medicamentos y administración", meds + "<p class='hint'>Una fila por administración. Registrar hora real, iniciales y motivo si se omite o difiere una dosis.</p>")
-            + section(5, "Procedimientos y cuidados de enfermería", care)
-            + section(6, "Novedades / incidentes", lines(4, 6))
-            + section(7, "Control y seguimiento", tracking)
-        )
-        signatures = ("Firma de enfermería / responsable", "Firma del médico tratante")
+    title = _HOSPITAL_FORMS[kind][0]
+    url = f"/material/formato-pdf/{kind}"
+    content = f"""<main class='material-viewer'><div class='material-head'><div><span class='eyebrow'>MATERIAL · PDF</span>
+<h1>{_e(title)}</h1><p>Formato interno del consultorio en PDF · una página A4 · formato en blanco</p></div>
+<div class='material-actions'><a class='mat-btn' href='/material'>Volver</a>
+<a class='mat-btn' href='{url}' download='{kind}.pdf'>Guardar PDF</a>
+<button class='mat-btn primary' type='button' id='print-pdf'>Abrir PDF para imprimir</button></div></div>
+<div class='viewer-box'><iframe src='{url}#toolbar=1&view=FitH' title='{_e(title)}'></iframe></div>
+<p class='material-note'>Imprima el PDF en tamaño A4 desde el visor. Si la vista previa no aparece, abra el PDF en Windows o guárdelo.</p></main>"""
     auto = "true" if print_now else "false"
-    return f"""<!doctype html><html lang='es'><head><meta charset='utf-8'>
-<meta name='viewport' content='width=device-width,initial-scale=1'><title>{_e(title)}</title>
-<style id='hospital-print-css'>
-*{{box-sizing:border-box}}html,body{{margin:0!important;padding:0!important;background:#fff!important;background-image:none!important;color:#203446;font-family:Arial,Helvetica,sans-serif}}
-.toolbar{{width:190mm;max-width:100%;margin:10px auto;display:flex;align-items:center;gap:8px}}
-.toolbar a,.toolbar button{{font:700 14px Arial;background:#173b66;color:white;border:0;border-radius:8px;padding:10px 15px;text-decoration:none;cursor:pointer}}
-.sheet{{position:relative;box-sizing:border-box;width:210mm;max-width:100%;min-height:0;margin:0 auto;padding:10mm 10mm 8mm;background:#fff!important;background-image:none!important;box-shadow:none!important;border:0!important}}
-.paper-content{{position:relative;z-index:1}}.watermark{{position:absolute;left:50%;top:53%;transform:translate(-50%,-50%);width:105mm;height:auto;opacity:.075;filter:grayscale(1) blur(.32mm);image-rendering:auto;pointer-events:none;z-index:0}}
-header{{padding:0 0 2mm;border-bottom:.35mm solid #9aabb7;margin-bottom:2mm}}header h1{{font-size:17pt;line-height:1.15;margin:0 0 1mm}}header p{{font-size:10pt;margin:0}}
-section{{margin-bottom:1.8mm;break-inside:avoid;page-break-inside:avoid}}
-h2{{margin:0;padding:1.1mm 2mm;background:#edf0f2;font-size:9pt;line-height:1.15;font-weight:700;border-bottom:.2mm solid #aebac5}}
-.fields{{display:flex;border-left:.2mm solid #9eacb8;border-bottom:.2mm solid #9eacb8}}.field{{border-right:.2mm solid #9eacb8;min-width:0;padding:1mm 1.4mm;font-size:7.2pt}}.field b{{text-transform:uppercase}}
-table{{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7.4pt}}th,td{{border:.2mm solid #9eacb8;text-align:left;padding:.8mm 1mm}}th{{font-weight:700;background:#f1f3f4;height:5.3mm;line-height:1.15}}td{{height:var(--row-h)}}
-.lines>div{{height:var(--line-h);border-bottom:.2mm solid #9eacb8}}
-.status{{display:flex;justify-content:space-between;padding:2mm 1mm;border-bottom:.2mm solid #9eacb8;font-size:8pt}}
-.hint{{font-size:7pt;margin:1mm 0 0;color:#455969}}
-.signatures{{display:flex;gap:15mm;margin:20mm 7mm 0;text-align:center;font-size:8pt;font-weight:bold;break-inside:avoid;page-break-inside:avoid}}.signatures div{{flex:1;border-top:.2mm solid #8393a0;padding-top:1.2mm}}
-@page{{size:A4 portrait;margin:0;background:#fff}}
-@media print{{html,body{{width:210mm!important;min-height:0!important;margin:0!important;padding:0!important;background:#fff!important;background-image:none!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}}.toolbar{{display:none!important}}.sheet{{width:210mm!important;max-width:none!important;min-height:0!important;margin:0!important;padding:10mm 10mm 8mm!important;background:#fff!important;background-image:none!important;box-shadow:none!important;border:0!important}}.paper-content,.fields,.field,td,.lines,.status,.signatures{{background:transparent!important;box-shadow:none!important}}}}
-@media screen{{body{{background:#fff!important}}}}
-</style></head><body>
-<div class='toolbar'><button id='print-form' type='button'>Imprimir</button><a href='/material'>Volver a Material</a></div>
-<main class='sheet'><img id='doctor-watermark' class='watermark' src='/static/doctor_logo.png' alt=''>
-<div class='paper-content'><header><h1>{_e(title)}</h1><p>Consultorio Dr. Armando Revelo · Urología</p></header>
-{body}<div class='signatures'><div>{_e(signatures[0])}</div><div>{_e(signatures[1])}</div></div>
-</div></main>
-<script>
-const logo=document.getElementById('doctor-watermark');
-let printing=false;
-async function printForm(){{
-  if(printing)return;
-  printing=true;
-  const button=document.getElementById('print-form');
-  button.disabled=true;
-  try{{
-    if(logo.decode)await logo.decode();
-    if(!logo.complete || !logo.naturalWidth)throw new Error('No se pudo cargar el logo original del consultorio. Vuelva a abrir el formato antes de imprimir.');
-    // Usar el mismo motor nativo que recetas y certificados: HTML vectorial,
-    // sin captura de pantalla, con fondos habilitados y sin encabezados del navegador.
-    if(window.chrome&&window.chrome.webview&&typeof window.chrome.webview.postMessage==='function'){{
-      let printer='';
-      try{{
-        const r=await fetch('/api/documentos/impresora?kind=certificate',{{cache:'no-store'}});
-        if(r.ok){{const d=await r.json();printer=String(d.printer||'');}}
-      }}catch(_e){{}}
-      // La ventana nativa recibe solo la ruta de vista previa (sin print_now)
-      // para no disparar otra impresión de forma recursiva.
-      window.chrome.webview.postMessage({{type:'historia-print-url',url:location.pathname,printer}});
-    }}else{{
-      window.print();
-    }}
-  }}catch(err){{alert(err.message||'No se pudo preparar la impresión.');}}
-  finally{{setTimeout(()=>{{printing=false;button.disabled=false;}},1200);}}
+    script = f"""<script>
+const printButton=document.getElementById('print-pdf');
+async function openPdf(){{
+    if(printButton.disabled)return;
+    printButton.disabled=true;
+    try{{
+        const r=await fetch('/api/material/formato-pdf/{kind}/abrir',{{method:'POST'}});
+        const data=await r.json();
+        if(!r.ok || !data.ok)throw new Error(data.error||'No se pudo abrir el PDF.');
+    }}catch(err){{alert((err.message||'No se pudo abrir el PDF.')+' Puede usar Guardar PDF y abrirlo manualmente.');}}
+    finally{{printButton.disabled=false;}}
 }}
-document.getElementById('print-form').addEventListener('click',printForm);
-if({auto})window.addEventListener('load',()=>setTimeout(printForm,350),{{once:true}});
-</script></body></html>"""
+printButton.addEventListener('click',openPdf);
+if({auto})window.addEventListener('load',openPdf,{{once:true}});
+</script>"""
+    return _shell(title, content, script=script)
 
 
 def _material_page(message: str = "") -> str:
@@ -658,6 +568,43 @@ def _install_on_app(app: FastAPI) -> None:
     @app.get("/material/kardex", response_class=HTMLResponse)
     def material_kardex(print_now: int = Query(default=0)):
         return HTMLResponse(_hospital_form_html("kardex", bool(print_now)))
+
+    @app.get("/material/formato-pdf/{kind}")
+    def material_hospital_pdf(kind: str):
+        from fastapi.responses import Response
+        from material_hospital_pdf import hospital_pdf, TITLES
+        if kind not in TITLES:
+            return JSONResponse({"ok": False, "error": "Formato no permitido"}, status_code=404)
+        return Response(hospital_pdf(kind), media_type="application/pdf",
+                        headers={"Content-Disposition": f'inline; filename="{kind}.pdf"', "Cache-Control": "no-store"})
+
+    @app.post("/api/material/formato-pdf/{kind}/abrir")
+    def material_hospital_pdf_open(kind: str):
+        from material_hospital_pdf import hospital_pdf, TITLES
+        import tempfile
+        import hashlib
+        if kind not in TITLES:
+            return JSONResponse({"ok": False, "error": "Formato no permitido"}, status_code=404)
+        if os.name != "nt":
+            return JSONResponse({"ok": False, "error": "Abra o descargue el PDF desde el visor."}, status_code=400)
+        try:
+            data = hospital_pdf(kind)
+            folder = ROOT / "data" / "material_formatos_pdf"
+            folder.mkdir(parents=True, exist_ok=True)
+            name = kind + "-" + hashlib.sha256(data).hexdigest()[:16] + ".pdf"
+            path = folder / name
+            if not path.is_file() or path.read_bytes() != data:
+                with tempfile.NamedTemporaryFile(dir=folder, suffix=".tmp", delete=False) as f:
+                    tmp = Path(f.name)
+                    f.write(data)
+                try:
+                    tmp.replace(path)
+                finally:
+                    tmp.unlink(missing_ok=True)
+            os.startfile(str(path))
+            return JSONResponse({"ok": True})
+        except Exception:
+            return JSONResponse({"ok": False, "error": "No se pudo abrir el PDF con el visor de Windows."}, status_code=500)
 
     @app.get("/material/formulario-002", response_class=HTMLResponse)
     def material_formulario_002(print_now: int = Query(default=0)):
