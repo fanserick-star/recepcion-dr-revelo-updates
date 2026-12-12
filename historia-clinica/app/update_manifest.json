@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.132",
-  "app_version": "1.4.132",
-  "runtime_version": "1.4.132",
+  "version": "1.4.133",
+  "app_version": "1.4.133",
+  "runtime_version": "1.4.133",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -36,7 +36,8 @@
     "neon_official_return.py",
     "neon_return_settings.py",
     "static/clinical_video_library.js",
-    "static/clinical_video_timeline.css"
+    "static/clinical_video_timeline.css",
+    "material_formulario_002.py"
   ],
   "required_python_packages": [
     {
@@ -98,11 +99,12 @@
     "neon_official_return.py",
     "neon_return_settings.py",
     "clinical_vlc_player.py",
-    "launcher_recovery.py"
+    "launcher_recovery.py",
+    "material_formulario_002.py"
   ],
   "notes": {
-    "purpose": "Tres acciones Guardar, Vista previa e Imprimir firman y archivan el mismo PDF; reutilización por huella de contenido; reimpresión original sin duplicados.",
-    "previous_version": "1.4.131",
+    "purpose": "Formulario 002 MSP 2021 en blanco, dos páginas A4 vectoriales, vista previa e impresión desde Material. No modifica información clínica ni firmas.",
+    "previous_version": "1.4.132",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -692,6 +694,9 @@
     "clinical_study_images": true,
     "clinical_study_patient_portal": false,
     "clinical_study_images_counter": true,
-    "clinical_study_documents_lan": true
+    "clinical_study_documents_lan": true,
+    "material_formulario_002_blank_a4": true,
+    "material_formulario_002_pages": 2,
+    "material_formulario_002_offline": true
   }
 }
