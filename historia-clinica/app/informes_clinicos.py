@@ -241,10 +241,9 @@ body.clinical-document-editor .report-testicular .report-card .docs-fields>label
  <div class='docs-card report-card' style='margin-top:16px'><h3>Descripción del estudio</h3>
  <div class='docs-fields'>{fields_markup}</div></div>
  <div class='doc-actions report-actions'>
-  <button id='report-save' class='doc-primary' type='button'>Guardar informe</button>
+  <button id='report-save' class='doc-primary' type='button'>Guardar</button>
   <button id='report-preview' class='doc-light' type='button'>Vista previa</button>
-  <button id='report-print' class='doc-primary' type='button'>Guardar e imprimir</button>
-  <button id='report-sign' class='doc-light' type='button'>Guardar y firmar PDF</button>
+  <button id='report-print' class='doc-primary' type='button'>Imprimir</button>
   <span class='report-state' id='report-state'>{_e(status_text)}</span>
  </div>
 </section>
@@ -261,19 +260,34 @@ body.clinical-document-editor .report-testicular .report-card .docs-fields>label
         actions_end = body.index("</div>", actions_start)
         body = (body[:actions_start] +
             "<div class='doc-actions report-actions'>"
-            "<a class='doc-primary' target='_blank' rel='noopener' "
-            "style='display:inline-block;padding:12px 17px;border-radius:8px;text-decoration:none' "
-            "href='/informes/" + quote(report_id) + "/firmado'>Ver PDF firmado original</a>"
-            "<span class='report-state'>Este informe está firmado y no puede modificarse.</span>"
+            "<button id='report-save' class='doc-primary' type='button'>Guardar</button>"
+            "<button id='report-preview' class='doc-light' type='button'>Vista previa</button>"
+            "<button id='report-print' class='doc-primary' type='button'>Imprimir</button>"
+            "<span id='report-state' class='report-state'>Firmado electrónicamente · Documento definitivo</span>"
             "</div>" + body[actions_end + len("</div>"):])
         body = body.replace("class='report-input' data-field=", "class='report-input' readonly data-field=")
         body = body.replace("id='report-date' type='date'", "id='report-date' disabled type='date'")
+        body += """<script>
+(()=>{
+ const url='/api/firma/original/informe/'+encodeURIComponent(SIGNED_REPORT_ID);
+ const ids=['report-save','report-preview','report-print'];
+ for(const mode of ['save','preview','print']){
+   document.getElementById('report-'+mode).onclick=()=>window.historiaDocumentAction(mode,ids,'report-state',async()=>{
+     const r=await fetch(url,{cache:'no-store',headers:{Accept:'application/pdf'}});
+     if(!r.ok||(r.headers.get('Content-Type')||'').split(';')[0]!=='application/pdf')throw Error('El PDF original firmado no está disponible.');
+     if(mode==='preview'){window.open(url,'_blank');return true;}
+     if(mode==='print')return await window.historiaNativePrint(url,'certificate');
+     document.getElementById('report-state').textContent='PDF firmado original conservado';return true;
+   });
+ }
+})();
+</script>""".replace("SIGNED_REPORT_ID",json.dumps(report_id))
         return HTMLResponse(_document_editor_shell(base, "Informe médico firmado", body, "informes"))
     script = """
 <script>
 (()=>{
 const state = REPORT_CONTEXT;
-const buttons = ['report-save','report-preview','report-print','report-sign'].map(x=>document.getElementById(x));
+const buttons = ['report-save','report-preview','report-print'].map(x=>document.getElementById(x));
 const marker = document.getElementById('report-state');
 const reportDate = document.getElementById('report-date');
 const dataFields = [...document.querySelectorAll('[data-field]')];
@@ -295,75 +309,25 @@ async function saveReport(){
   try{(window.opener&&!window.opener.closed?window.opener:(window.parent!==window?window.parent:null))?.postMessage({type:'clinical-document-saved',encounter_id:state.encounter_id||''},location.origin)}catch(_e){}
   return data;
 }
-// El mismo archivo firmado se conserva para Recepción; no se genera una
-// segunda copia ni se modifica ninguna firma ya emitida.
-async function signSavedReport(id){
-  const response=await fetch('/api/firma/documento/informe/'+encodeURIComponent(id),
-    {cache:'no-store',credentials:'same-origin',headers:{Accept:'application/pdf'}});
-  if(!response.ok){
-    const problem=await response.json().catch(()=>({}));
-    throw Error(problem.error||problem.detail||'No se pudo generar el PDF firmado. El informe quedó guardado sin firma.');
-  }
-  const mime=(response.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase();
-  if(mime!=='application/pdf')throw Error('Historia no devolvió un PDF firmado válido.');
-  const pdf=await response.blob();
-  if(pdf.size<100||pdf.size>20*1024*1024||(await pdf.slice(0,5).text())!=='%PDF-')
-    throw Error('La respuesta de firma no es un PDF válido. Revise el informe antes de imprimir.');
-  marker.textContent='Firmado electrónicamente · Disponible en Recepción';
-  return true;
-}
-function signatureNotice(message,type='info'){
-  if(typeof window.showAppToast==='function')window.showAppToast(message,type);
-  else window.alert(message);
-}
+// Save and sign the same report for all three actions.
 async function act(mode){
   buttons.forEach(x=>x.disabled=true);
   try{
-    if(mode==='sign'&&window.historiaEnsureSignatureReady && !(await window.historiaEnsureSignatureReady()))return false;
     const data=await saveReport();
-    if(mode==='print'){
-      // Igual que recetas y certificados: al imprimir con la firma activa,
-      // firmar/archivar el original primero, sin depender de ventanas emergentes.
-      // Si la firma está bloqueada o falla, NO aparentar que el PDF está firmado.
-      let signed=false;
-      try{
-        const sr=await fetch('/api/firma/status?t='+Date.now(),{cache:'no-store'});
-        if(!sr.ok)throw Error('No se pudo comprobar el estado de la firma.');
-        const ss=await sr.json().catch(()=>({}));
-        if(ss.configured&&ss.unlocked){
-          signed=await signSavedReport(data.id);
-        }else{
-          marker.textContent='Guardado sin firma electrónica';
-          signatureNotice(ss.configured
-            ? 'Firma electrónica bloqueada: el informe se imprimirá sin PDF firmado para Recepción.'
-            : 'Firma electrónica sin configurar: el informe se imprimirá sin PDF firmado para Recepción.');
-        }
-      }catch(error){
-        marker.textContent='Guardado sin firma electrónica';
-        signatureNotice('No se pudo crear el PDF firmado: '+(error.message||String(error))+'. La impresión continuará sin firma.','error');
-      }
-      if(!window.historiaNativePrint)throw Error('Reabra Historia Clínica para habilitar la impresión directa.');
-      try{
-        return await window.historiaNativePrint(data.preview_url,'certificate');
-      }finally{
-        // Tras firmar el documento pasa a solo lectura; incluso si la
-        // impresora falla el original firmado queda intacto y consultable.
-        if(signed)window.location.assign('/informes/'+encodeURIComponent(data.id)+'/editar');
-      }
-    }else if(mode==='sign'){
-      await signSavedReport(data.id);
-      window.location.assign('/informes/'+encodeURIComponent(data.id)+'/editar');
+    const url=await window.historiaSignedDocument('informe',data.id);
+    marker.textContent='Guardado y firmado · Disponible en Recepción';
+    try{
+      if(mode==='preview'){window.open(url,'_blank');return true;}
+      if(mode==='print')return await window.historiaNativePrint(url,'certificate');
       return true;
-    }else if(mode==='preview'){
-      window.open(data.preview_url,'_blank');
+    }finally{
+      window.location.assign('/informes/'+encodeURIComponent(data.id)+'/editar');
     }
-  }catch(e){alert(e.message||String(e));return false;}
-  finally{buttons.forEach(x=>x.disabled=false);}
+  }finally{buttons.forEach(x=>x.disabled=false);}
 }
-document.getElementById('report-save').onclick=()=>window.historiaDocumentAction('save',['report-save','report-preview','report-print','report-sign'],'report-state',()=>act('save'));
-document.getElementById('report-preview').onclick=()=>window.historiaDocumentAction('preview',['report-save','report-preview','report-print','report-sign'],'report-state',()=>act('preview'));
-document.getElementById('report-print').onclick=()=>window.historiaDocumentAction('print',['report-save','report-preview','report-print','report-sign'],'report-state',()=>act('print'));
-document.getElementById('report-sign').onclick=()=>window.historiaDocumentAction('sign',['report-save','report-preview','report-print','report-sign'],'report-state',()=>act('sign'));
+document.getElementById('report-save').onclick=()=>window.historiaDocumentAction('save',['report-save','report-preview','report-print'],'report-state',()=>act('save'));
+document.getElementById('report-preview').onclick=()=>window.historiaDocumentAction('preview',['report-save','report-preview','report-print'],'report-state',()=>act('preview'));
+document.getElementById('report-print').onclick=()=>window.historiaDocumentAction('print',['report-save','report-preview','report-print'],'report-state',()=>act('print'));
 })();
 </script>
 """.replace("REPORT_CONTEXT", report_json)

@@ -551,7 +551,7 @@ def _pdf_browser_candidates():
             yield name, path
 
 
-def _validate_local_preview(url: str) -> None:
+def _validate_local_preview(url: str) -> str:
     """Reject missing, redirected or non-clinical pages before PAdES."""
     import re
     import urllib.request
@@ -574,6 +574,7 @@ def _validate_local_preview(url: str) -> None:
             html = raw.decode("utf-8", errors="replace")
             if not re.search(r"<(?:main|div|article|section)\b[^>]*\bclass\s*=\s*['\"][^'\"]*\bsheet\b", html, re.I):
                 raise ValueError("document sheet missing")
+            return hashlib.sha256(raw).hexdigest()
     except Exception:
         raise RuntimeError("No se pudo cargar la vista clínica original. El documento no fue firmado.") from None
 
@@ -594,6 +595,7 @@ def _valid_rendered_pdf(path: Path) -> bool:
 
 
 _RENDER_LOCK = threading.Lock()
+_DOCUMENT_SIGN_LOCK = threading.RLock()
 
 
 def _render_pdf_from_url(url: str, output: Path) -> None:
@@ -1151,25 +1153,18 @@ def install(app, context: dict) -> None:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if not _document_exists(db_path, kind, doc_id):
             raise HTTPException(status_code=404, detail="Documento no encontrado.")
-        from contextlib import nullcontext
-        with sqlite3.connect(db_path, timeout=15) as conn:
-            is_free = kind == "certificado" and bool(conn.execute(
-                "SELECT 1 FROM certificates WHERE id=? AND certificate_type='document_free'", (doc_id,)
-            ).fetchone())
-        with (_FREE_DOCUMENT_LOCK if is_free else nullcontext()):
-            if is_free:
+        with _DOCUMENT_SIGN_LOCK, _FREE_DOCUMENT_LOCK:
+            with sqlite3.connect(db_path, timeout=15) as conn:
+                is_free = kind == "certificado" and bool(conn.execute(
+                    "SELECT 1 FROM certificates WHERE id=? AND certificate_type='document_free'", (doc_id,)
+                ).fetchone())
+            if is_free or kind == "informe":
                 with sqlite3.connect(db_path, timeout=15) as conn:
-                    original = conn.execute("SELECT 1 FROM electronic_signatures WHERE document_type='certificado' AND document_id=? LIMIT 1",(doc_id,)).fetchone()
+                    original = conn.execute("SELECT 1 FROM electronic_signatures WHERE document_type=? AND document_id=? LIMIT 1",(kind,doc_id)).fetchone()
                 if original:
                     return signed_original_readonly(request, kind, doc_id)
                 if not _document_exists(db_path, kind, doc_id):
                     raise HTTPException(status_code=404, detail="Documento no disponible.")
-            if not _try_restore_remembered(root):
-                return JSONResponse(
-                    {"ok": False, "error": "Firma electrónica bloqueada. Abra Configuración > Firma electrónica e ingrese la contraseña."},
-                    status_code=423,
-                )
-
             if kind == "receta":
                 # Reservar zona del sello sólo en el PDF PAdES: la impresión
                 # ordinaria y los PDF ya firmados no cambian.
@@ -1182,6 +1177,24 @@ def install(app, context: dict) -> None:
                 preview_path = f"/certificados/{quote(doc_id)}/vista"
             base_url = str(request.base_url).rstrip("/")
             preview_url = base_url + preview_path
+            try:
+                content_hash = _validate_local_preview(preview_url)
+                with sqlite3.connect(db_path, timeout=15) as conn:
+                    latest = conn.execute(
+                        "SELECT relative_path FROM electronic_signatures WHERE document_type=? AND document_id=? ORDER BY id DESC LIMIT 1",
+                        (kind, doc_id)).fetchone()
+                if latest:
+                    old_pdf = (root / str(latest[0])).resolve()
+                    if old_pdf.is_relative_to(_paths(root)["signed_dir"].resolve()):
+                        fingerprint = old_pdf.with_suffix(".content.sha256")
+                        if fingerprint.is_file() and secrets.compare_digest(fingerprint.read_text(encoding="ascii").strip(),content_hash):
+                            return signed_original_readonly(request, kind, doc_id)
+            except HTTPException:
+                raise
+            except Exception as exc:
+                return signing_error(request,str(exc),500)
+            if not _try_restore_remembered(root):
+                return signing_error(request,"Firma electrónica bloqueada. Abra Configuración > Firma electrónica e ingrese la contraseña.",423)
             now = datetime.now()
             dest_dir = _paths(root)["signed_dir"] / now.strftime("%Y") / now.strftime("%m")
             final_pdf = dest_dir / f"{kind}_{doc_id}_{now.strftime('%Y%m%d_%H%M%S_%f')}_firmado.pdf"
@@ -1195,11 +1208,20 @@ def install(app, context: dict) -> None:
                     _render_report_pdf_with_reflow(preview_url, temp_pdf)
                 else:
                     _render_pdf_from_url(preview_url, temp_pdf)
+                if not _document_exists(db_path,kind,doc_id) or _validate_local_preview(preview_url)!=content_hash:
+                    raise RuntimeError("El documento cambió durante la preparación. Revíselo y vuelva a firmar.")
                 meta = _sign_pdf(root, temp_pdf, final_pdf, doctor_name, kind, doc_id)
+                if _validate_local_preview(preview_url)!=content_hash:
+                    raise RuntimeError("El documento cambió durante la firma. No se archivó esta copia.")
+                final_pdf.with_suffix(".content.sha256").write_text(content_hash,encoding="ascii")
                 _audit_signature(db_path, root, kind, doc_id, final_pdf, meta)
             except PermissionError as exc:
+                final_pdf.unlink(missing_ok=True)
+                final_pdf.with_suffix(".content.sha256").unlink(missing_ok=True)
                 return signing_error(request,str(exc),423)
             except Exception as exc:
+                final_pdf.unlink(missing_ok=True)
+                final_pdf.with_suffix(".content.sha256").unlink(missing_ok=True)
                 return signing_error(request,str(exc),500)
             finally:
                 try:

@@ -77,21 +77,14 @@ assert 'stored["equipo"] = CYSTOSCOPY_EQUIPMENT_DEFAULT' in reports
 assert 'class=\'report-input\' data-field=' in reports
 assert 'if not any(values.get(key) for key in allowed if kind != "cistoscopia" or key != "equipo"):' in reports
 
-# An unsigned print must remain explicit; signing never depends on an async popup.
-assert "Guardar y firmar PDF" in reports
-assert "Guardar e imprimir" in reports
-assert "window.open('/api/firma/documento/informe/'" not in reports
-assert "const response=await fetch('/api/firma/documento/informe/'" in reports
-assert "async function signSavedReport(id){" in reports
-assert "signed=await signSavedReport(data.id);" in reports
-assert "if(ss.configured&&ss.unlocked){" in reports
-assert "return await window.historiaNativePrint(data.preview_url,'certificate');" in reports
-assert "if(signed)window.location.assign('/informes/'" in reports
-assert "Guardado sin firma electrónica" in reports
-assert "Firma electrónica bloqueada" in reports
-assert "if(!response.ok){" in reports
-assert "await pdf.slice(0,5).text()" in reports
+# Save, preview and print all archive a signed PDF before use.
+assert "window.historiaSignedDocument('informe',data.id)" in reports
+assert "return await window.historiaNativePrint(url,'certificate');" in reports
 assert "window.location.assign('/informes/'" in reports
+assert "id='report-sign'" not in reports
+assert "window.historiaSignedDocument=async function(kind,id)" in doc
+assert "await pdf.slice(0,5).text()" in doc
+assert "Guardado y firmado · Disponible en Recepción" in reports
 assert 'return HTMLResponse(_document_editor_shell(base, "Informe médico firmado", body, "informes"))' in reports
 assert "WHERE document_type='informe' AND document_id=?" in reports
 assert 'def signed_document_for_reception(' in (root/"lan_bridge.py").read_text(encoding="utf-8")

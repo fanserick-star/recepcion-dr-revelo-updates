@@ -78,14 +78,14 @@ def main():
             assert page.count('window.historiaDocumentAction=(function()') == 1, key
             assert 'paciente' in page.lower() or 'Paciente' in page, key
 
-        assert "['rx-save','rx-preview','rx-print','rx-pdf']" in forms["rx"]
-        assert "return await window.historiaNativePrint(j.preview_url,'recipe');" in forms["rx"]
-        assert "['cert-save','cert-preview','cert-print','cert-pdf']" in forms["cert"]
-        assert "return await window.historiaNativePrint(j.preview_url,'certificate');" in forms["cert"]
-        assert "['rest-save','rest-preview','rest-print','rest-pdf']" in forms["rest"]
-        assert "return await window.historiaNativePrint(j.preview_url,'certificate');" in forms["rest"]
-        assert "['report-save','report-preview','report-print','report-sign']" in forms["report"]
-        assert "return await window.historiaNativePrint(data.preview_url,'certificate');" in forms["report"]
+        assert "['rx-save','rx-preview','rx-print']" in forms["rx"]
+        assert "return await window.historiaNativePrint(url,'recipe');" in forms["rx"]
+        assert "['cert-save','cert-preview','cert-print']" in forms["cert"]
+        assert "return await window.historiaNativePrint(url,'certificate');" in forms["cert"]
+        assert "['rest-save','rest-preview','rest-print']" in forms["rest"]
+        assert "return await window.historiaNativePrint(url,'certificate');" in forms["rest"]
+        assert "['report-save','report-preview','report-print']" in forms["report"]
+        assert "return await window.historiaNativePrint(url,'certificate');" in forms["report"]
 
         # El listado y la aplicación principal no deben perder su navegación.
         listing = route(app, "/recetas")().body.decode()
@@ -106,7 +106,7 @@ def main():
         assert guarded, "No se encontró el controlador común de documentos"
         scenario = r"""
 const vm=require('node:vm');
-const ids=['rx-save','rx-preview','rx-print','rx-pdf'];
+const ids=['rx-save','rx-preview','rx-print'];
 const elements={};
 for(const id of ids)elements[id]={textContent:id,disabled:false};
 elements['rx-state']={textContent:'Sin guardar'};

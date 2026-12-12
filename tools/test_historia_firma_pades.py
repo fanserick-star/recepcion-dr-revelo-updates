@@ -158,19 +158,20 @@ def main() -> None:
         Path(__file__).resolve().parents[1]
         / "historia-clinica" / "app" / "documentos_clinicos.py"
     ).read_text(encoding="utf-8")
-    assert clinical_source.count("{_inline_signature_activation_dialog()}") == 3
-    free = clinical_source.split("async function act(mode)",1)[1][:550]
-    assert "historiaEnsureSignatureReady()" in free
-    assert free.index("historiaEnsureSignatureReady()") < free.index("await persist()")
-    for action, explicit_save in (
-        ("openCert", "saveCert"),
-        ("openRest", "saveRest"),
+    assert clinical_source.count("{_inline_signature_activation_dialog()}") == 4
+    free = clinical_source.split("async function act(mode)",1)[1][:1100]
+    assert "historiaSignedDocument('certificado',d.id)" in free
+    assert free.index("await persist()") < free.index("historiaSignedDocument")
+    for action, explicit_save, kind in (
+        ("openPreview", "saveRx", "receta"),
+        ("openCert", "saveCert", "certificado"),
+        ("openRest", "saveRest", "reposo"),
     ):
-        marker = "async function " + action + "(mode='preview')"
-        section = clinical_source.split(marker, 1)[1][:420]
-        assert "window.historiaEnsureSignatureReady()" in section
-        assert section.index("historiaEnsureSignatureReady()") < section.index(explicit_save + "(false)")
-    assert clinical_source.count(">Guardar e imprimir</button>") >= 2
+        section = clinical_source.split("async function " + action + "(mode='preview')",1)[1][:900]
+        assert "historiaSignedDocument('" + kind + "',j.id)" in section
+        assert section.index(explicit_save + "(false)") < section.index("historiaSignedDocument")
+        assert "historiaNativePrint(url," in section
+    assert clinical_source.count(">Imprimir</button>") >= 4
     assert "Reimprimir</a>" in clinical_source
 
     print("HISTORIA_PADES_SMOKE_OK")

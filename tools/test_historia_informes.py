@@ -89,7 +89,7 @@ def main():
         assert "data-field='uretra_anterior'" in created_form
         assert "data-field='uretra_posterior'" in created_form
         assert "data-field='uretra'" not in created_form
-        assert "Guardar e imprimir" in created_form
+        assert "Imprimir" in created_form
         assert "Estrechez" not in created_form
         assert "Diagnóstico" in created_form
 

@@ -783,6 +783,20 @@ def _inline_signature_activation_dialog() -> str:
  </div>
 </div>
 <script>
+window.historiaSignedDocument=async function(kind,id){
+ const suffix=encodeURIComponent(kind)+'/'+encodeURIComponent(id);
+ const invoke=()=>fetch('/api/firma/documento/'+suffix,{cache:'no-store',credentials:'same-origin',headers:{Accept:'application/pdf'}});
+ let r=await invoke();
+ if(r.status===423){
+   if(!(await window.historiaEnsureSignatureReady()))throw Error('Firma cancelada. El documento sigue guardado sin una nueva firma.');
+   r=await invoke();
+ }
+ if(!r.ok){const problem=await r.json().catch(()=>({}));throw Error(problem.error||problem.detail||'No se pudo firmar el documento. No se imprimió una copia sin firma.');}
+ if((r.headers.get('Content-Type')||'').split(';')[0].trim().toLowerCase()!=='application/pdf')throw Error('No se recibió un PDF firmado.');
+ const pdf=await r.blob();
+ if(pdf.size<100||(await pdf.slice(0,5).text())!=='%PDF-')throw Error('PDF firmado no válido.');
+ return '/api/firma/original/'+suffix;
+};
 window.historiaEnsureSignatureReady=async function(){
  const resp=await fetch('/api/firma/status?t='+Date.now(),{cache:'no-store'});
  const status=await resp.json().catch(()=>({}));
@@ -1022,13 +1036,13 @@ def install(app, context: dict) -> None:
 <label>Paciente<input readonly value='{_e(_row_value(patient,"name"))}'></label>
 <label class='full'>Contenido<textarea id='free-body' rows='13' maxlength='30000' placeholder='Escriba aquí el contenido…' required></textarea></label>
 </div><small>El logo, membrete y pie se incorporan al imprimir. Los textos largos se distribuyen en varias hojas.</small></div>
-<div class='doc-actions'><button type='button' class='doc-primary' id='free-save'>Guardar</button><button type='button' class='doc-light' id='free-preview'>Vista previa</button><button type='button' class='doc-primary' id='free-print'>Guardar e imprimir</button><button type='button' class='doc-light' id='free-sign'>Firmar PDF</button><span id='free-state' class='doc-save-state'>Sin guardar</span><a class='doc-light' id='free-back' href='{_e(back)}'>← Documentos</a></div>
+<div class='doc-actions'><button type='button' class='doc-primary' id='free-save'>Guardar</button><button type='button' class='doc-light' id='free-preview'>Vista previa</button><button type='button' class='doc-primary' id='free-print'>Imprimir</button><span id='free-state' class='doc-save-state'>Sin guardar</span><a class='doc-light' id='free-back' href='{_e(back)}'>← Documentos</a></div>
 </section>{_inline_signature_activation_dialog()}
 <script>
 (()=>{{
 const ctx={context_json};let saved=null, signed=false;
 const fields=['free-title','free-date','free-body'];
-const ids=['free-save','free-preview','free-print','free-sign'];
+const ids=['free-save','free-preview','free-print'];
 const state=document.getElementById('free-state');
 const value=id=>document.getElementById(id).value;
 async function persist(){{
@@ -1041,28 +1055,19 @@ async function persist(){{
  if(window.parent!==window)window.parent.postMessage({{type:'clinical-document-saved',encounter_id:d.encounter_id||''}},location.origin);
  return d;
 }}
-async function sign(d){{
- if(signed)return true;
- const r=await fetch('/api/firma/documento/certificado/'+encodeURIComponent(d.id),{{cache:'no-store',headers:{{Accept:'application/pdf'}}}});
- if(!r.ok){{const problem=await r.json().catch(()=>({{}}));throw Error(problem.error||problem.detail||'No se pudo firmar; queda guardado sin firma');}}
- const pdf=await r.blob();if((await pdf.slice(0,5).text())!=='%PDF-')throw Error('La firma no devolvió PDF válido');
- signed=true;fields.forEach(id=>document.getElementById(id).readOnly=true);state.textContent='Firmado electrónicamente';return true;
-}}
 async function act(mode){{
- if(mode==='sign'&&!signed&&!(await window.historiaEnsureSignatureReady()))return false;
  const d=await persist();
- if(mode==='save')return true;
- if(mode==='preview'){{location.assign(signed?'/api/firma/original/certificado/'+encodeURIComponent(d.id):d.preview_url);return true;}}
- if(mode==='sign'){{await sign(d);location.assign('/api/firma/original/certificado/'+encodeURIComponent(d.id));return true;}}
- if(mode==='print'){{
-   const r=await fetch('/api/firma/status',{{cache:'no-store'}});if(!r.ok)throw Error('No se pudo verificar el estado de firma.');
-   const info=await r.json();
-   if(info.configured&&info.unlocked)await sign(d);
-   else state.textContent='Guardado sin firma electrónica';
-   return await window.historiaNativePrint(signed?'/api/firma/original/certificado/'+encodeURIComponent(d.id):d.preview_url,'certificate');
+ if(!signed){{
+   await window.historiaSignedDocument('certificado',d.id);
+   signed=true;fields.forEach(id=>document.getElementById(id).readOnly=true);
  }}
+ state.textContent='Guardado y firmado · Disponible en Recepción';
+ const url='/api/firma/original/certificado/'+encodeURIComponent(d.id);
+ if(mode==='preview'){{window.open(url,'_blank');return true;}}
+ if(mode==='print')return await window.historiaNativePrint(url,'certificate');
+ return true;
 }}
-for(const [id,mode] of [['free-save','save'],['free-preview','preview'],['free-print','print'],['free-sign','sign']])document.getElementById(id).onclick=()=>window.historiaDocumentAction(mode,ids,'free-state',()=>act(mode));
+for(const [id,mode] of [['free-save','save'],['free-preview','preview'],['free-print','print']])document.getElementById(id).onclick=()=>window.historiaDocumentAction(mode,ids,'free-state',()=>act(mode));
 document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&window.parent.historiaReturnToDocuments){{ev.preventDefault();window.parent.historiaReturnToDocuments();}}}};
 }})();
 </script>"""
@@ -1204,11 +1209,12 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
             <button class='doc-primary' id='rx-save'>Guardar</button>
             <button class='doc-light' id='rx-preview'>Vista previa</button>
             <button class='doc-primary' id='rx-print'>Imprimir</button>
-            <button class='doc-light' id='rx-pdf'>PDF firmado</button>
+            
             <span class='doc-save-state' id='rx-state'>Sin guardar</span>
-            <button class='doc-muted' onclick='window.historiaDocumentClose?window.historiaDocumentClose():window.close()'>Cancelar</button>
+            
           </div>
         </section>
+        {_inline_signature_activation_dialog()}
         <script>
         const patientId={json.dumps(patient_id)}, queueId={json.dumps(queue_id)}, encounterDate={json.dumps(encounter_date)}, encounterTime={json.dumps(encounter_time)}, fromConsultation={"true" if from_consultation else "false"};
         let encounterId={json.dumps(encounter_id)}, prescriptionId=null;
@@ -1228,6 +1234,7 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
         function notifyParent(encId){{
           try{{(window.opener&&!window.opener.closed?window.opener:(window.parent!==window?window.parent:null))?.postMessage({{type:'clinical-document-saved',encounter_id:encId||''}},location.origin)}}catch(_e){{}}
         }}
+        let saveRxCache=null;
         async function saveRx(showNotice=false){{
           const revision=window.historiaEditorRevision?.();
           const payload={{
@@ -1239,6 +1246,8 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
             allergies_detail:document.getElementById('rx-allergy-detail').value,items:items(),
             instructions:document.getElementById('rx-instructions').value
           }};
+          const cacheKey=JSON.stringify({{...payload,prescription_id:undefined,certificate_id:undefined,encounter_id:undefined}});
+          if(saveRxCache?.key===cacheKey)return saveRxCache.result;
           const r=await fetch('/api/recetas',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(payload)}});
           const j=await r.json().catch(()=>({{}}));
           if(!r.ok||!j.ok)throw new Error(j.error||'No se pudo guardar la receta');
@@ -1249,42 +1258,19 @@ document.getElementById('free-back').onclick=ev=>{{if(window.parent!==window&&wi
           const state=document.getElementById('rx-state');
           if(state)state.textContent='Guardada';
           if(showNotice&&window.showAppToast)showAppToast('Receta guardada correctamente.','success');
-          return j;
+          saveRxCache={{key:cacheKey,result:j}};return j;
         }}
         async function openPreview(mode='preview'){{
-          try{{
-            const j=await saveRx(false);
-            if(mode==='print'){{
-              try{{
-                const sr=await fetch('/api/firma/status?t='+Date.now(),{{cache:'no-store'}});
-                if(sr.ok){{
-                  const ss=await sr.json().catch(()=>({{}}));
-                  if(ss.configured&&ss.unlocked){{
-                    const signed=await fetch('/api/firma/documento/receta/'+encodeURIComponent(j.id),{{cache:'no-store'}});
-                    if(!signed.ok&&window.showAppToast)showAppToast('La receta se imprimirá, pero no se pudo crear su PDF firmado.','error');
-                  }}else if(ss.configured&&!ss.unlocked&&window.showAppToast){{
-                    showAppToast('Firma electrónica bloqueada: se imprimirá normalmente sin generar el PDF firmado.','info');
-                  }}
-                }}
-              }}catch(_sigError){{if(window.showAppToast)showAppToast('No se pudo archivar la copia firmada; la impresión continuará.','info')}}
-              if(!window.historiaNativePrint)throw new Error('Reabra Historia Clínica para activar la impresión directa.');
-              return await window.historiaNativePrint(j.preview_url,'recipe');
-            }}
-            if(mode==='pdf'){{
-              const sr=await fetch('/api/firma/status?t='+Date.now(),{{cache:'no-store'}});
-              const ss=await sr.json().catch(()=>({{}}));
-              if(!sr.ok||!ss.configured)throw new Error('Configure la firma electrónica en Configuración > Firma electrónica.');
-              if(!ss.unlocked)throw new Error('La firma electrónica está bloqueada. Abra Configuración > Firma electrónica e ingrese la contraseña.');
-              window.open('/api/firma/documento/receta/'+encodeURIComponent(j.id),'_blank');
-              return;
-            }}
-            window.open(j.preview_url,'_blank');
-          }}catch(e){{alert(e.message);return false;}}
+          const j=await saveRx(false);
+          const url=await window.historiaSignedDocument('receta',j.id);
+          const state=document.getElementById('rx-state');if(state)state.textContent='Guardado y firmado · Disponible en Recepción';
+          if(mode==='preview'){{window.open(url,'_blank');return true;}}
+          if(mode==='print')return await window.historiaNativePrint(url,'recipe');
+          return true;
         }}
-        document.getElementById('rx-save').onclick=()=>window.historiaDocumentAction('save',['rx-save','rx-preview','rx-print','rx-pdf'],'rx-state',()=>saveRx(true));
-        document.getElementById('rx-preview').onclick=()=>window.historiaDocumentAction('preview',['rx-save','rx-preview','rx-print','rx-pdf'],'rx-state',()=>openPreview('preview'));
-        document.getElementById('rx-print').onclick=()=>window.historiaDocumentAction('print',['rx-save','rx-preview','rx-print','rx-pdf'],'rx-state',()=>openPreview('print'));
-        document.getElementById('rx-pdf').onclick=()=>window.historiaDocumentAction('sign',['rx-save','rx-preview','rx-print','rx-pdf'],'rx-state',()=>openPreview('pdf'));
+        document.getElementById('rx-save').onclick=()=>window.historiaDocumentAction('save',['rx-save','rx-preview','rx-print'],'rx-state',()=>openPreview('save'));
+        document.getElementById('rx-preview').onclick=()=>window.historiaDocumentAction('preview',['rx-save','rx-preview','rx-print'],'rx-state',()=>openPreview('preview'));
+        document.getElementById('rx-print').onclick=()=>window.historiaDocumentAction('print',['rx-save','rx-preview','rx-print'],'rx-state',()=>openPreview('print'));
         </script>"""
         return HTMLResponse(_document_editor_shell(base, "Receta médica", body, "recetas"))
 
@@ -1837,7 +1823,7 @@ footer{{
         <label>Desde<input id='cert-from' type='date' value='{today}'></label><label>Hasta<input id='cert-to' type='date' value='{today}'></label>
         </div></div></div>
         <div class='docs-card'><label>Texto del certificado (se puede editar)<textarea id='cert-body' rows='12'>{_e(text)}</textarea></label></div>
-        <div class='doc-actions'><button class='doc-primary' id='cert-save'>Guardar</button><button class='doc-light' id='cert-preview'>Vista previa</button><button class='doc-primary' id='cert-print'>Guardar e imprimir</button><button class='doc-light' id='cert-pdf'>PDF firmado</button><span class='doc-save-state' id='cert-state'>Sin guardar</span><button class='doc-muted' onclick='window.historiaDocumentClose?window.historiaDocumentClose():window.close()'>Cancelar</button></div>
+        <div class='doc-actions'><button class='doc-primary' id='cert-save'>Guardar</button><button class='doc-light' id='cert-preview'>Vista previa</button><button class='doc-primary' id='cert-print'>Imprimir</button><span class='doc-save-state' id='cert-state'>Sin guardar</span></div>
         </section>
         {_inline_signature_activation_dialog()}
         <script>
@@ -1945,9 +1931,12 @@ footer{{
         document.getElementById('cert-to')?.addEventListener('change',()=>scheduleRegen(false));
 
         function notifyCertParent(encId){{try{{(window.opener&&!window.opener.closed?window.opener:(window.parent!==window?window.parent:null))?.postMessage({{type:'clinical-document-saved',encounter_id:encId||''}},location.origin)}}catch(_e){{}}}}
+        let saveCertCache=null;
         async function saveCert(showNotice=false){{
           const revision=window.historiaEditorRevision?.();
           const payload=certPayload();payload.body_text=certBody.value;
+          const cacheKey=JSON.stringify({{...payload,prescription_id:undefined,certificate_id:undefined,encounter_id:undefined}});
+          if(saveCertCache?.key===cacheKey)return saveCertCache.result;
           const r=await fetch('/api/certificados',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(payload)}});
           const j=await r.json().catch(()=>({{}}));
           if(!r.ok||!j.ok)throw new Error(j.error||'No se pudo guardar el certificado');
@@ -1955,43 +1944,19 @@ footer{{
           window.historiaEditorMarkSaved?.(revision);
           const s=document.getElementById('cert-state');if(s)s.textContent='Guardado';
           if(showNotice&&window.showAppToast)showAppToast('Certificado guardado correctamente.','success');
-          return j;
+          saveCertCache={{key:cacheKey,result:j}};return j;
         }}
         async function openCert(mode='preview'){{
-          try{{
-            if(mode==='pdf' && !(await window.historiaEnsureSignatureReady()))return;
-            const j=await saveCert(false);
-            if(mode==='print'){{
-              try{{
-                const sr=await fetch('/api/firma/status?t='+Date.now(),{{cache:'no-store'}});
-                if(sr.ok){{
-                  const ss=await sr.json().catch(()=>({{}}));
-                  if(ss.configured&&ss.unlocked){{
-                    const signed=await fetch('/api/firma/documento/certificado/'+encodeURIComponent(j.id),{{cache:'no-store'}});
-                    if(!signed.ok&&window.showAppToast)showAppToast('El certificado se imprimirá, pero no se pudo crear su PDF firmado.','error');
-                  }}else if(ss.configured&&!ss.unlocked&&window.showAppToast){{
-                    showAppToast('Firma electrónica bloqueada: se imprimirá normalmente sin generar el PDF firmado.','info');
-                  }}
-                }}
-              }}catch(_sigError){{if(window.showAppToast)showAppToast('No se pudo archivar la copia firmada; la impresión continuará.','info')}}
-              if(!window.historiaNativePrint)throw new Error('Reabra Historia Clínica para activar la impresión directa.');
-              return await window.historiaNativePrint(j.preview_url,'certificate');
-            }}
-            if(mode==='pdf'){{
-              const sr=await fetch('/api/firma/status?t='+Date.now(),{{cache:'no-store'}});
-              const ss=await sr.json().catch(()=>({{}}));
-              if(!sr.ok||!ss.configured)throw new Error('Configure la firma electrónica en Configuración > Firma electrónica.');
-              if(!ss.unlocked)throw new Error('La firma electrónica está bloqueada. Abra Configuración > Firma electrónica e ingrese la contraseña.');
-              window.open('/api/firma/documento/certificado/'+encodeURIComponent(j.id),'_blank');
-              return;
-            }}
-            window.open(j.preview_url,'_blank');
-          }}catch(e){{alert(e.message);return false;}}
+          const j=await saveCert(false);
+          const url=await window.historiaSignedDocument('certificado',j.id);
+          const state=document.getElementById('cert-state');if(state)state.textContent='Guardado y firmado · Disponible en Recepción';
+          if(mode==='preview'){{window.open(url,'_blank');return true;}}
+          if(mode==='print')return await window.historiaNativePrint(url,'certificate');
+          return true;
         }}
-        document.getElementById('cert-save').onclick=()=>window.historiaDocumentAction('save',['cert-save','cert-preview','cert-print','cert-pdf'],'cert-state',()=>saveCert(true));
-        document.getElementById('cert-preview').onclick=()=>window.historiaDocumentAction('preview',['cert-save','cert-preview','cert-print','cert-pdf'],'cert-state',()=>openCert('preview'));
-        document.getElementById('cert-print').onclick=()=>window.historiaDocumentAction('print',['cert-save','cert-preview','cert-print','cert-pdf'],'cert-state',()=>openCert('print'));
-        document.getElementById('cert-pdf').onclick=()=>window.historiaDocumentAction('sign',['cert-save','cert-preview','cert-print','cert-pdf'],'cert-state',()=>openCert('pdf'));
+        document.getElementById('cert-save').onclick=()=>window.historiaDocumentAction('save',['cert-save','cert-preview','cert-print'],'cert-state',()=>openCert('save'));
+        document.getElementById('cert-preview').onclick=()=>window.historiaDocumentAction('preview',['cert-save','cert-preview','cert-print'],'cert-state',()=>openCert('preview'));
+        document.getElementById('cert-print').onclick=()=>window.historiaDocumentAction('print',['cert-save','cert-preview','cert-print'],'cert-state',()=>openCert('print'));
         </script>"""
         return HTMLResponse(_document_editor_shell(base, "Certificado médico", body, "certificados"))
 
@@ -2323,10 +2288,10 @@ footer{{
           <div class='doc-actions'>
             <button class='doc-primary' id='rest-save'>Guardar</button>
             <button class='doc-light' id='rest-preview'>Vista previa</button>
-            <button class='doc-primary' id='rest-print'>Guardar e imprimir</button>
-            <button class='doc-light' id='rest-pdf'>PDF firmado</button>
+            <button class='doc-primary' id='rest-print'>Imprimir</button>
+            
             <span class='doc-save-state' id='rest-state'>Sin guardar</span>
-            <button class='doc-muted' type='button' onclick='window.historiaDocumentClose?window.historiaDocumentClose():window.close()'>Cancelar</button>
+            
           </div>
         </section>
         {_inline_signature_activation_dialog()}
@@ -2401,51 +2366,30 @@ footer{{
           }};
         }}
         function notifyRestParent(encId){{try{{(window.opener&&!window.opener.closed?window.opener:(window.parent!==window?window.parent:null))?.postMessage({{type:'clinical-document-saved',encounter_id:encId||''}},location.origin)}}catch(_e){{}}}}
+        let saveRestCache=null;
         async function saveRest(showNotice=false){{
           const revision=window.historiaEditorRevision?.();
           const data=payload();if(!data.contingency)throw new Error('Seleccione si existe contingencia.');if(!data.symptoms)throw new Error('Seleccione si el paciente presenta síntomas.');
+          const cacheKey=JSON.stringify({{...data,prescription_id:undefined,certificate_id:undefined,encounter_id:undefined}});
+          if(saveRestCache?.key===cacheKey)return saveRestCache.result;
           const r=await fetch('/api/certificados/reposo',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify(data)}});
           const j=await r.json().catch(()=>({{}}));if(!r.ok||!j.ok)throw new Error(j.error||'No se pudo guardar el certificado');
           certificateId=j.id||certificateId;if(j.encounter_id)encounterId=j.encounter_id;notifyRestParent(encounterId);
           window.historiaEditorMarkSaved?.(revision);
           const s=document.getElementById('rest-state');if(s)s.textContent='Guardado';
-          if(showNotice&&window.showAppToast)showAppToast('Certificado guardado correctamente.','success');return j;
+          if(showNotice&&window.showAppToast)showAppToast('Certificado guardado correctamente.','success');saveRestCache={{key:cacheKey,result:j}};return j;
         }}
         async function openRest(mode='preview'){{
-          try{{
-            if(mode==='pdf' && !(await window.historiaEnsureSignatureReady()))return;
-            const j=await saveRest(false);
-            if(mode==='print'){{
-              try{{
-                const sr=await fetch('/api/firma/status?t='+Date.now(),{{cache:'no-store'}});
-                if(sr.ok){{
-                  const ss=await sr.json().catch(()=>({{}}));
-                  if(ss.configured&&ss.unlocked){{
-                    const signed=await fetch('/api/firma/documento/reposo/'+encodeURIComponent(j.id),{{cache:'no-store'}});
-                    if(!signed.ok&&window.showAppToast)showAppToast('El certificado se imprimirá, pero no se pudo crear su PDF firmado.','error');
-                  }}else if(ss.configured&&!ss.unlocked&&window.showAppToast){{
-                    showAppToast('Firma electrónica bloqueada: se imprimirá normalmente sin generar el PDF firmado.','info');
-                  }}
-                }}
-              }}catch(_sigError){{if(window.showAppToast)showAppToast('No se pudo archivar la copia firmada; la impresión continuará.','info')}}
-              if(!window.historiaNativePrint)throw new Error('Reabra Historia Clínica para activar la impresión directa.');
-              return await window.historiaNativePrint(j.preview_url,'certificate');
-            }}
-            if(mode==='pdf'){{
-              const sr=await fetch('/api/firma/status?t='+Date.now(),{{cache:'no-store'}});
-              const ss=await sr.json().catch(()=>({{}}));
-              if(!sr.ok||!ss.configured)throw new Error('Configure la firma electrónica en Configuración > Firma electrónica.');
-              if(!ss.unlocked)throw new Error('La firma electrónica está bloqueada. Abra Configuración > Firma electrónica e ingrese la contraseña.');
-              window.open('/api/firma/documento/reposo/'+encodeURIComponent(j.id),'_blank');
-              return;
-            }}
-            window.open(j.preview_url,'_blank');
-          }}catch(e){{alert(e.message);return false;}}
+          const j=await saveRest(false);
+          const url=await window.historiaSignedDocument('reposo',j.id);
+          const state=document.getElementById('rest-state');if(state)state.textContent='Guardado y firmado · Disponible en Recepción';
+          if(mode==='preview'){{window.open(url,'_blank');return true;}}
+          if(mode==='print')return await window.historiaNativePrint(url,'certificate');
+          return true;
         }}
-        document.getElementById('rest-save').onclick=()=>window.historiaDocumentAction('save',['rest-save','rest-preview','rest-print','rest-pdf'],'rest-state',()=>saveRest(true));
-        document.getElementById('rest-preview').onclick=()=>window.historiaDocumentAction('preview',['rest-save','rest-preview','rest-print','rest-pdf'],'rest-state',()=>openRest('preview'));
-        document.getElementById('rest-print').onclick=()=>window.historiaDocumentAction('print',['rest-save','rest-preview','rest-print','rest-pdf'],'rest-state',()=>openRest('print'));
-        document.getElementById('rest-pdf').onclick=()=>window.historiaDocumentAction('sign',['rest-save','rest-preview','rest-print','rest-pdf'],'rest-state',()=>openRest('pdf'));
+        document.getElementById('rest-save').onclick=()=>window.historiaDocumentAction('save',['rest-save','rest-preview','rest-print'],'rest-state',()=>openRest('save'));
+        document.getElementById('rest-preview').onclick=()=>window.historiaDocumentAction('preview',['rest-save','rest-preview','rest-print'],'rest-state',()=>openRest('preview'));
+        document.getElementById('rest-print').onclick=()=>window.historiaDocumentAction('print',['rest-save','rest-preview','rest-print'],'rest-state',()=>openRest('print'));
         </script>"""
         return HTMLResponse(_document_editor_shell(base, "Certificado de reposo / aislamiento", body, "certificados"))
 
