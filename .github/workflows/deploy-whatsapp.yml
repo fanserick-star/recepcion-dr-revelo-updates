@@ -211,6 +211,22 @@ jobs:
           CODE=$(curl -sS --max-time 20 -o /tmp/study-no-auth.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$WORKER_URL/clinical/study/dispatch")
           test "$CODE" = "400"
 
+      - name: Comprobar aprobación real y encabezado de Meta sin enviar mensajes
+        shell: bash
+        run: |
+          set -euo pipefail
+          CODE=$(curl -sS --max-time 90 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Cache-Control: no-cache' -o /tmp/study-meta-check.json -w '%{http_code}' "$WORKER_URL/clinical/study/preflight")
+          python - <<'PY'
+          import json
+          d=json.load(open('/tmp/study-meta-check.json',encoding='utf-8'))
+          if d.get('ok') is True and d.get('approved') is True and d.get('header_ready') is True and d.get('media_upload_verified') is True and d.get('sent_messages')==0:
+              print('STUDY_META_TEMPLATE_IMAGE_VERIFIED_NO_MESSAGES')
+          else:
+              print('STUDY_META_PREFLIGHT_NOT_READY:',str(d.get('error','unknown'))[:80])
+              raise SystemExit(1)
+          PY
+          test "$CODE" = "200"
+
       - name: Validar puerta de entrada de Recepción sin ningún permiso ni mensaje
         shell: bash
         run: |

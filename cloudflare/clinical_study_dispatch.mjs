@@ -149,3 +149,16 @@ export async function serveStudyDispatch(request,env,deps){
     return response({ok:true,accepted_by_meta:true,message_id:mid});
   }catch{return response({ok:false,error:"meta_outcome_unconfirmed_no_retry"},502);}
 }
+
+/** Privileged deployment preflight; institutional header only, no patient, no message. */
+export async function serveStudyPreflight(request,env,deps){
+  if(request.method!=="GET"||!await deps.authorized(request))return response({ok:false,error:"not_found"},404);
+  if(!studyEnabled(env))return response({ok:false,enabled:false,error:"study_delivery_disabled"},503);
+  const fetcher=deps.fetcher||fetch;
+  let template,header;
+  try{template=await approvedTemplate(env,fetcher);}catch{return response({ok:false,enabled:true,error:"template_query_unavailable"},503);}
+  if(!template)return response({ok:false,enabled:true,error:"template_not_verified_approved"},409);
+  try{header=await approvedHeader(env,template,fetcher);}catch{return response({ok:false,enabled:true,approved:true,error:"approved_header_unavailable"},503);}
+  try{await uploadHeader(env,header,fetcher);}catch{return response({ok:false,enabled:true,approved:true,header_ready:true,error:"header_upload_failed"},503);}
+  return response({ok:true,enabled:true,approved:true,header_ready:true,media_upload_verified:true,template:TEMPLATE,language:"es_EC",sent_messages:0});
+}

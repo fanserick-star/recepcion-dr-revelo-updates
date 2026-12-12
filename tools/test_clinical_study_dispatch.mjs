@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {exactTemplateApproved,serveStudyDispatch,studyEnabled} from "../cloudflare/clinical_study_dispatch.mjs";
+import {exactTemplateApproved,serveStudyDispatch,serveStudyPreflight,studyEnabled} from "../cloudflare/clinical_study_dispatch.mjs";
 const template={id:"123456789",name:"_entrega_estudio_clinico_v2",language:"es_EC",status:"APPROVED",category:"UTILITY",components:[{type:"HEADER",format:"IMAGE",example:{header_handle:["https://scontent.whatsapp.net/sample"]}},{type:"BODY",text:"Paciente {{1}} · vence {{2}}"},{type:"BUTTONS",buttons:[{type:"URL",url:"https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/{{1}}"}]}]};
 assert(exactTemplateApproved(template));assert(!exactTemplateApproved({...template,status:"PENDING"}));assert(!exactTemplateApproved({...template,language:"es"}));assert(!exactTemplateApproved({...template,name:"entrega_estudio_clinico_v2"}));
 assert(!exactTemplateApproved({...template,components:template.components.slice(1)}));
@@ -27,3 +27,11 @@ mode="APPROVED";
 const checked=await serveStudyDispatch(req("check"),env,deps);assert.equal(checked.status,200);assert((await checked.json()).header_ready);assert.equal(sends,0);
 const sent=await serveStudyDispatch(req("dispatch"),env,deps);assert.equal(sent.status,200);assert((await sent.json()).accepted_by_meta);assert.equal(sends,1);assert.equal(uploads,1);assert(queries>=3);
 console.log("STUDY_APPROVED_IMAGE_TEMPLATE_EXACT_NAME_SYNTHETIC_DISPATCH_OK");
+
+const preflight=new Request(base+"preflight");
+assert.equal((await serveStudyPreflight(preflight,env,{...deps,authorized:async()=>false})).status,404);
+const check=await serveStudyPreflight(preflight,env,{...deps,authorized:async()=>true});
+assert.equal(check.status,200);
+assert.equal((await check.json()).media_upload_verified,true);
+assert.equal(sends,1);assert.equal(uploads,2);
+console.log("STUDY_PRIVILEGED_HEADER_PREFLIGHT_NO_REAL_MESSAGE_OK");
