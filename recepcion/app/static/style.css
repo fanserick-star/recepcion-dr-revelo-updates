@@ -1654,3 +1654,32 @@ button{border:1px solid transparent}.primary{background:linear-gradient(135deg,#
 .rp-study-upload-progress progress{width:100%;height:14px;accent-color:#17846d}
 .rp-study-upload-metrics{font-size:13px;font-variant-numeric:tabular-nums}
 .rp-study-upload-progress small{font-size:12px;color:#536d7a}
+
+/* Reception 5.0.66: study covers, non-blocking delivery and native-styled archive confirmations. */
+.rp-clinical-gallery .rp-study-gallery-overview{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));align-items:start;gap:14px;margin:12px 0}
+.rp-clinical-gallery .rp-study-gallery-tile{padding:0;overflow:hidden;margin:0;background:#fff;border:1px solid #dbe5ed;border-radius:14px;box-shadow:0 4px 14px #1639510b}
+.rp-clinical-gallery .rp-study-gallery-tile.is-expanded{grid-column:1/-1}
+.rp-clinical-gallery .rp-study-gallery-cover{display:flex;position:relative;width:100%;aspect-ratio:16/8;align-items:center;justify-content:center;overflow:hidden;border:0;border-radius:0;background:linear-gradient(135deg,#173c55,#21708a);color:white;cursor:pointer;padding:0}
+.rp-clinical-gallery .rp-study-gallery-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rp-clinical-gallery .rp-study-gallery-cover-label{position:relative;background:#112c40c9;color:white;border-radius:7px;padding:6px 10px;font-size:13px}
+.rp-clinical-gallery .rp-study-gallery-tile.is-expanded .rp-study-gallery-cover{aspect-ratio:auto;min-height:70px;max-height:140px}
+.rp-clinical-gallery .rp-study-gallery-tile.is-expanded .rp-study-gallery-cover img{object-fit:contain}
+.rp-clinical-gallery .rp-study-gallery-tile .rp-gallery-study-head{display:grid;background:#fff;padding:14px;gap:10px;border-radius:0}
+.rp-clinical-gallery .rp-study-gallery-title{display:grid;gap:4px;min-width:0}
+.rp-clinical-gallery .rp-study-gallery-title strong{font-size:17px;color:#1c354a}
+.rp-clinical-gallery .rp-study-gallery-title small{font-size:12px;color:#597284}
+.rp-clinical-gallery .rp-study-gallery-tile .rp-clinical-actions{display:flex;flex-wrap:wrap;gap:6px}
+.rp-clinical-gallery .rp-study-gallery-tile .rp-clinical-actions button{font-size:12px;padding:7px 10px}
+.rp-clinical-gallery .rp-study-gallery-tile .rp-study-gallery-delete{color:#a52b24;border-color:#f0c9c5;background:#fff5f4}
+.rp-clinical-gallery .rp-study-gallery-tile .rp-study-grid{padding:0 12px 12px}
+.rp-clinical-gallery .rp-study-gallery-tile .rp-study-grid[hidden]{display:none!important}
+.rp-clinical-gallery .rp-study-gallery-tile .rp-study-grid:not([hidden]){display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}
+.rp-clinical-corner-progress{position:fixed;right:20px;bottom:20px;z-index:2147482000;width:min(380px,calc(100vw - 40px));box-sizing:border-box;background:#fff;color:#24364d;border:1px solid #cbd5e1;border-radius:14px;padding:15px;box-shadow:0 12px 36px #18273d35;display:grid;gap:9px}
+.rp-clinical-corner-progress progress{width:100%;height:13px;accent-color:#16856d}
+.rp-clinical-corner-progress.is-success{border-color:#91cdb1}
+.rp-clinical-corner-progress.is-success>strong{color:#167747}
+.rp-clinical-corner-progress.is-warning{border-color:#edc998}
+.rp-clinical-corner-progress.is-warning>strong{color:#a65a18}
+.rp-archive-action-dialog .rp-archive-action-message{white-space:pre-line;margin-top:13px}
+.rp-archive-action-dialog .rp-archive-danger{background:#b6372d;border-color:#b6372d}
+.rp-clinical-refresh-warning{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;margin-bottom:8px;border-radius:7px;background:#eef5fa;color:#456174;font-size:12px}

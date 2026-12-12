@@ -471,11 +471,62 @@
       vlc.onclick();
     }).catch(error=>{if(!closed)hint.textContent=String(error.message||'No se pudo verificar la ficha');});
   }
-  let clinicalTab='usb',studyConfirmation=null;
+  let clinicalTab='studies',studyConfirmation=null;
+  const expandedStudies=new Set();
+  let archiveConfirmationOpen=false,finishedStudyPanel=null;
+  function confirmArchiveAction(title,message,acceptLabel,destructive=false){
+    if(archiveConfirmationOpen)return Promise.resolve(false);
+    archiveConfirmationOpen=true;
+    const pid=state.pid,opener=document.activeElement;
+    return new Promise(resolve=>{
+      const dialog=cell('dialog','','rp-study-confirm-dialog rp-archive-action-dialog');
+      dialog.setAttribute('aria-label',title);
+      const head=cell('div','','rp-study-confirm-head'),intro=cell('div');
+      intro.append(cell('small','ARCHIVO CLÍNICO · RECEPCIÓN'),cell('h2',title));
+      head.append(cell('span',destructive?'!':'↻','rp-study-confirm-symbol'),intro);
+      const patient=cell('div','','rp-study-confirm-patient');patient.append(cell('small','PACIENTE'),cell('strong',state.name||'Paciente'));
+      const footer=cell('div','','rp-study-confirm-actions');
+      let done=false;
+      const finish=ok=>{if(done)return;done=true;archiveConfirmationOpen=false;if(dialog.open)dialog.close();dialog.remove();if(opener?.isConnected)opener.focus();resolve(Boolean(ok&&state.pid===pid));};
+      const cancel=addButton(footer,'Cancelar',()=>finish(false));cancel.className='rp-study-confirm-cancel';
+      const accept=addButton(footer,acceptLabel,()=>finish(true));accept.className='rp-study-confirm-accept'+(destructive?' rp-archive-danger':'');
+      dialog.append(head,patient,cell('p',message,'rp-archive-action-message'),footer);
+      dialog.addEventListener('cancel',e=>{e.preventDefault();finish(false);});
+      dialog.addEventListener('close',()=>finish(false),{once:true});
+      document.body.append(dialog);
+      try{dialog.showModal();cancel.focus();}catch(e){finish(false);}
+    });
+  }
+  function createStudyCornerProgress(){
+    if(finishedStudyPanel){finishedStudyPanel.remove();finishedStudyPanel=null;}
+    const panel=cell('section','','rp-clinical-corner-progress rp-study-corner-progress');
+    panel.setAttribute('role','status');panel.setAttribute('aria-live','polite');
+    const title=cell('strong','Entrega por WhatsApp · Recepción');
+    const headline=cell('div','','rp-study-upload-head'),phase=cell('strong','Preparando…'),percent=cell('strong','—');
+    headline.append(phase,percent);
+    const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Progreso de subida de archivos a Cloudflare');
+    const metrics=cell('div','Calculando tamaño total…','rp-study-upload-metrics');
+    const detail=cell('small','No cierres Recepción durante el envío.');
+    panel.append(title,headline,bar,metrics,detail);document.body.append(panel);
+    const prevent=e=>{e.preventDefault();e.returnValue='';};
+    window.addEventListener('beforeunload',prevent);
+    return {phase,percent,bar,metrics,detail,finish(result,error){
+      window.removeEventListener('beforeunload',prevent);
+      const accepted=result?.accepted===true;
+      panel.classList.add(accepted?'is-success':'is-warning');
+      title.textContent=accepted?'✓ Mensaje aceptado por WhatsApp':error?'No se completó el envío':'Envío no confirmado';
+      phase.textContent=accepted?'Entrega al teléfono aún por confirmar':'Revisa el estado antes de reenviar';
+      if(accepted){bar.value=100;percent.textContent='100%';metrics.textContent='Archivos preparados y subida confirmada.';}
+      else{bar.hidden=true;percent.textContent='';metrics.textContent=String(error||result?.diagnostic||'WhatsApp no confirmó el resultado.');}
+      detail.textContent=accepted?'El paciente puede abrir el enlace directo recibido.':'No repitas el envío sin revisar WhatsApp. Puedes consultar el estudio para ver sus opciones.';
+      const close=addButton(panel,'Cerrar',()=>{panel.remove();if(finishedStudyPanel===panel)finishedStudyPanel=null;});close.classList.add('rp-clinical-secondary-button');
+      finishedStudyPanel=panel;
+    }};
+  }
   async function manageStudy(study,pid,action){
     if(state.pid!==pid||state.sending||state.saving_video||state.benchmarking)return false;
     const message=action==='delete'?'¿Eliminar la agrupación de este estudio? Los originales quedarán en la ficha, sin agrupar. Se invalidará su entrega vigente y se eliminarán las copias temporales asociadas.':'¿Cancelar el enlace anterior y sus copias temporales? Si el mensaje anterior llegó, ese enlace dejará de funcionar. Después podrás enviar nuevamente con autorización del paciente.';
-    if(!window.confirm(message))return false;
+    if(!await confirmArchiveAction(action==='delete'?'Eliminar estudio':'Cancelar enlace',message,action==='delete'?'Eliminar estudio':'Cancelar enlace',true)||state.pid!==pid||state.sending||state.saving_video||state.benchmarking)return false;
     state.sending=true;
     try{
       const result=await api('/api/clinical-delivery/patients/'+pid+'/study/'+safeId(study.id)+'/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,confirmed:true})});
@@ -541,20 +592,16 @@
         status.textContent='Preparando estudio… No cierres Recepción.';
         const job=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
         const prefix='/api/clinical-delivery/patients/'+pid+'/study/'+safeId(study.id);
-        const panel=cell('div','','rp-study-upload-progress');
-        const headline=cell('div','','rp-study-upload-head'),phase=cell('strong','Preparando…'),percent=cell('strong','—');
-        headline.append(phase,percent);
-        const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Progreso de subida de archivos a Cloudflare');
-        const metrics=cell('div','Calculando tamaño total…','rp-study-upload-metrics');
-        const detail=cell('small','No cierres Recepción durante el envío.');
-        panel.append(headline,bar,metrics,detail);status.after(panel);
+        const corner=createStudyCornerProgress();
+        const {phase,percent,bar,metrics,detail}=corner;
+        dialog.close();
         let polling=true,reading=false;
         const labels={preparando:'Preparando estudio',originales:'Verificando originales y PDF firmado',zip:'Creando ZIP',plantilla:'Verificando plantilla',cupo:'Comprobando espacio disponible',subiendo:'Subiendo a Cloudflare',confirmando:'Confirmando archivo en Cloudflare',validando:'Verificando estudio',whatsapp:'Enviando mensaje por WhatsApp',limpiando:'Limpiando copias temporales',aceptado:'WhatsApp aceptó el mensaje',incierto:'Envío no confirmado',error:'No se completó la entrega'};
         const poll=async()=>{
           if(!polling||reading)return;reading=true;
           try{
             const x=await api(prefix+'/progress/'+job);
-            if(!polling||!dialog.open)return;
+            if(!polling)return;
             phase.textContent=labels[x.stage]||'Preparando estudio';
             const total=Number(x.total_bytes)||0,sent=Number(x.sent_bytes)||0,verified=Number(x.verified_bytes)||0;
             if(total>0){
@@ -567,18 +614,16 @@
               }
             }else{bar.removeAttribute('value');percent.textContent='—';metrics.textContent='Calculando tamaño total…';}
             detail.textContent=x.file_label&&x.file_count?'Archivo '+x.file_index+' de '+x.file_count+': '+x.file_label+' · No cierres Recepción.':'No cierres Recepción.';
-            status.textContent=phase.textContent+'…';
+            // Progress remains in the corner, independent of the patient view.
           }catch(_e){if(polling)detail.textContent='Consultando progreso local… No cierres Recepción.';}
           finally{reading=false;}
         };
         const timer=window.setInterval(poll,700);
-        const prevent=e=>e.preventDefault();dialog.addEventListener('cancel',prevent);
         try{
           const result=await api('/api/clinical-delivery/patients/'+pid+'/study/'+safeId(study.id)+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_phone:data.phone,identity_confirmed:true,consent_confirmed:true,selection_digest:data.selection_digest,progress_id:job})});
-          if(state.pid!==pid||!dialog.open)return;
-          send.remove();showCode(result);
-        }catch(e){status.textContent=String(e.message||'No se confirmó la entrega. Verifica WhatsApp antes de repetir.');phase.textContent='Entrega no completada';detail.textContent='Revisa el aviso antes de repetir el envío.';}
-        finally{polling=false;window.clearInterval(timer);state.sending=false;close.disabled=false;dialog.removeEventListener('cancel',prevent);}
+          polling=false;corner.finish(result,null);
+        }catch(e){polling=false;corner.finish(null,String(e.message||'No se confirmó la entrega. Verifica WhatsApp antes de repetir.'));}
+        finally{polling=false;window.clearInterval(timer);state.sending=false;}
       },true);send.className='rp-study-confirm-accept';
       for(const check of checks)check.onchange=()=>{send.disabled=!data.ready||!checks.every(c=>c.checked);};
     }catch(e){if(dialog.open)body.replaceChildren(cell('p',String(e.message||'No se pudo preparar el estudio'),'rp-clinical-error'));}
@@ -798,7 +843,7 @@
     if(Number(state.pid)!==pid||state.saving_video||state.sending||state.benchmarking)return;
     const label=kind==='video'?'video':'imagen';
     const message=action==='trash'?'¿Eliminar '+label+' de los archivos activos? Se moverá a la papelera y podrás restaurarlo. No se elimina el original del USB ni se revocan enlaces ya enviados.':action==='purge'?'¿Eliminar definitivamente este '+label+' de Recepción? No podrás restaurarlo desde la papelera. Se libera su registro para volver a importarlo. No se borran documentos médicos, respaldos externos ni enlaces enviados.':'¿Restaurar '+label+' en los archivos del paciente?';
-    if(!window.confirm(state.name+' · '+label+' · '+clinicalDate(item.recorded_at)+'\n\n'+message)||Number(state.pid)!==pid)return;
+    if(!await confirmArchiveAction(action==='trash'?'Mover a papelera':action==='purge'?'Eliminar definitivamente':'Restaurar archivo',label+' · '+clinicalDate(item.recorded_at)+'\n\n'+message,action==='trash'?'Mover a papelera':action==='purge'?'Eliminar definitivamente':'Restaurar',action!=='restore')||Number(state.pid)!==pid||state.saving_video||state.sending||state.benchmarking)return;
     state.saving_video=true;
     try{
       const result=await api('/api/clinical-videos/patients/'+pid+'/media-archive',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind,id:String(item.id),action,...(action==='purge'?{confirmation:'ELIMINAR DEFINITIVAMENTE'}:{})})});
@@ -901,7 +946,30 @@
       dlg.addEventListener('close',()=>{dlg.remove();if(opener?.isConnected)opener.focus();},{once:true});
       document.body.append(dlg);dlg.showModal();
     }
-    const groupGrid=(study)=>{if(groups.has(study.id))return groups.get(study.id);const block=cell('article','','rp-gallery-study');const header=cell('div','','rp-gallery-study-head');const members=[archived.filter(x=>x.study?.id===study.id).length,images.filter(x=>x.study?.id===study.id).length,docs.filter(x=>x.study?.id===study.id).length];header.append(cell('strong',study.title+' · '+clinicalDate(study.performed_at)),cell('small',members[0]+' videos · '+members[1]+' imágenes · '+members[2]+' documentos'));const actions=cell('div','','rp-clinical-actions');header.append(actions);const deliveryButton=addButton(actions,'Enviar estudio al paciente / reenviar',()=>prepareStudyDelivery(study,Number(state.pid)));deliveryButton.classList.add('rp-study-delivery-button');addButton(actions,'Agregar archivos',()=>addToStudy(study));const trash=addButton(actions,'Eliminar estudio',async()=>{const pid=Number(state.pid),phone=state.phone,name=state.name;if(await manageStudy(study,pid,'delete')&&state.pid===pid)await load(pid,phone,name,true);});trash.style.color='#b42318';const grid=cell('div','','rp-gallery-grid rp-study-grid');block.append(header,grid);studySection.append(block);groups.set(study.id,grid);return grid;};
+    const studyGallery=cell('div','','rp-study-gallery-overview');studySection.append(studyGallery);
+    const groupGrid=(study)=>{
+      if(groups.has(study.id))return groups.get(study.id);
+      const block=cell('article','','rp-gallery-study rp-study-gallery-tile');
+      const photos=images.filter(x=>x.study?.id===study.id),videos=archived.filter(x=>x.study?.id===study.id),documents=docs.filter(x=>x.study?.id===study.id);
+      const members=[videos.length,photos.length,documents.length];
+      const cover=cell('button','','rp-study-gallery-cover');cover.type='button';cover.setAttribute('aria-label','Abrir '+study.title+' · '+clinicalDate(study.performed_at));
+      if(photos.length){
+        const img=document.createElement('img');img.alt='Vista del estudio';img.loading='lazy';img.decoding='async';img.src='/api/clinical-videos/patients/'+Number(state.pid)+'/image/'+safeId(photos[0].id);img.onerror=()=>img.remove();cover.append(img);
+      }
+      cover.append(cell('span',videos.length?'▶  Estudio con video':'▤  Estudio clínico','rp-study-gallery-cover-label'));
+      const header=cell('div','','rp-gallery-study-head');
+      const title=cell('div','','rp-study-gallery-title');title.append(cell('strong',study.title),cell('small',clinicalDate(study.performed_at)),cell('small',members[0]+' videos · '+members[1]+' imágenes · '+members[2]+' documentos'));
+      const actions=cell('div','','rp-clinical-actions');
+      header.append(title,actions);
+      const grid=cell('div','','rp-gallery-grid rp-study-grid');
+      const open=addButton(actions,'Ver archivos',()=>toggle(!expandedStudies.has(study.id)));
+      function toggle(value){if(value)expandedStudies.add(study.id);else expandedStudies.delete(study.id);grid.hidden=!value;block.classList.toggle('is-expanded',value);open.textContent=value?'Ocultar archivos':'Ver archivos';open.setAttribute('aria-expanded',String(value));cover.setAttribute('aria-expanded',String(value));}
+      cover.onclick=()=>toggle(!expandedStudies.has(study.id));
+      const deliveryButton=addButton(actions,'Enviar estudio al paciente / reenviar',()=>prepareStudyDelivery(study,Number(state.pid)));deliveryButton.classList.add('rp-study-delivery-button');
+      addButton(actions,'Agregar archivos',()=>addToStudy(study));
+      const trash=addButton(actions,'Eliminar estudio',async()=>{const pid=Number(state.pid),phone=state.phone,name=state.name;if(await manageStudy(study,pid,'delete')&&state.pid===pid){expandedStudies.delete(study.id);await load(pid,phone,name,true);}});trash.classList.add('rp-study-gallery-delete');
+      block.append(cover,header,grid);studyGallery.append(block);groups.set(study.id,grid);toggle(expandedStudies.has(study.id));return grid;
+    };
     for(const s of [...new Map([...archived,...images,...docs].filter(x=>x.study).map(x=>[x.study.id,x.study])).values()].sort((a,b)=>String(b.performed_at).localeCompare(String(a.performed_at))))groupGrid(s);
     panels.studies.append(studySection);
     const videoSection=clinicalSection('Videos sin agrupar',archived.filter(x=>!x.study).length,'Videos MP4 originales para crear un estudio');
@@ -1014,7 +1082,7 @@
     upload.append(uploadBody);upload.open=true;panels.usb.append(upload);
     const deliveryList=clinicalSection('Registro de entregas individuales',Array.isArray(state.delivery_history)?state.delivery_history.length:0,'Estado confirmado por WhatsApp, cuando está disponible');
     for(const item of (Array.isArray(state.delivery_history)?state.delivery_history:[])){const card=cell('div','','rp-clinical-row rp-gallery-card');card.append(cell('strong',item.kind==='video'?'Video':item.kind==='receta'?'Receta':item.kind==='informe'?'Informe':'Documento'),deliveryMark(item.kind,item.id));deliveryList.append(card);}
-    panels.deliveries.append(deliveryList,cell('p','La entrega conjunta por portal está en preparación. Los envíos individuales continúan disponibles en Estudios del paciente.','rp-clinical-help'));
+    panels.deliveries.append(deliveryList,cell('p','Para consultar o reenviar una entrega conjunta, abre el estudio en la galería. Los envíos individuales se muestran en este registro.','rp-clinical-help'));
     showTab(clinicalTab);
     const foot=cell('p','Los enlaces de entrega duran 7 días y pueden abrirse por quien los reciba. La subida comprueba el espacio del bucket: 8 GB para videos, 9 GB para otras copias. Los originales permanecen en Historia Clínica. Nunca compartas un archivo sin verificar el número y la autorización del paciente.','rp-clinical-footnote');
     host.append(foot);
@@ -1054,21 +1122,44 @@
     if(warning.length)tools.append(cell('p','Pendiente para activación: '+warning.join('; ')+'.','rp-clinical-warning'));
     maintenance.append(tools);host.append(maintenance);
   }
+  let clinicalLoadSerial=0,clinicalLoadedRoot=null,clinicalLoadedPid=0,clinicalStatus=null,clinicalPending=null;
   async function load(pid,phone,name,refresh=false){
     const root=container();if(!root)return;
-    if(state.pid!==Number(pid)){if(studyConfirmation)studyConfirmation();if(closeClinicalPreview)closeClinicalPreview();clinicalTab='usb';state.images=[];}
-    state.pid=Number(pid);state.phone=String(phone||'');state.name=String(name||'');
-    root.replaceChildren(cell('p','Consultando documentos de Historia Clínica...','rp-clinical-help'));
-    let status={ready_test:false,test_missing:[]};
-    try{status=await api('/api/clinical-delivery/status');}catch(_ignored){}
-    try{
-      const data=await api('/api/clinical-delivery/patients/'+state.pid+'/documents'+(refresh?'?refresh=true':''));
-      if(!container()||state.pid!==Number(pid))return;
-      Object.assign(state,{delivery_history:data.delivery_history??null,documents:data.documents||[],videos:data.videos||[],images:data.images||[],ready_document:!!data.ready_document,ready_video:!!data.ready_video,ready_r2:!!data.ready_r2,ready_test:!!status.ready_test,test_missing:status.test_missing||[]});
-      draw({...status,...data});
-    }catch(e){
-      draw({...status,ok:false,error:e.message||'Historia no está disponible'});
+    pid=Number(pid);
+    const changed=state.pid!==pid;
+    if(changed){if(studyConfirmation)studyConfirmation();if(closeClinicalPreview)closeClinicalPreview();clinicalTab='studies';expandedStudies.clear();state.images=[];state.documents=[];state.videos=[];clinicalStatus=null;}
+    state.pid=pid;state.phone=String(phone||'');state.name=String(name||'');
+    const keep=clinicalLoadedRoot===root&&clinicalLoadedPid===pid&&root.childElementCount>0;
+    if(!refresh&&clinicalPending?.root===root&&clinicalPending?.pid===pid)return clinicalPending.promise;
+    const serial=++clinicalLoadSerial;
+    if(!keep)root.replaceChildren(cell('p','Consultando documentos de Historia Clínica...','rp-clinical-help'));
+    else{
+      root.querySelector('.rp-clinical-refresh-warning')?.remove();
+      const hint=cell('div','Actualizando archivos…','rp-clinical-refresh-warning');hint.setAttribute('role','status');root.prepend(hint);
     }
+    const valid=()=>container()===root&&state.pid===pid&&serial===clinicalLoadSerial;
+    const reportFailure=message=>{
+      if(!valid())return;
+      if(!keep){draw({...clinicalStatus,ok:false,error:message});return;}
+      const hint=root.querySelector('.rp-clinical-refresh-warning');if(hint){hint.textContent='No se pudo actualizar la ficha. Se conserva la última vista; vuelve a intentar antes de enviar.';addButton(hint,'Actualizar',()=>load(pid,state.phone,state.name,true));}
+    };
+    const task=(async()=>{
+      let status=clinicalStatus||{ready_test:false,test_missing:[]};
+      if(!keep||!clinicalStatus){try{status=await api('/api/clinical-delivery/status');}catch(_ignored){}}
+      if(!valid())return;
+      clinicalStatus=status;
+      try{
+        const data=await api('/api/clinical-delivery/patients/'+pid+'/documents'+(refresh?'?refresh=true':''));
+        if(!valid())return;
+        if(!data.ok){reportFailure(data.error||'Historia no está disponible');return;}
+        const scroll=[];for(let e=root;e;e=e.parentElement)if(e.scrollHeight>e.clientHeight)scroll.push([e,e.scrollTop]);
+        Object.assign(state,{delivery_history:data.delivery_history??null,documents:data.documents||[],videos:data.videos||[],images:data.images||[],ready_document:!!data.ready_document,ready_video:!!data.ready_video,ready_r2:!!data.ready_r2,ready_test:!!status.ready_test,test_missing:status.test_missing||[]});
+        draw({...status,...data});clinicalLoadedRoot=root;clinicalLoadedPid=pid;
+        for(const [e,top] of scroll)e.scrollTop=top;
+      }catch(e){reportFailure(e.message||'Historia no está disponible');}
+    })();
+    clinicalPending={root,pid,promise:task};
+    try{return await task;}finally{if(clinicalPending?.promise===task)clinicalPending=null;}
   }
   // Un solo diálogo profesional y dos autorizaciones independientes obligatorias.
   let deliveryConfirmationOpen=false;

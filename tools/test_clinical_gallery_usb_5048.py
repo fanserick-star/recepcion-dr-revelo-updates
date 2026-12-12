@@ -30,3 +30,10 @@ assert "documents,study_id:existing.value" in js
 assert "await confirmStudyArchive(snapshot)" in js and "dialog.showModal()" in js
 assert "window.confirm('Agrupar " not in js
 assert "JSON.stringify(payload)" in js and "state.pid===snapshot.pid" in js
+
+# Gallery, scoped archive confirmations and delivery progress independent of the modal.
+assert 'rp-study-gallery-overview' in js and 'expandedStudies' in js
+assert 'createStudyCornerProgress()' in js and 'corner.finish(result,null)' in js
+assert 'confirmArchiveAction(' in js and 'window.confirm(message)' not in js
+assert 'clinicalLoadedRoot===root' in js and 'serial===clinicalLoadSerial' in js
+assert 'Se conserva la última vista' in js
