@@ -473,10 +473,10 @@
   }
   let clinicalTab='studies',studyConfirmation=null;
   const expandedStudies=new Set();
-  let archiveConfirmationOpen=false,finishedStudyPanel=null;
+  let studyArchiveActionOpen=false,finishedStudyPanel=null;
   function confirmArchiveAction(title,message,acceptLabel,destructive=false){
-    if(archiveConfirmationOpen)return Promise.resolve(false);
-    archiveConfirmationOpen=true;
+    if(studyArchiveActionOpen)return Promise.resolve(false);
+    studyArchiveActionOpen=true;
     const pid=state.pid,opener=document.activeElement;
     return new Promise(resolve=>{
       const dialog=cell('dialog','','rp-study-confirm-dialog rp-archive-action-dialog');
@@ -487,7 +487,7 @@
       const patient=cell('div','','rp-study-confirm-patient');patient.append(cell('small','PACIENTE'),cell('strong',state.name||'Paciente'));
       const footer=cell('div','','rp-study-confirm-actions');
       let done=false;
-      const finish=ok=>{if(done)return;done=true;archiveConfirmationOpen=false;if(dialog.open)dialog.close();dialog.remove();if(opener?.isConnected)opener.focus();resolve(Boolean(ok&&state.pid===pid));};
+      const finish=ok=>{if(done)return;done=true;studyArchiveActionOpen=false;if(dialog.open)dialog.close();dialog.remove();if(opener?.isConnected)opener.focus();resolve(Boolean(ok&&state.pid===pid));};
       const cancel=addButton(footer,'Cancelar',()=>finish(false));cancel.className='rp-study-confirm-cancel';
       const accept=addButton(footer,acceptLabel,()=>finish(true));accept.className='rp-study-confirm-accept'+(destructive?' rp-archive-danger':'');
       dialog.append(head,patient,cell('p',message,'rp-archive-action-message'),footer);
