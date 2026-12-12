@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.62",
-  "app_version": "5.0.62",
-  "runtime_version": "5.0.62",
+  "version": "5.0.63",
+  "app_version": "5.0.63",
+  "runtime_version": "5.0.63",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -248,8 +248,8 @@
     "clinical_study_delivery_send.py"
   ],
   "notes": {
-    "purpose": "Progreso real agregado de subida de estudios completos, confirmación R2, velocidad y ETA local.",
-    "previous_version": "5.0.61",
+    "purpose": "Diagnóstico explícito de resultados WhatsApp en estudios, códigos Meta y transporte, sin reenvío automático ni exposición clínica.",
+    "previous_version": "5.0.62",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -929,7 +929,8 @@
     "clinical_study_live_pipeline": true,
     "clinical_study_exact_template": "_entrega_estudio_clinico_v2",
     "clinical_study_upload_progress": true,
-    "clinical_study_progress_no_cloud_polling": true
+    "clinical_study_progress_no_cloud_polling": true,
+    "clinical_study_meta_diagnostic": true
   },
   "channel": "launcher-v1-stable"
 }

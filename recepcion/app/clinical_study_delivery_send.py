@@ -54,10 +54,22 @@ def worker_request(d,phone,slug,operation,name=None):
     except urllib.error.HTTPError as exc:
         try:
             result=json.loads(exc.read(4096))
-            if isinstance(result,dict) and result.get("no_send") is True:
+            if isinstance(result,dict) and (result.get("no_send") is True or result.get("uncertain") is True):
                 return result
         except (ValueError,TypeError,OSError):pass
         raise RuntimeError("Resultado de entrega no confirmado") from None
+
+def safe_diagnostic(result):
+    """Only bounded numeric provider errors and known transport categories."""
+    if not isinstance(result,dict):return ""
+    parts=[]
+    for key,label in (("meta_http","HTTP"),("meta_code","Meta"),("meta_subcode","Subcódigo")):
+        value=result.get(key)
+        if type(value) is int and 0<value<10000000:parts.append(f"{label} {value}")
+    transport=result.get("transport_error")
+    if transport=="timeout":parts.append("Tiempo de respuesta agotado")
+    elif transport=="network_or_response":parts.append("Error de conexión o respuesta")
+    return " · ".join(parts)
 
 def ledger(d):
     d.AUDIT_DB.parent.mkdir(parents=True,exist_ok=True)
@@ -67,18 +79,19 @@ def ledger(d):
         expires_at TEXT NOT NULL,status TEXT NOT NULL,access_code TEXT,PRIMARY KEY(patient_id,study_id))""")
     columns={r[1] for r in conn.execute("PRAGMA table_info(study_delivery_attempts)")}
     if "access_code" not in columns:conn.execute("ALTER TABLE study_delivery_attempts ADD COLUMN access_code TEXT")
+    if "diagnostic" not in columns:conn.execute("ALTER TABLE study_delivery_attempts ADD COLUMN diagnostic TEXT")
     conn.commit()
     return conn
 
 def previous_attempt(d,pid,sid):
     from contextlib import closing
     with closing(ledger(d)) as conn,conn:
-        row=conn.execute("SELECT status,expires_at,access_code FROM study_delivery_attempts WHERE patient_id=? AND study_id=?",(pid,sid)).fetchone()
+        row=conn.execute("SELECT status,expires_at,access_code,diagnostic FROM study_delivery_attempts WHERE patient_id=? AND study_id=?",(pid,sid)).fetchone()
         if not row:return None
         if datetime.fromisoformat(row[1])<=datetime.now(timezone.utc):
             conn.execute("DELETE FROM study_delivery_attempts WHERE patient_id=? AND study_id=?",(pid,sid))
             return None
-        return {"status":row[0],"expires_at":row[1],"access_code":row[2] or ""}
+        return {"status":row[0],"expires_at":row[1],"access_code":row[2] or "","diagnostic":row[3] or ""}
 
 
 def clear_attempt(d,pid,sid):
@@ -95,10 +108,10 @@ def reserve(d,pid,sid,slug,expiry,code):
             raise d.core.HTTPException(409,"Ya existe un intento de entrega. Verifica WhatsApp antes de repetir.")
         conn.execute("INSERT INTO study_delivery_attempts(patient_id,study_id,slug,expires_at,status,access_code) VALUES(?,?,?,?,?,?)",(pid,sid,slug,expiry,"dispatching",code))
 
-def set_attempt(d,pid,sid,status):
+def set_attempt(d,pid,sid,status,diagnostic=""):
     from contextlib import closing
     with closing(ledger(d)) as conn,conn:
-        conn.execute("UPDATE study_delivery_attempts SET status=? WHERE patient_id=? AND study_id=?",(status,pid,sid))
+        conn.execute("UPDATE study_delivery_attempts SET status=?,diagnostic=? WHERE patient_id=? AND study_id=?",(status,diagnostic,pid,sid))
 
 def source_files(d,pid,inventory,temp):
     from clinical_video_library import _row_by_id,_image_row,_local_file,_image_file
@@ -219,18 +232,20 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest,progress=N
             reserve(d,pid,sid,slug,expiry,plan["access_code"])
             dispatch_started=True
             name=" ".join(str(patient.nombre or "").split())[:180]
+            result={}
             try:
                 result=worker_request(d,phone,slug,"dispatch",name)
                 mid=str(result.get("message_id") or "")
                 if result.get("no_send") is True:
                     clear_attempt(d,pid,sid);dispatch_started=False
-                    raise d.core.HTTPException(409,"WhatsApp no aceptó el estudio: "+str(result.get("error") or "verifica configuración"))
+                    raise d.core.HTTPException(409,"WhatsApp rechazó el estudio. "+(safe_diagnostic(result) or str(result.get("error") or "Verifica configuración"))+". No se envió el mensaje.")
                 if result.get("accepted_by_meta") is not True or not mid:raise RuntimeError("unconfirmed")
             except d.core.HTTPException:
                 raise
             except Exception:
-                set_attempt(d,pid,sid,"uncertain")
-                return {"ok":True,"accepted":False,"uncertain":True,"access_code":plan["access_code"],"expires_at":expiry}
+                diagnostic=safe_diagnostic(result) or "No se obtuvo una respuesta concluyente de WhatsApp"
+                set_attempt(d,pid,sid,"uncertain",diagnostic)
+                return {"ok":True,"accepted":False,"uncertain":True,"diagnostic":diagnostic,"access_code":plan["access_code"],"expires_at":expiry}
             try:set_attempt(d,pid,sid,"accepted")
             except Exception:pass
             try:d._audit(pid,"study",sid,mid,expiry,str(getattr(user,"username","recepcion")))

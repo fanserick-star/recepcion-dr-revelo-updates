@@ -86,12 +86,19 @@ export async function serveStudyDispatch(request,env,deps){
   ]}};
   try{
     const r=await fetcher(graph(env,env.WHATSAPP_PHONE_NUMBER_ID+"/messages").toString(),{method:"POST",headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"Content-Type":"application/json"},body:JSON.stringify(message),redirect:"error",signal:AbortSignal.timeout(20000)});
-    const result=await r.json(),mid=String(result?.messages?.[0]?.id||"");
-    if(!r.ok&&r.status>=400&&r.status<500&&r.status!==408&&r.status!==429&&result?.error)return unsent("meta_rejected",409);
-    if(!r.ok||!mid)return response({ok:false,error:"meta_outcome_unconfirmed_no_retry"},502);
+    const raw=await r.text();
+    let result;
+    try{result=JSON.parse(raw);}catch{result={};}
+    const mid=String(result?.messages?.[0]?.id||"");
+    const code=Number(result?.error?.code),subcode=Number(result?.error?.error_subcode);
+    const diagnostic={meta_http:r.status,...(Number.isInteger(code)&&code>0&&code<1000000?{meta_code:code}:{}),...(Number.isInteger(subcode)&&subcode>0&&subcode<10000000?{meta_subcode:subcode}:{})};
+    // No raw Graph payload, recipient, slug, token or study data in diagnostics.
+    if(!r.ok&&r.status>=400&&r.status<500&&r.status!==408&&r.status!==429&&result?.error)
+      return response({ok:false,error:"meta_rejected",no_send:true,...diagnostic},409);
+    if(!r.ok||!mid)return response({ok:false,error:"meta_outcome_unconfirmed_no_retry",uncertain:true,...diagnostic},502);
     try{await deps.rememberClinicalReceipt(env,mid);}catch{}
     return response({ok:true,accepted_by_meta:true,message_id:mid});
-  }catch{return response({ok:false,error:"meta_outcome_unconfirmed_no_retry"},502);}
+  }catch(err){return response({ok:false,error:"meta_outcome_unconfirmed_no_retry",uncertain:true,transport_error:["TimeoutError","AbortError"].includes(err?.name)?"timeout":"network_or_response"},502);}
 }
 
 /** Privileged deployment preflight; institutional header only, no patient, no message. */

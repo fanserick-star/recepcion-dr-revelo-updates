@@ -24,7 +24,7 @@ authorized=false;assert.equal((await serveStudyDispatch(req("dispatch"),env,deps
 assert.equal((await serveStudyDispatch(req("check"),env,{...deps,headerAsset:new Uint8Array(32)})).status,503);
 const checked=await serveStudyDispatch(req("check"),env,deps);assert.equal(checked.status,200);assert.equal((await checked.json()).approval_source,"operator_confirmed");assert.equal(sends,0);
 const sent=await serveStudyDispatch(req("dispatch"),env,deps);assert.equal(sent.status,200);assert((await sent.json()).accepted_by_meta);assert.equal(sends,1);
-metaReject=true;const rejected=await serveStudyDispatch(req("dispatch"),env,deps);assert.equal(rejected.status,409);assert((await rejected.json()).no_send);
+metaReject=true;const rejected=await serveStudyDispatch(req("dispatch"),env,deps);assert.equal(rejected.status,409);const rejection=await rejected.json();assert(rejection.no_send);assert.equal(rejection.meta_code,132001);assert.equal(rejection.meta_http,400);
 const preflight=new Request(base+"preflight");assert.equal((await serveStudyPreflight(preflight,env,{...deps,authorized:async()=>false})).status,404);
 const check=await serveStudyPreflight(preflight,env,{...deps,authorized:async()=>true});assert.equal(check.status,200);assert.equal((await check.json()).header_url,headerUrl);assert.equal(sends,2);
 const banner=await serveStudyHeader(new Request(headerUrl),bytes);assert.equal(banner.status,200);assert.equal(banner.headers.get("Content-Type"),"image/png");assert.equal(createHash("sha256").update(Buffer.from(await banner.arrayBuffer())).digest("hex"),hash);

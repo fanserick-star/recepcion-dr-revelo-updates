@@ -499,10 +499,14 @@
       for(const problem of (data.problems||[]))body.append(cell('p',problem,'rp-clinical-warning'));
       const demo=cell('a','Ver portal de demostración (sin datos reales)','rp-clinical-preview');demo.href='https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/demo';demo.target='_blank';demo.rel='noopener noreferrer';body.append(demo);
       const showCode=result=>{
+        const accepted=result.accepted===true||result.status==='accepted';
         const code=document.createElement('input');code.readOnly=true;code.value=result.access_code||'';code.setAttribute('aria-label','Código privado de acceso');
         const copy=addButton(body,'Copiar código privado',async()=>{try{await navigator.clipboard.writeText(code.value);notice('Código copiado','success');}catch{code.focus();code.select();}});
-        body.replaceChildren(cell('strong',result.accepted?'WhatsApp aceptó el mensaje':result.status==='accepted'?'Envío aceptado por WhatsApp':'Resultado no confirmado: verifica WhatsApp antes de repetir.'),
-          cell('p','Entrega este código por separado del enlace. Disponible hasta '+clinicalDate(result.expires_at)+'.'),code,copy);
+        const heading=cell('strong',accepted?'WhatsApp aceptó el mensaje · entrega aún por confirmar':'WhatsApp: envío NO confirmado',accepted?'':'rp-clinical-error');
+        const info=cell('p',accepted?'Entrega este código por separado del enlace.':'No entregues todavía el código al paciente. No hay constancia de que haya recibido el enlace. Verifica WhatsApp antes de repetir el envío.');
+        body.replaceChildren(heading,info);
+        if(result.diagnostic)body.append(cell('p',String(result.diagnostic),'rp-clinical-warning'));
+        body.append(cell('small','Código privado del portal · Disponible hasta '+clinicalDate(result.expires_at)+'.'),code,copy);
       };
       if(data.previous_delivery){showCode(data.previous_delivery);return;}
       const checks=[];
