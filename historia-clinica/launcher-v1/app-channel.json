@@ -2,181 +2,181 @@
   "schema": 3,
   "product": "historia-clinica-dr-revelo",
   "status": "stable",
-  "appVersion": "1.4.131",
+  "appVersion": "1.4.132",
   "mandatory": true,
   "minimumLauncher": "1.0.8",
-  "notes": "Historia Clínica 1.4.131: Recuperación de generación PDF previo a firma electrónica: perfiles Chromium aislados, Chrome alternativo, validación de vista local y mensajes claros. Fuente canónica única en historia-clinica/app; canal generado desde blobs Git exactos; SHA-256 no se edita a mano.",
-  "generatedFromCommit": "981cdcb567643de412153df15164639f07e1e5bc",
+  "notes": "Historia Clínica 1.4.132: Tres acciones Guardar, Vista previa e Imprimir firman y archivan el mismo PDF; reutilización por huella de contenido; reimpresión original sin duplicados. Fuente canónica única en historia-clinica/app; canal generado desde blobs Git exactos; SHA-256 no se edita a mano.",
+  "generatedFromCommit": "45fc7180525f5e48a7109dfe1335b7f67ef9cb93",
   "files": [
     {
       "path": "app.py",
       "sha256": "65a23b6387a564ac8bbe66141fcaddf0e13729980a63855e7ffdcb512435d438",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/app.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/app.py"
     },
     {
       "path": "cloud_sync.py",
       "sha256": "d1dbf044ffa0eca42fa3f8d56edadd5c2a096ac93677908dac7b0313199efb15",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/cloud_sync.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/cloud_sync.py"
     },
     {
       "path": "cloud_presence_patch.py",
       "sha256": "b2390569f3a28cd2ca31722297e6fb7a4844be732ba271fab331f27498959510",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/cloud_presence_patch.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/cloud_presence_patch.py"
     },
     {
       "path": "cloud_tombstone_patch.py",
       "sha256": "958a6a8c0198451f3a3fd94e9ebab45a7c62cd85e614343a35c8ab6bda42e7f5",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/cloud_tombstone_patch.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/cloud_tombstone_patch.py"
     },
     {
       "path": "lan_bridge.py",
       "sha256": "a921a5e272f9df4dba714c4bfc6c89404f685b8e24c6bd5fef4eefb5d12c964a",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/lan_bridge.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/lan_bridge.py"
     },
     {
       "path": "tv_turn_bridge.py",
       "sha256": "5de784e516a8b4509ac57d66dca7793a2b40e15cc7b9f5001807edaa543d9aa2",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/tv_turn_bridge.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/tv_turn_bridge.py"
     },
     {
       "path": "documentos_clinicos.py",
-      "sha256": "21dd88c6a7a98417bf6b4f8627933146d3a59458fade9421f1930de779495f76",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/documentos_clinicos.py"
+      "sha256": "75986267104a12e11ea49df080f01cb69ffd297d3a8d5f068795c32509c6926f",
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/documentos_clinicos.py"
     },
     {
       "path": "informes_clinicos.py",
-      "sha256": "a3c471ee7e6d12be217c62250cd3c7c18fccad32ab4ee17ca5e95c12dbd66feb",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/informes_clinicos.py"
+      "sha256": "e72c81efd388d64ac0780658374adeee766fcc0c2c710e59a9358c4cde24f6f8",
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/informes_clinicos.py"
     },
     {
       "path": "firma_electronica.py",
-      "sha256": "cdea7ecd459a16e6de4ff9b205ffeb18f36f5410d78af2c5cd04e1d7de90a202",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/firma_electronica.py"
+      "sha256": "aae846b419ca3f5c295a427bfba870ca1d147e48a65e654f111a66c54f926ff0",
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/firma_electronica.py"
     },
     {
       "path": "material_pacientes.py",
       "sha256": "7dae63e7bce849290e74864854d810e07fbd480d99c667ef77df4656e4370837",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/material_pacientes.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/material_pacientes.py"
     },
     {
       "path": "consentimiento_informado.py",
       "sha256": "4c91c5a2eefe52fd2a03ddd5143b54d7b807bb8328e8742c05070843c0cc2d12",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/consentimiento_informado.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/consentimiento_informado.py"
     },
     {
       "path": "material_consentimiento_patch.py",
       "sha256": "1caf1d7b6d572fc45a09c3659bb22fa10214b5278ee2a333a7c40aef09ac1efe",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/material_consentimiento_patch.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/material_consentimiento_patch.py"
     },
     {
       "path": "historia_link_helper.py",
       "sha256": "316aa42302ee291be7b564349a40b35c69da4fab9262f06088396cc6ee20d76c",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/historia_link_helper.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/historia_link_helper.py"
     },
     {
       "path": "historia_link_name_search.py",
       "sha256": "18e742019b117b2c3212b61c73d8fd462c3472aadab13b82a5af4a4625790e81",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/historia_link_name_search.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/historia_link_name_search.py"
     },
     {
       "path": "queue_open_attention.py",
       "sha256": "22e13ff417300574b57a2d2c9073e8c0534aa9b73fd57d7039046192a2dee8c3",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/queue_open_attention.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/queue_open_attention.py"
     },
     {
       "path": "sync_status_resilience.py",
       "sha256": "dc750805eda879ad617b858f6f39acf357961f058be808cc0013f485b44e5a6d",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/sync_status_resilience.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/sync_status_resilience.py"
     },
     {
       "path": "requirements.txt",
       "sha256": "8da3a2912f456d66407d7c53660bdd0f24525bc0a1a191d7c462da0c2a9ffdd8",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/requirements.txt"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/requirements.txt"
     },
     {
       "path": "static/style.css",
       "sha256": "0be2ca3c34ee360b119e788944b252e668dc63b614cf15dbf1e042f7bb919727",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/static/style.css"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/static/style.css"
     },
     {
       "path": "static/doctor_icon.b64",
       "sha256": "7af6703c1aed85294a131b5a31805f87e9be4940495bd19328461a9423ca207e",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/static/doctor_icon.b64"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/static/doctor_icon.b64"
     },
     {
       "path": "historia-version.json",
-      "sha256": "b02ed8c262718a3447742a910baa9ac132b4a557b79024132c03e16987e5edf9",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/historia-version.json"
+      "sha256": "a8985f543b04d297c6a01c38d5f51809f7c1a467a0edc01ee1318c363224c366",
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/historia-version.json"
     },
     {
       "path": "update_manifest.json",
-      "sha256": "a79616839b62278bce4e3cf106b189b1689ae54c525379d82a6690d45d0e18d5",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/update_manifest.json"
+      "sha256": "82c7a00f5977ca328239327d9e9c62a1ab417bae37e75ab33ea46c9a7adb0b5f",
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/update_manifest.json"
     },
     {
       "path": "queue_arrival_chime.py",
       "sha256": "69669f2e8ce90f9ebdc5bd6faeee05ca4fea31ad6f3fdbc28d60d6faaa7cfd8b",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/queue_arrival_chime.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/queue_arrival_chime.py"
     },
     {
       "path": "doctor_turn_call.py",
       "sha256": "53146610c25593ea5eb6f1bed4a23774509e397c5e68bcd3c9d855f9fd444946",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/doctor_turn_call.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/doctor_turn_call.py"
     },
     {
       "path": "patient_document_panel.py",
       "sha256": "eb176b2349f3270c705c6d195a2eae82430390f89fcdf9f99bce21b3f50cd4a2",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/patient_document_panel.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/patient_document_panel.py"
     },
     {
       "path": "clinical_video_library.py",
       "sha256": "fe1adda16c88f35ce6b9ef11ea6b2147f0685eee02f82ba063783c844e0c3cac",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/clinical_video_library.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/clinical_video_library.py"
     },
     {
       "path": "static/clinical_video_library.js",
       "sha256": "d6800ac34227701029f5f085a7f0b933af81ce0f7e82bc40ead2fae4d6e30846",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/static/clinical_video_library.js"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/static/clinical_video_library.js"
     },
     {
       "path": "static/clinical_video_timeline.css",
       "sha256": "ead6c756ce8e7f6f261ebadd625c61c01b1e1d6ecee8c6f3992c0023c0f946de",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/static/clinical_video_timeline.css"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/static/clinical_video_timeline.css"
     },
     {
       "path": "clinical_video_cache.py",
       "sha256": "fcb31d4550c3f69a0475445289ad0c85db4ab8758f2b981128065d986cf11860",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/clinical_video_cache.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/clinical_video_cache.py"
     },
     {
       "path": "neon_emergency_copy.py",
       "sha256": "e4e531a1caaa1b6f61a16c9b69725b1fabe7a491be4e2e8f3e6d15411bae94ba",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/neon_emergency_copy.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/neon_emergency_copy.py"
     },
     {
       "path": "neon_emergency_cutover.py",
       "sha256": "d81dc715cf9dbd73a8ac4326e39ee345c78bd571ef028b51aec3ba38e7b97d36",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/neon_emergency_cutover.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/neon_emergency_cutover.py"
     },
     {
       "path": "neon_official_return.py",
       "sha256": "b5abee2110193beaef1f0750ab01a5a40eabcfd4a2ff044ebca7903fb808fb0e",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/neon_official_return.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/neon_official_return.py"
     },
     {
       "path": "neon_return_settings.py",
       "sha256": "4b9f79d1ab19283c528b819e27c8ac6440b44dd57dc484d1103f1c7b7def9904",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/neon_return_settings.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/neon_return_settings.py"
     },
     {
       "path": "clinical_vlc_player.py",
       "sha256": "9a9b3f177e83931e122bef3187061c56c21969a3f446932ff92ee5ef170014d8",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/clinical_vlc_player.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/clinical_vlc_player.py"
     },
     {
       "path": "launcher_recovery.py",
       "sha256": "ca6dae2393f7e113bdfb74917de6e4ef14c34f215e672afc9a5fd004528724c9",
-      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/981cdcb567643de412153df15164639f07e1e5bc/historia-clinica/app/launcher_recovery.py"
+      "url": "https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/45fc7180525f5e48a7109dfe1335b7f67ef9cb93/historia-clinica/app/launcher_recovery.py"
     }
   ]
 }
