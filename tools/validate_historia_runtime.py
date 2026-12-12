@@ -77,7 +77,42 @@ def validate_runtime(root: Path) -> str:
         assert text.count("{") == text.count("}")
 
     # Guard against application canvas colors leaking into these blank forms.
-    if (manifest.get("notes") or {}).get("hospitalization_materials_white_print_margins"):
+    if (manifest.get("notes") or {}).get("hospitalization_materials_real_pdf"):
+        # PDF layouts are now generated as real A4 documents; keep the legacy
+        # HTML regression for older releases and check the new integration here.
+        import ast
+        import html
+        source = (root / "material_pacientes.py").read_text(encoding="utf-8-sig")
+        generator = (root / "material_hospital_pdf.py").read_text(encoding="utf-8-sig")
+        module = ast.parse(source)
+        chosen = [node for node in module.body if (
+            isinstance(node, ast.FunctionDef) and node.name == "_hospital_form_html"
+        ) or (
+            isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "_HOSPITAL_FORMS" for target in node.targets)
+        )]
+        namespace = {"_e": lambda value: html.escape(str(value)),
+                     "_shell": lambda title, content, **kw: content + kw.get("script", "")}
+        exec(compile(ast.Module(body=chosen, type_ignores=[]), "hospital_forms_pdf", "exec"), namespace)
+        for kind in ("hospitalizacion", "kardex"):
+            rendered = namespace["_hospital_form_html"](kind, True)
+            assert f"/material/formato-pdf/{kind}" in rendered
+            assert f"/api/material/formato-pdf/{kind}/abrir" in rendered
+            assert "<iframe" in rendered and "Guardar PDF" in rendered
+            assert "if(true)" in rendered
+            assert "window.print()" not in rendered
+            assert "Formato interno complementario" not in rendered
+        assert 'media_type="application/pdf"' in source
+        assert "pagesize=A4" in generator and "pageCompression=1" in generator
+        assert "_OFFICIAL_DOCTOR_LOGO_B64" in generator
+        assert "setFillAlpha(.065)" in generator
+        assert "Firma de enfermería / responsable" in generator
+        assert "Firma y sello del médico" in generator
+        assert "Firma del médico tratante" in generator
+        assert "material_hospital_pdf.py" in copy and "material_hospital_pdf.py" in deps
+        assert any(p.get("import") == "reportlab" for p in manifest.get("required_python_packages", []))
+        assert "reportlab==" in (root / "requirements.txt").read_text(encoding="utf-8")
+        print("HOSPITAL_MATERIALS_PDF_INTEGRATION_OK")
+    elif (manifest.get("notes") or {}).get("hospitalization_materials_white_print_margins"):
         import ast
         import html
         source = (root / "material_pacientes.py").read_text(encoding="utf-8-sig")
