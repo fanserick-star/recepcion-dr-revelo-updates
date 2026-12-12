@@ -1,118 +1,131 @@
-"""Local, blank, one-page A4 forms. No clinical data or cloud calls."""
+"""Blank A4 clinic forms, vector text and rules; no logos or patient data."""
 from io import BytesIO
-from base64 import b64decode
-from material_pdf_canvas import Canvas, A4, mm, HexColor, ImageReader
+from material_pdf_canvas import Canvas, A4, mm, HexColor, text_width, num
 
-TITLES = {"hospitalizacion": "Hoja diaria de hospitalización", "kardex": "Kárdex de enfermería"}
-NAVY = HexColor('#173b50')
-INK = HexColor('#263842')
-LINE = HexColor('#8295a0')
-LIGHT = HexColor('#edf3f5')
-X, W = 10, 190
+TITLES = {"hospitalizacion": "Hoja de hospitalización", "kardex": "Kárdex de enfermería"}
+NAVY = HexColor("#10294f")
+INK = HexColor("#10213c")
+LINE = HexColor("#526c89")
+LIGHT = HexColor("#bcd9ed")
+TABLE = HexColor("#deebf6")
+X, W = 8, 194
 
 class Sheet:
-    def __init__(self, title, logo):
+    def __init__(self, title, subtitle):
         self.out = BytesIO()
         self.c = Canvas(self.out, pagesize=A4, pageCompression=1, invariant=1)
         self.c.setTitle(title)
-        self.c.setAuthor('Consultorio Dr. Armando Revelo')
-        self.y = 35
-        c = self.c
-        if logo:
-            image = ImageReader(BytesIO(logo))
-            c.saveState()
-            c.setFillAlpha(.065)
-            c.drawImage(image, 83*mm, (297-151-44)*mm, 44*mm, 44*mm, preserveAspectRatio=True, mask='auto')
-            c.restoreState()
-            c.drawImage(image, X*mm, (297-12-16)*mm, 16*mm, 16*mm, preserveAspectRatio=True, mask='auto')
-        self.text(29, 15.5, 'DR. ARMANDO REVELO', 10, True, NAVY)
-        self.text(29, 21, 'Cirujano urólogo  |  Centro de Urología', 8, False, INK)
-        self.text(200, 15.5, 'REGISTRO CLÍNICO', 8, True, NAVY, True)
-        self.text(200, 21, 'Hoja de uso asistencial', 7.5, False, INK, True)
-        self.text(X, 30.5, title.upper(), 16, True, NAVY)
-        self.rule(X, 33, X+W, 33, NAVY, .8)
-    def text(self, x, y, value, size=7.5, bold=False, color=INK, right=False):
-        self.c.setFont('Helvetica-Bold' if bold else 'Helvetica', size)
+        self.c.setAuthor("Consultorio Dr. Armando Revelo")
+        self.y = 34
+        self.text(X+4, 8, "DR. ARMANDO REVELO", 16, True)
+        self.text(X+4, 14, "Cirujano urólogo | Centro de Urología", 11)
+        self.rounded(X+W-43, 3.5, 42, 7, 2.6, None, True)
+        self.text(X+W-22, 8.3, "REGISTRO CLÍNICO", 9.5, True, align="center")
+        self.text(X+W-1, 15, subtitle, 10, align="right")
+        self.rule(X, 18.4, X+W, 18.4, NAVY, .65)
+        label = title.upper()
+        size = 20
+        span = text_width(label,size,True)/mm
+        self.text(105, 28, label, size, True, align="center")
+        self.rule(X,25.5,105-span/2-5,25.5,NAVY,.85)
+        self.rule(105+span/2+5,25.5,X+W,25.5,NAVY,.85)
+    def text(self,x,y,value,size=9,bold=False,color=INK,align="left"):
+        self.c.setFont("Times-Bold" if bold else "Times-Roman",size)
         self.c.setFillColor(color)
-        draw = self.c.drawRightString if right else self.c.drawString
-        draw(x*mm, (297-y)*mm, value)
-    def rule(self, x, y, xx, yy, color=LINE, weight=.42):
+        method={"left":self.c.drawString,"center":self.c.drawCentredString,"right":self.c.drawRightString}[align]
+        method(x*mm,(297-y)*mm,value)
+    def rule(self,x,y,xx,yy,color=LINE,weight=.45):
         self.c.setStrokeColor(color); self.c.setLineWidth(weight)
         self.c.line(x*mm,(297-y)*mm,xx*mm,(297-yy)*mm)
     def rect(self,x,y,w,h,fill=None):
-        self.c.setStrokeColor(LINE); self.c.setLineWidth(.42)
-        if fill: self.c.setFillColor(fill)
+        self.c.setStrokeColor(LINE); self.c.setLineWidth(.5)
+        if fill is not None: self.c.setFillColor(fill)
         self.c.rect(x*mm,(297-y-h)*mm,w*mm,h*mm,stroke=1,fill=int(fill is not None))
-    def section(self, number, title):
-        self.rect(X,self.y,W,5,LIGHT)
-        self.text(X+2,self.y+3.5,f'{number:02d}  {title.upper()}',8,True,NAVY)
-        self.y+=5
-    def fields(self, items, height=8):
+    def rounded(self,x,y,w,h,r,fill=None,stroke=False):
+        c=self.c; k=.55228475
+        c.setStrokeColor(LINE); c.setLineWidth(.5)
+        if fill is not None: c.setFillColor(fill)
+        def pt(x,y): return f"{num(x*mm)} {num((297-y)*mm)}"
+        commands=[pt(x+r,y)+" m",pt(x+w-r,y)+" l",
+          pt(x+w-r+k*r,y)+" "+pt(x+w,y+r-k*r)+" "+pt(x+w,y+r)+" c",
+          pt(x+w,y+h-r)+" l",pt(x+w,y+h-r+k*r)+" "+pt(x+w-r+k*r,y+h)+" "+pt(x+w-r,y+h)+" c",
+          pt(x+r,y+h)+" l",pt(x+r-k*r,y+h)+" "+pt(x,y+h-r+k*r)+" "+pt(x,y+h-r)+" c",
+          pt(x,y+r)+" l",pt(x,y+r-k*r)+" "+pt(x+r-k*r,y)+" "+pt(x+r,y)+" c",
+          "h", "B" if fill is not None and stroke else "f" if fill is not None else "S"]
+        c.add(" ".join(commands))
+    def section(self,number,title):
+        self.rounded(X,self.y,W,6,1.15,LIGHT)
+        self.text(X+3,self.y+4.25,f"{number:02d}.  {title.upper()}",10.3,True,NAVY)
+        self.y+=6.4
+    def fields(self,items,height=7.8):
         total=sum(w for _,w in items); x=X
-        for label, weight in items:
+        for label,weight in items:
             w=W*weight/total
             self.rect(x,self.y,w,height)
-            self.text(x+1.5,self.y+3.05,label,7,True)
+            self.text(x+2.3,self.y+3.6,label+":",9.2,True)
             x+=w
         self.y+=height
-    def grid(self, cols, rows, height=5, header=6):
+    def grid(self,cols,rows,height=4.5,header=6.2):
         total=sum(w for _,w in cols); x=X
-        for label, weight in cols:
+        for label,weight in cols:
             w=W*weight/total
-            self.rect(x,self.y,w,header,LIGHT)
-            parts=label.split('|')
-            for i, part in enumerate(parts):
-                self.text(x+1,self.y+2.8+i*2.5,part,6.8,True)
+            self.rect(x,self.y,w,header,TABLE)
+            parts=label.split("|")
+            for i,part in enumerate(parts):
+                baseline=self.y+header/2+1.15+(i-(len(parts)-1)/2)*3.3
+                size=min(9, (w-2)*mm*9/max(text_width(part,9,True),1))
+                self.text(x+w/2,baseline,part,size,True,align="center")
             for i in range(rows): self.rect(x,self.y+header+i*height,w,height)
             x+=w
         self.y+=header+rows*height
-    def lines(self, n, height=5):
-        for _ in range(n):
-            self.rect(X,self.y,W,height); self.y+=height
-    def gap(self): self.y+=2
-    def finish(self, labels):
-        if self.y>264: raise ValueError('El contenido excede la zona de firmas A4')
-        for x,label in zip((15,110),labels):
-            self.rule(x,279,x+80,279,NAVY,.65)
-            self.c.setFont('Helvetica-Bold',8); self.c.setFillColor(INK)
-            self.c.drawCentredString((x+40)*mm,(297-283)*mm,label)
+    def lines(self,n,height=4.7):
+        h=n*height+2
+        self.rect(X,self.y,W,h)
+        for i in range(n):
+            y=self.y+(i+1)*height
+            self.rule(X+3,y,X+W-3,y)
+        self.y+=h
+    def gap(self): self.y+=2.5
+    def finish(self,labels):
+        if self.y>272: raise ValueError("El contenido excede la zona de firmas A4")
+        for x,label in zip((17,113),labels):
+            self.rule(x,282,x+80,282,NAVY,.7)
+            self.text(x+40,286,label,10,True,align="center")
         self.c.showPage(); self.c.save()
         return self.out.getvalue()
 
 def hospital_pdf(kind, logo=None):
-    if kind not in TITLES: raise ValueError('Formato no permitido')
-    if logo is None:
-        from documentos_clinicos import _OFFICIAL_DOCTOR_LOGO_B64
-        logo=b64decode(_OFFICIAL_DOCTOR_LOGO_B64)
-    s=Sheet(TITLES[kind],logo)
-    s.section(1,'Identificación del registro'); s.fields([('Fecha',1),('N.º historia clínica',1),('Habitación / cama',1)]); s.gap()
-    s.section(2,'Datos del paciente')
-    if kind=='hospitalizacion':
-        s.fields([('Apellidos y nombres',2),('Cédula',1)])
-        s.fields([('Edad',.6),('Sexo',.6),('Fecha y hora de ingreso',1.8)])
-        s.fields([('Diagnóstico de ingreso',1.6),('Alergias',1.4)])
-        s.fields([('Procedimiento / cirugía',1)]); s.gap()
-        s.section(3,'Control de signos vitales')
-        s.grid([('Hora',13),('PA (mmHg)',17),('FC (lpm)',12),('FR (rpm)',12),('Temp. (°C)',13),('SpO2 (%)',12),('Dolor 0-10',12),('Iniciales',9)],5); s.gap()
-        s.section(4,'Evolución médica / examen clínico'); s.lines(4); s.gap()
-        s.section(5,'Indicaciones médicas / plan terapéutico'); s.lines(3); s.gap()
-        s.section(6,'Tratamiento / medicación indicada'); s.grid([('Medicamento / indicación',42),('Dosis',18),('Vía',15),('Frecuencia / horario',25)],4); s.gap()
-        s.section(7,'Observaciones de enfermería'); s.lines(3); s.gap()
-        s.section(8,'Balance hídrico'); s.fields([('Ingresos (mL)',1),('Diuresis (mL)',1),('Otros egresos (mL)',1),('Balance (mL)',1)],9); s.gap()
-        s.section(9,'Estado al final del día'); s.rect(X,s.y,W,7)
-        for x,label in [(13,'Estable'),(48,'Observación'),(89,'Alta'),(119,'Traslado')]:
-            s.rect(x,s.y+2,3,3); s.text(x+5,s.y+4.6,label,8)
-        s.text(153,s.y+4.6,'Hora: __________',8); s.y+=7
-        return s.finish(('Firma y sello del médico','Firma de enfermería / responsable'))
-    s.fields([('Apellidos y nombres',2.2),('Cédula',1),('Edad',.5)])
-    s.fields([('Diagnóstico',1.5),('Alergias',1.5)]); s.gap()
-    s.section(3,'Resumen de indicaciones')
-    s.fields([('Dieta',1),('Actividad',1),('Vía venosa',1)])
-    s.fields([('Oxígeno',1),('Sonda vesical',1),('Cuidados especiales',1.5)]); s.gap()
-    s.section(4,'Medicamentos y administración')
-    s.grid([('Medicamento / solución',24),('Dosis',11),('Vía',8),('Frecuencia',11),('Hora|prog.',10),('Hora|real',10),('Firma /|iniciales',12),('Observaciones',14)],10,5.6,7)
-    s.text(X+1,s.y+3.1,'Una fila por administración. Registrar hora real, iniciales y motivo si se omite o difiere una dosis.',7); s.y+=4; s.gap()
-    s.section(5,'Procedimientos y cuidados de enfermería'); s.grid([('Procedimiento / cuidado',36),('Hora',13),('Responsable',22),('Observaciones',29)],4,6,6); s.gap()
-    s.section(6,'Novedades / incidentes'); s.lines(4); s.gap()
-    s.section(7,'Control y seguimiento'); s.fields([('Diuresis (mL)',1),('Evacuaciones',1),('Dolor (0-10)',1),('Respuesta al tratamiento',2)],12)
-    return s.finish(('Firma de enfermería / responsable','Firma del médico tratante'))
+    # logo is accepted for compatibility but deliberately never rendered.
+    if kind not in TITLES: raise ValueError("Formato no permitido")
+    subtitle = "Hoja diaria de hospitalización" if kind=="hospitalizacion" else "Hoja de uso asistencial"
+    s=Sheet(TITLES[kind],subtitle)
+    s.section(1,"Identificación del registro")
+    s.fields([("Fecha",1),("N.º historia clínica",1.05),("Habitación / cama",1)])
+    s.gap(); s.section(2,"Datos del paciente")
+    s.fields([("Apellidos y nombres",59),("Cédula",25),("Edad",16)])
+    if kind=="hospitalizacion":
+        s.fields([("Diagnóstico de ingreso",1)])
+        s.gap(); s.section(3,"Evolución clínica del día"); s.lines(4,4.1)
+        s.gap(); s.section(4,"Signos vitales")
+        s.grid([("Hora",11),("T° (°C)",11),("PA (mmHg)",12),("FC (lpm)",12),("FR (rpm)",12),("SpO2 (%)",12),("Observaciones",30)],4,4.35)
+        s.gap(); s.section(5,"Balance hídrico")
+        s.fields([("Ingresos (mL)",23),("Egresos (mL)",23),("Balance (mL)",23),("Observaciones",31)],9.5)
+        s.gap(); s.section(6,"Tratamiento / indicaciones médicas"); s.lines(4,3.9)
+        s.gap(); s.section(7,"Procedimientos y cuidados de enfermería")
+        s.grid([("Procedimiento / cuidado",38),("Hora",11),("Responsable",22),("Observaciones",29)],4,4.1)
+        s.gap(); s.section(8,"Medicación administrada")
+        s.grid([("Medicamento / solución",28),("Dosis",10),("Vía",9),("Hora",9),("Responsable",16),("Observaciones",28)],4,4.1)
+        s.gap(); s.section(9,"Novedades / eventos relevantes"); s.lines(4,4.1)
+    else:
+        s.fields([("Diagnóstico",1),("Alergias",1)])
+        s.gap(); s.section(3,"Resumen de indicaciones")
+        s.fields([("Dieta",31),("Actividad",35),("Vía venosa",34)])
+        s.fields([("Oxígeno",28),("Sonda vesical",32),("Cuidados especiales",40)])
+        s.gap(); s.section(4,"Medicamentos y administración")
+        s.grid([("Medicamento / solución",25),("Dosis",10.5),("Vía",8.3),("Frecuencia",12.2),("Hora|prog.",8.4),("Hora|real",8.3),("Firma /|iniciales",11.3),("Observaciones",16)],11,5.0,8.8)
+        s.gap(); s.section(5,"Procedimientos y cuidados de enfermería")
+        s.grid([("Procedimiento / cuidado",36),("Hora",13),("Responsable",23),("Observaciones",28)],4,4.9)
+        s.gap(); s.section(6,"Novedades / incidentes"); s.lines(4,4.2)
+        s.gap(); s.section(7,"Control y seguimiento")
+        s.fields([("Diuresis (mL)",23),("Evacuaciones",22),("Dolor (0-10)",20),("Respuesta al tratamiento",35)],12)
+    return s.finish(("Firma de enfermería / responsable","Firma del médico tratante"))

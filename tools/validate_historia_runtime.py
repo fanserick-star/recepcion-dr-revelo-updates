@@ -103,10 +103,16 @@ def validate_runtime(root: Path) -> str:
             assert "Formato interno complementario" not in rendered
         assert 'media_type="application/pdf"' in source
         assert "pagesize=A4" in generator and "pageCompression=1" in generator
-        assert "_OFFICIAL_DOCTOR_LOGO_B64" in generator
-        assert "setFillAlpha(.065)" in generator
+        if (manifest.get("notes") or {}).get("hospitalization_materials_no_logos"):
+            assert "_OFFICIAL_DOCTOR_LOGO_B64" not in generator
+            assert "drawImage(" not in generator and "setFillAlpha(" not in generator
+            assert "Times-Bold" in generator and "Times-Roman" in generator
+            assert "HOJA DE HOSPITALIZACIÓN" in generator.upper()
+        else:
+            assert "_OFFICIAL_DOCTOR_LOGO_B64" in generator
+            assert "setFillAlpha(.065)" in generator
+            assert "Firma y sello del médico" in generator
         assert "Firma de enfermería / responsable" in generator
-        assert "Firma y sello del médico" in generator
         assert "Firma del médico tratante" in generator
         assert "material_hospital_pdf.py" in copy and "material_hospital_pdf.py" in deps
         assert "material_pdf_canvas.py" in copy and "material_pdf_canvas.py" in deps

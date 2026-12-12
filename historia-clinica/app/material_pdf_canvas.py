@@ -15,11 +15,15 @@ def literal(s):
     raw = s.encode("cp1252", errors="replace")
     return b"(" + raw.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)").replace(b"\r", b"\\r").replace(b"\n", b"\\n") + b")"
 
-# Standard Helvetica widths for alignment of short right/centered captions.
-_NARROW = {c: 278 for c in " !'.,:;ijlI"}
-_WIDE = {"m":833,"w":722,"M":833,"W":944,"f":278,"t":278,"r":333,"i":222,"l":222," ":278}
+# Standard PDF Times font metrics; accents share their base glyph widths.
+import unicodedata
+_TIMES = (250,333,408,500,500,833,778,180,333,333,500,564,250,333,250,278,500,500,500,500,500,500,500,500,500,500,278,278,564,564,564,444,921,722,667,667,722,611,556,722,722,333,389,722,611,889,722,722,556,722,667,556,611,722,722,944,722,722,611,333,278,333,469,500,333,444,500,444,500,444,333,500,500,278,278,500,278,778,500,500,500,500,333,389,278,500,500,722,500,500,444,480,200,480,541)
+_TIMES_BOLD = (250,333,555,500,500,1000,833,278,333,333,500,570,250,333,250,278,500,500,500,500,500,500,500,500,500,500,333,333,570,570,570,500,930,722,667,722,722,667,611,778,778,389,500,778,667,944,722,778,611,778,722,556,667,722,722,1000,722,722,667,333,278,333,581,500,333,500,556,444,556,444,333,500,556,278,333,556,278,833,556,500,556,556,444,389,333,556,500,722,500,500,444,394,220,394,520)
 def text_width(text, size, bold):
-    return sum(_WIDE.get(c, _NARROW.get(c, 667 if c.isupper() else 556)) for c in text) * size / 1000
+    widths = _TIMES_BOLD if bold else _TIMES
+    plain = unicodedata.normalize("NFD", text)
+    return sum(widths[ord(c)-32] if 32 <= ord(c) <= 126 else 500
+               for c in plain if not unicodedata.combining(c)) * size / 1000
 
 class ImageReader:
     def __init__(self, file):
@@ -109,8 +113,8 @@ class Canvas:
             b"<< /Type /Catalog /Pages 2 0 R >>",
             b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {num(w)} {num(h)}] ".encode()+b"/Resources "+resources+b" /Contents 7 0 R >>",
-            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>",
             b"<< /Type /ExtGState /ca 0.065 /CA 1 >>",
             stream(zlib.compress(b"\n".join(self.ops)),b"/Filter /FlateDecode"),
             b"<< /Title "+literal(self.title)+b" /Author "+literal(self.author)+b" >>",

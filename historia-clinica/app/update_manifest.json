@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.134",
-  "app_version": "1.4.134",
-  "runtime_version": "1.4.134",
+  "version": "1.4.135",
+  "app_version": "1.4.135",
+  "runtime_version": "1.4.135",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -107,8 +107,8 @@
     "material_pdf_canvas.py"
   ],
   "notes": {
-    "purpose": "Hospitalización y Kárdex: PDF real vectorial A4, una hoja por formato, visor PDF y guardado local; apertura para imprimir en Windows. No modifica pacientes, Neon ni documentos firmados. Generador autónomo, sin nuevas dependencias de Python.",
-    "previous_version": "1.4.133",
+    "purpose": "Rediseño minimalista aprobado de Kárdex y hospitalización: tipografía clásica, azul claro, PDF A4 vectorial, sin logos ni marcas de agua, sin cambios en datos clínicos.",
+    "previous_version": "1.4.134",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -664,11 +664,11 @@
     "next_call_offer_timeout_never_calls": true,
     "next_call_offer_timeout_cancelled_on_manual_choice": true,
     "hospitalization_materials_printable": true,
-    "hospitalization_materials_official_watermark": true,
+    "hospitalization_materials_official_watermark": false,
     "hospitalization_materials_blank_a4": true,
     "hospitalization_materials_white_print_margins": true,
     "hospitalization_materials_native_print": true,
-    "hospitalization_materials_signature_space_mm": 20,
+    "hospitalization_materials_signature_space_mm": 10,
     "hospitalization_materials_footer_removed": true,
     "documents_center_fullscreen": false,
     "documents_single_patient_button": true,
@@ -704,6 +704,8 @@
     "material_formulario_002_offline": true,
     "hospitalization_materials_real_pdf": true,
     "hospitalization_materials_pages_per_form": 1,
-    "hospitalization_materials_dependency_free_pdf": true
+    "hospitalization_materials_dependency_free_pdf": true,
+    "hospitalization_materials_no_logos": true,
+    "hospitalization_materials_approved_minimalist": true
   }
 }
