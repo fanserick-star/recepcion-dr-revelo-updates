@@ -85,7 +85,10 @@ export async function serveStudyDispatch(request,env,deps){
     {type:"button",sub_type:"url",index:"0",parameters:[{type:"text",text:slug}]}
   ]}};
   try{
-    const r=await fetcher(graph(env,env.WHATSAPP_PHONE_NUMBER_ID+"/messages").toString(),{method:"POST",headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"Content-Type":"application/json"},body:JSON.stringify(message),redirect:"error",signal:AbortSignal.timeout(20000)});
+    const r=await fetcher(graph(env,env.WHATSAPP_PHONE_NUMBER_ID+"/messages").toString(),{method:"POST",headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN,"Content-Type":"application/json"},body:JSON.stringify(message),redirect:"manual",signal:AbortSignal.timeout(20000)});
+    // Workers before 2026-12-22 do not support redirect:error without a flag.
+    // Manual mode never forwards the bearer token to a redirect destination.
+    if(r.status>=300&&r.status<400)return response({ok:false,error:"meta_outcome_unconfirmed_no_retry",uncertain:true,meta_http:r.status},502);
     const raw=await r.text();
     let result;
     try{result=JSON.parse(raw);}catch{result={};}
