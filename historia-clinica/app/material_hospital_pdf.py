@@ -1,11 +1,7 @@
 """Local, blank, one-page A4 forms. No clinical data or cloud calls."""
 from io import BytesIO
 from base64 import b64decode
-from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.units import mm
-from reportlab.lib.colors import HexColor
-from reportlab.lib.utils import ImageReader
+from material_pdf_canvas import Canvas, A4, mm, HexColor, ImageReader
 
 TITLES = {"hospitalizacion": "Hoja diaria de hospitalización", "kardex": "Kárdex de enfermería"}
 NAVY = HexColor('#173b50')
@@ -17,7 +13,7 @@ X, W = 10, 190
 class Sheet:
     def __init__(self, title, logo):
         self.out = BytesIO()
-        self.c = canvas.Canvas(self.out, pagesize=A4, pageCompression=1, invariant=1)
+        self.c = Canvas(self.out, pagesize=A4, pageCompression=1, invariant=1)
         self.c.setTitle(title)
         self.c.setAuthor('Consultorio Dr. Armando Revelo')
         self.y = 35
