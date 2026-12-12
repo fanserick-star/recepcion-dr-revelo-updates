@@ -1,0 +1,22 @@
+name: Cleanup one operator-confirmed temporary study
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/cleanup-confirmed-study-20261212.yml'
+permissions:
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    env:
+      CLINICAL_R2_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLINICAL_R2_ACCESS_KEY_ID: ${{ secrets.CLINICAL_R2_ACCESS_KEY_ID }}
+      CLINICAL_R2_SECRET_ACCESS_KEY: ${{ secrets.CLINICAL_R2_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Remove and verify only confirmed opaque study
+        run: python tools/cleanup_confirmed_study_20261212.py
