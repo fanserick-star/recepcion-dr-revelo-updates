@@ -100,6 +100,58 @@ def clear_attempt(d,pid,sid):
         conn.execute("DELETE FROM study_delivery_attempts WHERE patient_id=? AND study_id=?",(pid,sid))
 
 
+def _study_r2_keys(d,slug):
+    """List only the opaque prefix from the local trusted ledger, never a client path."""
+    import re
+    import xml.etree.ElementTree as ET
+    if not isinstance(slug,str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}",slug):
+        raise ValueError("Identificador de entrega inválido")
+    prefix="clinical-temp/studies/"+slug+"/"
+    keys=[]
+    token=None
+    seen=set()
+    for _ in range(10):
+        query={"list-type":"2","prefix":prefix,"max-keys":"1000"}
+        if token:query["continuation-token"]=token
+        with urllib.request.urlopen(d._r2_list_request(query),timeout=25) as response:
+            raw=response.read(4*1024*1024+1)
+        if len(raw)>4*1024*1024:raise ValueError("Listado R2 demasiado grande")
+        root=ET.fromstring(raw)
+        ns="{http://s3.amazonaws.com/doc/2006-03-01/}" if root.tag.startswith("{") else ""
+        if root.tag!=ns+"ListBucketResult":raise ValueError("Listado R2 inválido")
+        for item in root.findall(ns+"Contents"):
+            key=item.findtext(ns+"Key","")
+            if not key.startswith(prefix) or not re.fullmatch(r"(?:manifest\.json|[A-Za-z0-9_-]{43})",key[len(prefix):]):
+                raise ValueError("Objeto no reconocido; limpieza cancelada")
+            keys.append(key)
+        truncated=root.findtext(ns+"IsTruncated","").lower()
+        if truncated=="false":return keys
+        token=root.findtext(ns+"NextContinuationToken","")
+        if truncated!="true" or not token or token in seen:raise ValueError("Listado incompleto")
+        seen.add(token)
+    raise ValueError("Listado excede límite seguro")
+
+
+def revoke_attempt(d,pid,sid):
+    """Caller holds study lock. Retain ledger until exact prefix is verified empty."""
+    from contextlib import closing
+    with closing(ledger(d)) as conn:
+        row=conn.execute("SELECT slug FROM study_delivery_attempts WHERE patient_id=? AND study_id=?",(pid,sid)).fetchone()
+    if not row:return 0
+    slug=row[0]
+    try:
+        keys=_study_r2_keys(d,slug)
+        manifest="clinical-temp/studies/"+slug+"/manifest.json"
+        if manifest in keys:d._delete_benchmark_r2(manifest)
+        for key in keys:
+            if key!=manifest:d._delete_benchmark_r2(key)
+        if _study_r2_keys(d,slug):raise RuntimeError("Quedan objetos")
+    except Exception:
+        raise d.core.HTTPException(503,"No se pudo confirmar la limpieza en Cloudflare. Conservamos el registro; vuelve a intentar cancelar antes de reenviar.") from None
+    clear_attempt(d,pid,sid)
+    return len(keys)
+
+
 def reserve(d,pid,sid,slug,expiry,code):
     from contextlib import closing
     with closing(ledger(d)) as conn,conn:

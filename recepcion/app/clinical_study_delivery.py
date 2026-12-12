@@ -9,7 +9,7 @@ import threading
 from fastapi import Request
 
 from clinical_study_delivery_plan import TYPES
-from clinical_study_delivery_send import worker_ready,selection_digest,deliver,previous_attempt
+from clinical_study_delivery_send import worker_ready,selection_digest,deliver,previous_attempt,revoke_attempt
 MAX_FILE=2*1024**3
 MAX_FILES=125
 
@@ -128,6 +128,47 @@ def install(app, delivery):
         data["r2_budget_bytes"]=delivery._R2_TOTAL_BUDGET
         data["r2_video_budget_bytes"]=delivery._R2_VIDEO_BUDGET
         return {"ok":True,**data}
+
+    @app.post("/api/clinical-delivery/patients/{pid}/study/{sid}/manage")
+    def manage_study(pid:int,sid:str,request:Request,payload:dict,db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+        from clinical_video_library import _require_reception_loopback,_db,_backup_copy,_local_file,_image_file
+        _require_reception_loopback(request)
+        delivery._patient(db,pid)
+        action=payload.get("action")
+        if action not in ("revoke","delete") or payload.get("confirmed") is not True or not re.fullmatch(r"[a-f0-9]{32}",sid):
+            raise core.HTTPException(400,"Confirma la acción sobre este estudio")
+        clinical_id,_,conn=delivery._linked_patient(pid)
+        conn.close()
+        lock=(pid,"study",sid)
+        with delivery._MUTEX:
+            if lock in delivery._BUSY:raise core.HTTPException(409,"Ya hay una operación en este estudio")
+            delivery._BUSY.add(lock)
+        try:
+            with _db() as index:
+                if not index.execute("SELECT 1 FROM clinical_studies WHERE id=? AND clinical_patient_id=?",(sid,clinical_id)).fetchone():
+                    raise core.HTTPException(404,"Estudio no pertenece a esta ficha")
+            removed=revoke_attempt(delivery,pid,sid)
+            if action=="revoke":return {"ok":True,"removed_objects":removed}
+            # Delete grouping, not the medical originals. Documents stay in their original chart.
+            with _db() as index:
+                index.execute("BEGIN IMMEDIATE")
+                row=index.execute("""SELECT v.* FROM clinical_study_videos m JOIN videos v
+                    ON v.id=m.video_id AND v.clinical_patient_id=m.clinical_patient_id
+                    WHERE m.study_id=? AND m.clinical_patient_id=? LIMIT 1""",(sid,clinical_id)).fetchone()
+                photo=index.execute("SELECT * FROM clinical_images WHERE study_id=? AND clinical_patient_id=? LIMIT 1",(sid,clinical_id)).fetchone()
+                index.execute("DELETE FROM clinical_study_documents WHERE study_id=? AND clinical_patient_id=?",(sid,clinical_id))
+                index.execute("DELETE FROM clinical_study_videos WHERE study_id=? AND clinical_patient_id=?",(sid,clinical_id))
+                index.execute("UPDATE clinical_images SET study_id=NULL WHERE study_id=? AND clinical_patient_id=?",(sid,clinical_id))
+                if index.execute("DELETE FROM clinical_studies WHERE id=? AND clinical_patient_id=?",(sid,clinical_id)).rowcount!=1:
+                    raise core.HTTPException(409,"El estudio cambió")
+            backup=False
+            try:
+                if row:backup=_backup_copy(row,_local_file(row))
+                elif photo:backup=_backup_copy(photo,_image_file(photo)[0])
+            except (OSError,ValueError,core.HTTPException):pass
+            return {"ok":True,"removed_objects":removed,"originals_preserved":True,"backup":backup}
+        finally:
+            with delivery._MUTEX:delivery._BUSY.discard(lock)
 
     @app.get("/api/clinical-delivery/patients/{pid}/study/{sid}/progress/{job}")
     def study_progress(pid:int,sid:str,job:str,request:Request,user=core.Depends(core.current_user)):
