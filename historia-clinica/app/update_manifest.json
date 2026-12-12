@@ -38,7 +38,8 @@
     "static/clinical_video_library.js",
     "static/clinical_video_timeline.css",
     "material_formulario_002.py",
-    "material_hospital_pdf.py"
+    "material_hospital_pdf.py",
+    "material_pdf_canvas.py"
   ],
   "required_python_packages": [
     {
@@ -64,10 +65,6 @@
     {
       "import": "qrcode",
       "pip": "qrcode==8.2"
-    },
-    {
-      "import": "reportlab",
-      "pip": "reportlab==4.4.9"
     }
   ],
   "copy": [
@@ -106,10 +103,11 @@
     "clinical_vlc_player.py",
     "launcher_recovery.py",
     "material_formulario_002.py",
-    "material_hospital_pdf.py"
+    "material_hospital_pdf.py",
+    "material_pdf_canvas.py"
   ],
   "notes": {
-    "purpose": "Hospitalización y Kárdex: PDF real vectorial A4, una hoja por formato, visor PDF y guardado local; apertura para imprimir en Windows. No modifica pacientes, Neon ni documentos firmados.",
+    "purpose": "Hospitalización y Kárdex: PDF real vectorial A4, una hoja por formato, visor PDF y guardado local; apertura para imprimir en Windows. No modifica pacientes, Neon ni documentos firmados. Generador autónomo, sin nuevas dependencias de Python.",
     "previous_version": "1.4.133",
     "functional_changes": true,
     "database_schema_changes": false,
@@ -705,6 +703,7 @@
     "material_formulario_002_pages": 2,
     "material_formulario_002_offline": true,
     "hospitalization_materials_real_pdf": true,
-    "hospitalization_materials_pages_per_form": 1
+    "hospitalization_materials_pages_per_form": 1,
+    "hospitalization_materials_dependency_free_pdf": true
   }
 }
