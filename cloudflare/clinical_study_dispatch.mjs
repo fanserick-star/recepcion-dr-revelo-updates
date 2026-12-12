@@ -50,7 +50,7 @@ async function boundedJson(request){
 }
 export async function serveStudyDispatch(request,env,deps){
   const path=new URL(request.url).pathname;
-  if(path==="/clinical/study/status"&&request.method==="GET")return response({ok:true,enabled:studyEnabled(env),template:TEMPLATE,header:"IMAGE",header_source:"public_original_v2"});
+  if(path==="/clinical/study/status"&&request.method==="GET")return response({ok:true,enabled:studyEnabled(env),template:TEMPLATE,header:"IMAGE",header_source:"public_original_v2",direct_access_version:2});
   if(!studyEnabled(env))return unsent("study_delivery_disabled",503);
   if(request.method!=="POST"||!["/clinical/study/check","/clinical/study/dispatch"].includes(path))return unsent("invalid_method",405);
   const operation=path.endsWith("/check")?"check":"dispatch";

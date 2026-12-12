@@ -31,7 +31,8 @@ def worker_ready(d):
     try:
         request=urllib.request.Request(WORKER+"status",headers={"Accept":"application/json","User-Agent":"curl/8.10.1"})
         with urllib.request.urlopen(request,timeout=8) as r:
-            return json.loads(r.read(2048)).get("enabled") is True
+            status=json.loads(r.read(2048))
+            return status.get("enabled") is True and status.get("direct_access_version")==2
     except Exception:
         return False
 
@@ -234,7 +235,7 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest,progress=N
             files=add_zips(d,originals,temp)
             date=datetime.fromisoformat(snapshot["performed_at"].replace("Z","+00:00")).astimezone(d.TZ).date().isoformat()
             title=snapshot["title"] if snapshot["title"] in ("Cistoscopia","Ecografía") else "Estudio clínico"
-            plan=prepare_manifest(title,date,files,int(time.time()))
+            plan=prepare_manifest(title,date,files,int(time.time()),direct=True)
             manifest=plan["manifest"];slug=manifest["slug"];expiry=datetime.fromtimestamp(manifest["expires_epoch"],timezone.utc).isoformat()
             # Exact template check with no media upload until it is verified.
             progress(stage='plantilla')

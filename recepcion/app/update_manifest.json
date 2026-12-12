@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.64",
-  "app_version": "5.0.64",
-  "runtime_version": "5.0.64",
+  "version": "5.0.65",
+  "app_version": "5.0.65",
+  "runtime_version": "5.0.65",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -248,8 +248,8 @@
     "clinical_study_delivery_send.py"
   ],
   "notes": {
-    "purpose": "Acciones manuales de estudio: agregar archivos, revocar y reenviar, eliminar agrupación conservando originales; limpieza R2 acotada al registro local.",
-    "previous_version": "5.0.63",
+    "purpose": "Acceso directo por enlace privado de 7 días para estudios nuevos; códigos antiguos conservados; consentimiento y revocación manual.",
+    "previous_version": "5.0.64",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -931,7 +931,8 @@
     "clinical_study_upload_progress": true,
     "clinical_study_progress_no_cloud_polling": true,
     "clinical_study_meta_diagnostic": true,
-    "clinical_study_manual_management": true
+    "clinical_study_manual_management": true,
+    "clinical_study_direct_access": true
   },
   "channel": "launcher-v1-stable"
 }

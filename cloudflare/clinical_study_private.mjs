@@ -11,7 +11,7 @@ const css=" *{box-sizing:border-box}body{margin:0;background:#edf4f8;color:#1028
 const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,"0")).join("");
 function equal(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0;}
 function validated(record,slug,now){
- if(!record||record.version!==1||record.slug!==slug||record.revoked!==false||!Number.isSafeInteger(record.expires_epoch)||record.expires_epoch<=now||record.expires_epoch>now+MAX||!/^[a-f0-9]{64}$/.test(record.access_digest||"")||!["Cistoscopia","Ecografía","Estudio clínico"].includes(record.title)||!/^\d{4}-\d{2}-\d{2}$/.test(record.date||"")||!Array.isArray(record.files)||!record.files.length||record.files.length>125)return null;
+ if(!record||![1,2].includes(record.version)||record.slug!==slug||record.revoked!==false||!Number.isSafeInteger(record.expires_epoch)||record.expires_epoch<=now||record.expires_epoch>now+MAX||(record.version===1?!/^[a-f0-9]{64}$/.test(record.access_digest||""):(slug.length!==43||record.access_mode!=="direct"||Object.hasOwn(record,"access_digest")))||!["Cistoscopia","Ecografía","Estudio clínico"].includes(record.title)||!/^\d{4}-\d{2}-\d{2}$/.test(record.date||"")||!Array.isArray(record.files)||!record.files.length||record.files.length>125)return null;
  const ids=new Set();
  for(const f of record.files){
   if(!f||!ID.test(f.id)||ids.has(f.id)||!Object.hasOwn(TYPES,f.kind)||f.mime!==TYPES[f.kind]||f.key!=="clinical-temp/studies/"+slug+"/"+f.id||!Number.isSafeInteger(f.size)||f.size<1||f.size>2*1024**3)return null;
@@ -20,11 +20,17 @@ function validated(record,slug,now){
  return record;
 }
 function document(body){
- return '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Portal de resultados médicos</title><style>'+css+' form{display:grid;gap:12px;max-width:380px;margin:auto}input{font:inherit;padding:12px;border:1px solid #8099ab;border-radius:8px;width:100%}</style><body><header><img src="/estudio/demo/logo.png" alt="Dr. Armando Revelo"><p>ESPECIALISTA EN UROLOGÍA</p></header><main>'+body+'</main></body></html>';
+ return '<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><title>Portal de resultados médicos</title><style>'+css+' header{padding-top:calc(12px + env(safe-area-inset-top,0px));padding-bottom:12px}header img{width:min(245px,82%)}header p{font-size:10px;letter-spacing:1px;margin:6px 0 0}main{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}@media(max-width:520px){header img{width:min(205px,78%)}h1{font-size:25px}} form{display:grid;gap:12px;max-width:380px;margin:auto}input{font:inherit;padding:12px;border:1px solid #8099ab;border-radius:8px;width:100%}</style><body><header><img src="/estudio/demo/logo.png" alt="Dr. Armando Revelo"><p>ESPECIALISTA EN UROLOGÍA</p></header><main>'+body+'</main></body></html>';
 }
 function login(path,invalid=false){
  return document('<h1>Portal privado de resultados</h1><section class="card"><h2>Acceso seguro</h2><p>Ingresa el código de acceso entregado por el consultorio.</p>'+(invalid?'<p role="alert">Código incorrecto. Verifica el código con el consultorio.</p>':'')+'<form method="post" action="'+path+'"><label for="code">Código privado</label><input id="code" name="code" type="password" autocomplete="off" maxlength="64" required><button class="btn primary">Consultar mis resultados</button></form></section>');
 }
+function directEntry(path){
+ // Link preview fetches receive only this generic page. A browser opens the
+ // results automatically through a same-origin POST, without a password.
+ return document('<h1>Portal privado de resultados</h1><section class="card"><h2>Abriendo tus resultados…</h2><p>Acceso privado mediante enlace temporal.</p><form id="direct-entry" method="post" action="'+path+'"><input type="hidden" name="direct" value="1"><button class="btn primary">Consultar mis resultados</button></form></section><script>document.getElementById("direct-entry").submit()</script>');
+}
+const directSession=slug=>digest("clinical-study-direct-v2|"+slug);
 function render(record,path){
  const files=record.files,by=k=>files.filter(f=>f.kind===k),images=files.filter(f=>["jpg","png","bmp"].includes(f.kind)),url=f=>path+"/archivo/"+f.id;
  const button=(f,label)=>'<a class="btn outline" href="'+url(f)+'?descargar=1">'+label+'</a>';
@@ -33,10 +39,10 @@ function render(record,path){
  const docs=files.filter(f=>["informe","receta","certificado","reposo"].includes(f.kind)).map(f=>'<article class="document"><div class="fileicon '+f.kind+'">PDF</div><div class="filetext"><strong>'+({receta:"Receta médica",informe:"Informe médico",certificado:"Certificado médico",reposo:"Certificado de reposo"}[f.kind])+'</strong><span>Documento PDF</span></div><div class="actions"><a class="btn outline" href="'+url(f)+'" target="_blank" rel="noopener">Ver</a>'+button(f,"Descargar")+'</div></article>').join("");
  const all=by("zip").map(f=>'<a class="all" href="'+url(f)+'?descargar=1"><strong>Descargar estudio completo (ZIP)</strong></a>').join("");
  const date=new Date(record.expires_epoch*1000).toLocaleString("es-EC",{timeZone:"America/Guayaquil",dateStyle:"short",timeStyle:"short"});
- return document('<div class="secure">Portal privado de resultados</div><h1>Mis resultados médicos</h1><section class="card study"><h2>'+esc(record.title)+'</h2><p>'+esc(record.date)+'</p><div class="stats"><span>'+by("video").length+' video(s)</span><span>'+images.length+' imágenes</span><span>'+by("informe").length+' informes</span><span>'+by("receta").length+' recetas</span></div></section>'+videos+gallery+docs+all+'<div class="expiry"><strong>Disponible hasta '+esc(date)+'</strong>No comparta su código ni enlace.</div><p class="footer">Información médica confidencial · Quevedo, Ecuador</p><dialog id="viewer"><div class="bar"><strong>Imagen</strong><button class="close" id="close">Cerrar ×</button></div><img id="large" alt="Imagen ampliada"><a class="btn outline" id="save">Descargar imagen</a></dialog><script>const d=document.getElementById("viewer");document.querySelectorAll("[data-photo]").forEach(a=>a.addEventListener("click",e=>{if(!d.showModal)return;e.preventDefault();document.getElementById("large").src=a.href;document.getElementById("save").href=a.href+"?descargar=1";d.showModal()}));document.getElementById("close").onclick=()=>d.close();d.addEventListener("close",()=>document.getElementById("large").removeAttribute("src"));</script>');
+ return document('<div class="secure">Portal privado de resultados</div><h1>Mis resultados médicos</h1><section class="card study"><h2>'+esc(record.title)+'</h2><p>'+esc(record.date)+'</p><div class="stats"><span>'+by("video").length+' video(s)</span><span>'+images.length+' imágenes</span><span>'+by("informe").length+' informes</span><span>'+by("receta").length+' recetas</span></div></section>'+videos+gallery+docs+all+'<div class="expiry"><strong>Disponible hasta '+esc(date)+'</strong>'+(record.version===2?"No comparta este enlace privado.":"No comparta su código ni enlace.")+'</div><p class="footer">Información médica confidencial · Quevedo, Ecuador</p><dialog id="viewer"><div class="bar"><strong>Imagen</strong><button class="close" id="close">Cerrar ×</button></div><img id="large" alt="Imagen ampliada"><a class="btn outline" id="save">Descargar imagen</a></dialog><script>const d=document.getElementById("viewer");document.querySelectorAll("[data-photo]").forEach(a=>a.addEventListener("click",e=>{if(!d.showModal)return;e.preventDefault();document.getElementById("large").src=a.href;document.getElementById("save").href=a.href+"?descargar=1";d.showModal()}));document.getElementById("close").onclick=()=>d.close();d.addEventListener("close",()=>document.getElementById("large").removeAttribute("src"));</script>');
 }
 export async function servePrivateClinicalStudy(request,env){
- // Active portal; optional emergency switch; always require private access code.
+ // Active portal; version 1 requires code; version 2 uses an opaque bearer link.
  if(env.CLINICAL_STUDY_PORTAL_ENABLED==="0"||!env.CLINICAL_LINKS_R2)return deny();
  const u=new URL(request.url),m=/^\/estudio\/([A-Za-z0-9_-]{32,64})(?:\/archivo\/([A-Za-z0-9_-]{32,64}))?$/.exec(u.pathname);
  if(!m)return deny();
@@ -50,14 +56,19 @@ export async function servePrivateClinicalStudy(request,env){
   let body="",reader=request.body?.getReader(),total=0,decoder=new TextDecoder();
   if(!reader)return deny();
   try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>1024){await reader.cancel();return deny();}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}catch{return deny();}
+  if(record.version===2){
+   if(body!=="direct=1")return deny();
+   return reply(null,303,"text/plain",{"Location":path,"Set-Cookie":"study_direct="+await directSession(slug)+"; Path="+path+"; Secure; HttpOnly; SameSite=Strict; Max-Age="+Math.min(3600,record.expires_epoch-now)});
+  }
   const code=new URLSearchParams(body).get("code")||"";
   if(!ID.test(code)||!equal(await digest(slug+"|"+code),record.access_digest))return reply(login(path,true),403);
   return reply(null,303,"text/plain",{"Location":path,"Set-Cookie":"study_access="+code+"; Path="+path+"; Secure; HttpOnly; SameSite=Strict; Max-Age="+Math.min(3600,record.expires_epoch-now)});
  }
  if(request.method!=="GET"&&request.method!=="HEAD")return reply(null,405,"text/plain",{Allow:"GET, HEAD, POST"});
  const cookie=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("study_access="))?.slice(13)||"";
- const allowed=ID.test(cookie)&&equal(await digest(slug+"|"+cookie),record.access_digest);
- if(!allowed)return fid?deny():reply(request.method==="HEAD"?null:login(path));
+ const directCookie=(request.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("study_direct="))?.slice(13)||"";
+ const allowed=record.version===2?equal(directCookie,await directSession(slug)):ID.test(cookie)&&equal(await digest(slug+"|"+cookie),record.access_digest);
+ if(!allowed)return fid?deny():reply(request.method==="HEAD"?null:record.version===2?directEntry(path):login(path));
  if(!fid)return reply(request.method==="HEAD"?null:render(record,path));
  const f=record.files.find(x=>x.id===fid);if(!f)return deny();
  // Private R2 object streaming, no signed URLs in the page. Recheck expiry

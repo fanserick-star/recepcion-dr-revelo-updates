@@ -15,4 +15,8 @@ assert t["name"]=="_entrega_estudio_clinico_v2"
 assert t["components"][0]["parameters"][0]["image"]["id"]=="123456789"
 assert len(t["components"][1]["parameters"])==2
 assert t["components"][2]["parameters"][0]["text"]==m["slug"]
+direct=prepare_manifest("Cistoscopia","2026-12-10",[{"kind":"video","size":400}],1800000000,direct=True)
+assert direct["manifest"]["version"]==2 and direct["manifest"]["access_mode"]=="direct"
+assert "access_digest" not in direct["manifest"] and direct["access_code"]==""
+assert len(direct["manifest"]["slug"])==43 and direct["manifest"]["slug"]!=m["slug"]
 print("STUDY MANIFEST AND META TEMPLATE CONTRACT OK")

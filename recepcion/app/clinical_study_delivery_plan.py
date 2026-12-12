@@ -9,7 +9,7 @@ TYPES={"video":"video/mp4","jpg":"image/jpeg","png":"image/png","bmp":"image/bmp
 BASE="https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/"
 _ID=re.compile(r"[A-Za-z0-9_-]{32,64}")
 
-def prepare_manifest(title, performed_at, files, now):
+def prepare_manifest(title, performed_at, files, now, *, direct=False):
     """Input must already have been verified against the same patient by Reception.
     IDs/keys are freshly generated, never names, cédulas, filenames or clinical IDs.
     Do not publish a manifest until every file has been uploaded and verified.
@@ -34,6 +34,10 @@ def prepare_manifest(title, performed_at, files, now):
     manifest={"version":1,"slug":slug,"title":title,"date":performed_at,
               "expires_epoch":now+7*86400,"revoked":False,
               "access_digest":hashlib.sha256((slug+"|"+code).encode()).hexdigest(),"files":out}
+    if direct:
+        manifest.update(version=2,access_mode="direct")
+        manifest.pop("access_digest")
+        code=""
     return {"manifest":manifest,"manifest_key":"clinical-temp/studies/"+slug+"/manifest.json",
             "url":BASE+slug,"access_code":code}
 

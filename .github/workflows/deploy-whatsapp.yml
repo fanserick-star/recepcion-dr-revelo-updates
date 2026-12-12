@@ -223,7 +223,7 @@ jobs:
             fi
             sleep 5
           done
-          python -c "import json; d=json.load(open('/tmp/study-status.json')); assert d.get('enabled') is True and d.get('header_source')=='public_original_v2'"
+          python -c "import json; d=json.load(open('/tmp/study-status.json')); assert d.get('enabled') is True and d.get('header_source')=='public_original_v2' and d.get('direct_access_version')==2"
           curl -fsS --max-time 30 "$WORKER_URL/estudio/encabezado-v2.png" -o /tmp/study-header.png
           echo 'a517fd5c8bcebb2a13e72f3f0daa7b08f4eeb64333558abcc9f1f89afd0d5462  /tmp/study-header.png' | sha256sum -c -
           CODE=$(curl -sS --max-time 60 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Cache-Control: no-cache' -o /tmp/study-meta-check.json -w '%{http_code}' "$WORKER_URL/clinical/study/preflight?check=$(date +%s)")
