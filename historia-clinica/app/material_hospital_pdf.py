@@ -17,7 +17,7 @@ X, W = 10, 190
 class Sheet:
     def __init__(self, title, logo):
         self.out = BytesIO()
-        self.c = canvas.Canvas(self.out, pagesize=A4, pageCompression=1)
+        self.c = canvas.Canvas(self.out, pagesize=A4, pageCompression=1, invariant=1)
         self.c.setTitle(title)
         self.c.setAuthor('Consultorio Dr. Armando Revelo')
         self.y = 35
