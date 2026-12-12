@@ -109,8 +109,10 @@ def validate_runtime(root: Path) -> str:
         assert "Firma y sello del médico" in generator
         assert "Firma del médico tratante" in generator
         assert "material_hospital_pdf.py" in copy and "material_hospital_pdf.py" in deps
-        assert any(p.get("import") == "reportlab" for p in manifest.get("required_python_packages", []))
-        assert "reportlab==" in (root / "requirements.txt").read_text(encoding="utf-8")
+        assert "material_pdf_canvas.py" in copy and "material_pdf_canvas.py" in deps
+        assert "from material_pdf_canvas import Canvas" in generator
+        assert not any(p.get("import") == "reportlab" for p in manifest.get("required_python_packages", []))
+        assert "reportlab==" not in (root / "requirements.txt").read_text(encoding="utf-8")
         print("HOSPITAL_MATERIALS_PDF_INTEGRATION_OK")
     elif (manifest.get("notes") or {}).get("hospitalization_materials_white_print_margins"):
         import ast
