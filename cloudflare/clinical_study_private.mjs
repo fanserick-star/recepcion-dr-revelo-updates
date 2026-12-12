@@ -3,7 +3,7 @@ const BASE="/estudio/";
 const ID=/^[A-Za-z0-9_-]{32,64}$/;
 const TYPES={video:"video/mp4",jpg:"image/jpeg",png:"image/png",bmp:"image/bmp",informe:"application/pdf",receta:"application/pdf",certificado:"application/pdf",reposo:"application/pdf",zip:"application/zip",fotos:"application/zip"};
 const MAX=7*86400;
-const SAFE={"Cache-Control":"private, no-store, max-age=0","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow, noarchive","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
+const SAFE={"Cache-Control":"private, no-store, max-age=0","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow, noarchive","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'none'; img-src 'self'; media-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"};
 const reply=(body,status=200,type="text/html; charset=utf-8",extra={})=>new Response(body,{status,headers:{...SAFE,"Content-Type":type,...extra}});
 const deny=()=>reply("Enlace no disponible o caducado",404,"text/plain; charset=utf-8");
 const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -34,7 +34,7 @@ const directSession=slug=>digest("clinical-study-direct-v2|"+slug);
 function render(record,path){
  const files=record.files,by=k=>files.filter(f=>f.kind===k),images=files.filter(f=>["jpg","png","bmp"].includes(f.kind)),url=f=>path+"/archivo/"+f.id;
  const button=(f,label)=>'<a class="btn outline" href="'+url(f)+'?descargar=1">'+label+'</a>';
- const videos=by("video").map(f=>'<section class="card"><h2>Video del procedimiento</h2><div class="media"><video controls playsinline preload="metadata" src="'+url(f)+'"></video><div class="side">'+button(f,"Descargar video original")+'</div></div></section>').join("");
+ const videos=by("video").map(f=>'<section class="card"><h2>Video del procedimiento</h2><p class="muted">Archivo MP4 original · '+(f.size>=1000000000?(f.size/1000000000).toFixed(2)+" GB":f.size>=1000000?(f.size/1000000).toFixed(1)+" MB":Math.max(1,Math.ceil(f.size/1000))+" KB")+'</p><div class="side"><a class="btn primary" href="'+url(f)+'?descargar=1">Descargar video original</a></div><p class="tip">Guárdalo en tu dispositivo. Si no se reproduce, utiliza VLC u otro reproductor compatible.</p></section>').join("");
  const gallery=images.length?'<section class="card"><h2>Galería fotográfica</h2><div class="media"><div class="photos">'+images.map((f,i)=>'<a class="photo" href="'+url(f)+'" data-photo="'+(i+1)+'"><img loading="lazy" src="'+url(f)+'" alt="Imagen '+(i+1)+'"></a>').join("")+'</div><div class="side">'+by("fotos").map(f=>button(f,"Descargar todas las imágenes")).join("")+'</div></div><p class="tip">Toca cualquier fotografía para ampliarla.</p></section>':'';
  const docs=files.filter(f=>["informe","receta","certificado","reposo"].includes(f.kind)).map(f=>'<article class="document"><div class="fileicon '+f.kind+'">PDF</div><div class="filetext"><strong>'+({receta:"Receta médica",informe:"Informe médico",certificado:"Certificado médico",reposo:"Certificado de reposo"}[f.kind])+'</strong><span>Documento PDF</span></div><div class="actions"><a class="btn outline" href="'+url(f)+'" target="_blank" rel="noopener">Ver</a>'+button(f,"Descargar")+'</div></article>').join("");
  const all=by("zip").map(f=>'<a class="all" href="'+url(f)+'?descargar=1"><strong>Descargar estudio completo (ZIP)</strong></a>').join("");
@@ -83,7 +83,7 @@ export async function servePrivateClinicalStudy(request,env){
  const range=request.headers.get("Range"),extra={"Accept-Ranges":"bytes"};
  const suffix={video:"mp4",jpg:"jpg",png:"png",bmp:"bmp",informe:"pdf",receta:"pdf",certificado:"pdf",reposo:"pdf",zip:"zip",fotos:"zip"}[f.kind];
  const filename=f.kind+"-"+f.id.slice(0,6)+"."+suffix;
- extra["Content-Disposition"]=(u.searchParams.get("descargar")==="1"||["zip","fotos"].includes(f.kind)?"attachment":"inline")+'; filename="'+filename+'"';
+ extra["Content-Disposition"]=(u.searchParams.get("descargar")==="1"||["video","zip","fotos"].includes(f.kind)?"attachment":"inline")+'; filename="'+filename+'"';
  let offset=0,length=f.size,status=200;
  if(range){
   const r=/^bytes=(\d*)-(\d*)$/.exec(range);

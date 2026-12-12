@@ -5,7 +5,7 @@ const get=(path="",init={})=>serveClinicalStudyDemo(new Request(base+path,init))
 const page=get();assert.equal(page.status,200);
 assert.match(page.headers.get("Cache-Control"),/no-store/);
 assert.match(page.headers.get("X-Robots-Tag"),/noindex/);
-const html=await page.text();
+const html=await page.text();assert.doesNotMatch(html,/<video\b/i);assert.match(html,/Descargar video original/);assert.match(get("/video.mp4").headers.get("Content-Disposition"),/^attachment;/);
 for(const name of ["Galería fotográfica","Receta médica","Informe de cistoscopia","Descargar estudio completo","Datos y archivos ficticios"])assert.ok(html.includes(name));
 for(const path of ["/foto/1.svg","/logo.png","/video.mp4","/receta.pdf","/informe.pdf","/estudio.zip","/fotos.zip"])assert.equal(get(path).status,200);
 assert.equal(get("/video.mp4",{headers:{Range:"bytes=0-31"}}).status,206);
