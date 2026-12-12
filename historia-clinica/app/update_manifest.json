@@ -1,8 +1,8 @@
 {
   "product": "historia-clinica-dr-revelo",
-  "version": "1.4.133",
-  "app_version": "1.4.133",
-  "runtime_version": "1.4.133",
+  "version": "1.4.134",
+  "app_version": "1.4.134",
+  "runtime_version": "1.4.134",
   "mandatory": true,
   "launcher_version": "historia-launcher-v1.0.8",
   "updater_version": "historia-launcher-v1",
@@ -37,7 +37,8 @@
     "neon_return_settings.py",
     "static/clinical_video_library.js",
     "static/clinical_video_timeline.css",
-    "material_formulario_002.py"
+    "material_formulario_002.py",
+    "material_hospital_pdf.py"
   ],
   "required_python_packages": [
     {
@@ -63,6 +64,10 @@
     {
       "import": "qrcode",
       "pip": "qrcode==8.2"
+    },
+    {
+      "import": "reportlab",
+      "pip": "reportlab==4.4.9"
     }
   ],
   "copy": [
@@ -100,11 +105,12 @@
     "neon_return_settings.py",
     "clinical_vlc_player.py",
     "launcher_recovery.py",
-    "material_formulario_002.py"
+    "material_formulario_002.py",
+    "material_hospital_pdf.py"
   ],
   "notes": {
-    "purpose": "Formulario 002 MSP 2021 en blanco, dos páginas A4 vectoriales, vista previa e impresión desde Material. No modifica información clínica ni firmas.",
-    "previous_version": "1.4.132",
+    "purpose": "Hospitalización y Kárdex: PDF real vectorial A4, una hoja por formato, visor PDF y guardado local; apertura para imprimir en Windows. No modifica pacientes, Neon ni documentos firmados.",
+    "previous_version": "1.4.133",
     "functional_changes": true,
     "database_schema_changes": false,
     "patient_data_destructive_changes": false,
@@ -697,6 +703,8 @@
     "clinical_study_documents_lan": true,
     "material_formulario_002_blank_a4": true,
     "material_formulario_002_pages": 2,
-    "material_formulario_002_offline": true
+    "material_formulario_002_offline": true,
+    "hospitalization_materials_real_pdf": true,
+    "hospitalization_materials_pages_per_form": 1
   }
 }
