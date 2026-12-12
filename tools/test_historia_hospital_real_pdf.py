@@ -34,5 +34,7 @@ for kind, title, signature in (
     assert title in text, (kind, text)
     assert "Firma de enfermería / responsable" in text and signature in text
     assert "Formato interno complementario" not in text
-    assert len(page.images) >= 1, "Official logo must be included"
+    image = page["/Resources"]["/XObject"]["/Im1"].get_object()
+    assert image["/Subtype"] == "/Image" and image["/Width"] == 96 and image["/Height"] == 96
+    assert len(image.get_data()) == 96 * 96, "Logo image must decode correctly"
     print("HOSPITAL_REAL_PDF_OK", kind, len(payload))
