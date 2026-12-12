@@ -1,6 +1,7 @@
 // Manual study delivery: approved image template and one-use operation-bound authorization.
 const TEMPLATE="_entrega_estudio_clinico_v2";
 const ORIGIN="https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev";
+const HEADER_URL=ORIGIN+"/estudio/encabezado-v2.png";
 const ID=/^[A-Za-z0-9_-]{40,64}$/;
 const response=(body,status=200)=>Response.json(body,{status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
 const unsent=(error,status=409)=>response({ok:false,error,no_send:true},status);
@@ -35,14 +36,13 @@ async function approvedHeader(asset){
   if(hash!==HEADER_SHA256)throw Error("institutional image integrity");
   return {bytes,mime:"image/png"};
 }
-async function uploadHeader(env,header,fetcher){
-  const form=new FormData();
-  form.append("messaging_product","whatsapp");form.append("type",header.mime);
-  form.append("file",new Blob([header.bytes],{type:header.mime}),header.mime==="image/png"?"resultados.png":"resultados.jpg");
-  const r=await fetcher(graph(env,env.WHATSAPP_PHONE_NUMBER_ID+"/media").toString(),{method:"POST",headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN},body:form,redirect:"error",signal:AbortSignal.timeout(20000)});
-  if(!r.ok)throw Error("header upload");
-  const data=await r.json();const id=String(data.id||"");
-  if(!/^\d{8,32}$/.test(id))throw Error("header media id");return id;
+// Public institutional artwork only. No patient-specific material is ever served here.
+export async function serveStudyHeader(request,asset){
+  if(!["GET","HEAD"].includes(request.method))return new Response(null,{status:405,headers:{Allow:"GET, HEAD"}});
+  try{
+    const header=await approvedHeader(asset);
+    return new Response(request.method==="HEAD"?null:header.bytes,{headers:{"Content-Type":"image/png","Content-Length":String(header.bytes.length),"Cache-Control":"public, max-age=86400","X-Content-Type-Options":"nosniff"}});
+  }catch{return new Response("Header unavailable",{status:503,headers:{"Cache-Control":"no-store"}});}
 }
 async function boundedJson(request){
   const r=request.body?.getReader();if(!r)throw Error("body");let size=0,raw="",decoder=new TextDecoder();
@@ -50,7 +50,7 @@ async function boundedJson(request){
 }
 export async function serveStudyDispatch(request,env,deps){
   const path=new URL(request.url).pathname;
-  if(path==="/clinical/study/status"&&request.method==="GET")return response({ok:true,enabled:studyEnabled(env),template:TEMPLATE,header:"IMAGE"});
+  if(path==="/clinical/study/status"&&request.method==="GET")return response({ok:true,enabled:studyEnabled(env),template:TEMPLATE,header:"IMAGE",header_source:"public_original_v2"});
   if(!studyEnabled(env))return unsent("study_delivery_disabled",503);
   if(request.method!=="POST"||!["/clinical/study/check","/clinical/study/dispatch"].includes(path))return unsent("invalid_method",405);
   const operation=path.endsWith("/check")?"check":"dispatch";
@@ -78,11 +78,9 @@ export async function serveStudyDispatch(request,env,deps){
     const now=Math.floor(Date.now()/1000);
     if(record.slug!==slug||record.revoked!==false||!Number.isSafeInteger(record.expires_epoch)||record.expires_epoch<=now||record.expires_epoch>now+604800||!Array.isArray(record.files)||!record.files.length)return unsent("manifest_invalid");
   }catch{return unsent("manifest_unavailable");}
-  let media;
-  try{media=await uploadHeader(env,header,fetcher);}catch{return unsent("header_upload_failed",503);}
   const expiry=new Date(record.expires_epoch*1000).toLocaleString("es-EC",{timeZone:"America/Guayaquil",dateStyle:"short",timeStyle:"short"});
   const message={messaging_product:"whatsapp",recipient_type:"individual",to:phone,type:"template",template:{name:TEMPLATE,language:{code:"es_EC"},components:[
-    {type:"header",parameters:[{type:"image",image:{id:media}}]},
+    {type:"header",parameters:[{type:"image",image:{link:HEADER_URL}}]},
     {type:"body",parameters:[{type:"text",text:name},{type:"text",text:expiry}]},
     {type:"button",sub_type:"url",index:"0",parameters:[{type:"text",text:slug}]}
   ]}};
@@ -100,9 +98,6 @@ export async function serveStudyDispatch(request,env,deps){
 export async function serveStudyPreflight(request,env,deps){
   if(request.method!=="GET"||!await deps.authorized(request))return response({ok:false,error:"not_found"},404);
   if(!studyEnabled(env))return response({ok:false,enabled:false,error:"study_delivery_disabled"},503);
-  const fetcher=deps.fetcher||fetch;
-  let header;
-  try{header=await approvedHeader(deps.headerAsset);}catch{return response({ok:false,enabled:true,error:"approved_header_unavailable"},503);}
-  try{await uploadHeader(env,header,fetcher);}catch{return response({ok:false,enabled:true,header_ready:true,error:"header_upload_failed"},503);}
-  return response({ok:true,enabled:true,approval_source:"operator_confirmed",header_ready:true,media_upload_verified:true,template:TEMPLATE,language:"es_EC",sent_messages:0});
+  try{await approvedHeader(deps.headerAsset);}catch{return response({ok:false,enabled:true,error:"approved_header_unavailable"},503);}
+  return response({ok:true,enabled:true,approval_source:"operator_confirmed",header_ready:true,header_source:"public_original_v2",header_url:HEADER_URL,template:TEMPLATE,language:"es_EC",sent_messages:0});
 }

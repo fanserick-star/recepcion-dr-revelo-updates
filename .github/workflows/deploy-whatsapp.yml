@@ -212,19 +212,26 @@ jobs:
           CODE=$(curl -sS --max-time 20 -o /tmp/study-no-auth.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$WORKER_URL/clinical/study/dispatch")
           test "$CODE" = "400"
 
-      - name: Comprobar carga del encabezado original a Meta sin enviar mensajes
+      - name: Verificar imagen pública institucional exacta y plantilla activa sin enviar mensajes
         shell: bash
         run: |
           set -euo pipefail
-          CODE=$(curl -sS --max-time 90 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Cache-Control: no-cache' -o /tmp/study-meta-check.json -w '%{http_code}' "$WORKER_URL/clinical/study/preflight")
+          for attempt in $(seq 1 12); do
+            if curl -fsS --max-time 15 "$WORKER_URL/clinical/study/status?check=$(date +%s)" -o /tmp/study-status.json &&
+               python -c "import json; d=json.load(open('/tmp/study-status.json')); assert d.get('enabled') is True and d.get('template')=='_entrega_estudio_clinico_v2' and d.get('header_source')=='public_original_v2'"; then
+              break
+            fi
+            sleep 5
+          done
+          python -c "import json; d=json.load(open('/tmp/study-status.json')); assert d.get('enabled') is True and d.get('header_source')=='public_original_v2'"
+          curl -fsS --max-time 30 "$WORKER_URL/estudio/encabezado-v2.png" -o /tmp/study-header.png
+          echo 'a517fd5c8bcebb2a13e72f3f0daa7b08f4eeb64333558abcc9f1f89afd0d5462  /tmp/study-header.png' | sha256sum -c -
+          CODE=$(curl -sS --max-time 60 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Cache-Control: no-cache' -o /tmp/study-meta-check.json -w '%{http_code}' "$WORKER_URL/clinical/study/preflight?check=$(date +%s)")
           python - <<'PY'
           import json
           d=json.load(open('/tmp/study-meta-check.json',encoding='utf-8'))
-          if d.get('ok') is True and d.get('approval_source')=='operator_confirmed' and d.get('header_ready') is True and d.get('media_upload_verified') is True and d.get('sent_messages')==0:
-              print('STUDY_ORIGINAL_HEADER_MEDIA_UPLOAD_VERIFIED_NO_MESSAGES')
-          else:
-              print('STUDY_META_PREFLIGHT_NOT_READY:',str(d.get('error','unknown'))[:80])
-              raise SystemExit(1)
+          assert d.get('ok') is True and d.get('header_ready') is True and d.get('approval_source')=='operator_confirmed' and d.get('header_source')=='public_original_v2' and d.get('sent_messages')==0, str(d.get('error','unknown'))[:80]
+          print('STUDY_ORIGINAL_HEADER_PUBLIC_LINK_VERIFIED_NO_MESSAGES')
           PY
           test "$CODE" = "200"
 
