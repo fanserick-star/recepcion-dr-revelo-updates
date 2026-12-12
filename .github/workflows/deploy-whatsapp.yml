@@ -8,6 +8,7 @@ on:
       - 'cloudflare/whatsapp_alarm_time.mjs'
       - 'cloudflare/clinical_study_demo.mjs'
       - 'cloudflare/clinical_study_dispatch.mjs'
+      - 'cloudflare/clinical_study_header.png'
       - 'cloudflare/clinical_study_private.mjs'
       - 'tools/test_clinical_study_dispatch.mjs'
       - 'tools/test_private_study_portal.mjs'
@@ -211,7 +212,7 @@ jobs:
           CODE=$(curl -sS --max-time 20 -o /tmp/study-no-auth.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data '{}' "$WORKER_URL/clinical/study/dispatch")
           test "$CODE" = "400"
 
-      - name: Comprobar aprobación real y encabezado de Meta sin enviar mensajes
+      - name: Comprobar carga del encabezado original a Meta sin enviar mensajes
         shell: bash
         run: |
           set -euo pipefail
@@ -219,8 +220,8 @@ jobs:
           python - <<'PY'
           import json
           d=json.load(open('/tmp/study-meta-check.json',encoding='utf-8'))
-          if d.get('ok') is True and d.get('approved') is True and d.get('header_ready') is True and d.get('media_upload_verified') is True and d.get('sent_messages')==0:
-              print('STUDY_META_TEMPLATE_IMAGE_VERIFIED_NO_MESSAGES')
+          if d.get('ok') is True and d.get('approval_source')=='operator_confirmed' and d.get('header_ready') is True and d.get('media_upload_verified') is True and d.get('sent_messages')==0:
+              print('STUDY_ORIGINAL_HEADER_MEDIA_UPLOAD_VERIFIED_NO_MESSAGES')
           else:
               print('STUDY_META_PREFLIGHT_NOT_READY:',str(d.get('error','unknown'))[:80])
               raise SystemExit(1)

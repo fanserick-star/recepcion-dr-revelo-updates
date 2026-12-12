@@ -32,5 +32,14 @@
       "binding": "CLINICAL_LINKS_R2",
       "bucket_name": "dr-revelo-clinical-2026"
     }
+  ],
+  "rules": [
+    {
+      "type": "Data",
+      "globs": [
+        "**/clinical_study_header.png"
+      ],
+      "fallthrough": true
+    }
   ]
 }

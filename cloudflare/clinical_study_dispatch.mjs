@@ -23,69 +23,17 @@ function graph(env,path){
   if(!/^v\d{2,3}\.\d+$/.test(version))throw Error("invalid graph version");
   return new URL("https://graph.facebook.com/"+version+"/"+path);
 }
-async function graphGet(env,path,query,fetcher){
-  const u=graph(env,path);for(const [key,value] of Object.entries(query))u.searchParams.set(key,value);
-  const r=await fetcher(u.toString(),{headers:{Authorization:"Bearer "+env.WHATSAPP_ACCESS_TOKEN},redirect:"error",signal:AbortSignal.timeout(12000)});
-  if(!r.ok)throw Error("graph read");
-  return r.json();
-}
-async function approvedTemplate(env,fetcher){
-  let waba=String(env.WHATSAPP_BUSINESS_ACCOUNT_ID||"");
-  if(!/^\d{8,32}$/.test(waba)){
-    // Graph Health Status provides the owning WABA for this existing phone ID.
-    const info=await graphGet(env,env.WHATSAPP_PHONE_NUMBER_ID,{fields:"health_status"},fetcher);
-    const entity=(info.health_status?.entities||[]).find(e=>["WABA","MESSAGING_ACCOUNT"].includes(e.entity_type)&&/^\d{8,32}$/.test(String(e.id)));
-    waba=String(entity?.id||"");
-  }
-  if(!/^\d{8,32}$/.test(waba))return null;
-  const data=await graphGet(env,waba+"/message_templates",{name:TEMPLATE,fields:"id,name,language,status,category,components",limit:"100"},fetcher);
-  return Array.isArray(data.data)?data.data.find(exactTemplateApproved)||null:null;
-}
-function safeHeaderUrl(raw){
-  try{
-    const u=new URL(raw);
-    return u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&
-      (u.hostname==="scontent.whatsapp.net"||u.hostname.endsWith(".whatsapp.net")||u.hostname.endsWith(".fbcdn.net")||u.hostname==="lookaside.fbsbx.com")?u.toString():null;
-  }catch{return null;}
-}
-async function limitedBytes(r,max){
-  const reader=r.body?.getReader();if(!reader)throw Error("empty media");
-  const chunks=[];let size=0;
-  try{for(;;){const {value,done}=await reader.read();if(done)break;size+=value.length;if(size>max){await reader.cancel();throw Error("media too large");}chunks.push(value);}}
-  finally{reader.releaseLock();}
-  const result=new Uint8Array(size);let offset=0;
-  for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}return result;
-}
-async function approvedHeader(env,item,fetcher){
-  // Sample image comes ONLY from the exact approved Meta template. Cache the
-  // institutional header (not patient data) under the template's verified ID.
-  const id=String(item.id||"");
-  if(!/^\d{8,32}$/.test(id))throw Error("missing template ID");
-  const key="clinical-assets/study-header-"+id;
-  let bytes,mime;
-  const sample=item.components.find(x=>x.type==="HEADER")?.example?.header_handle?.[0];
-  const url=safeHeaderUrl(sample);
-  if(url){
-    try{
-      const r=await fetcher(url,{redirect:"error",signal:AbortSignal.timeout(12000)});
-      if(!r.ok)throw Error("header download");
-      mime=String(r.headers.get("Content-Type")||"").split(";")[0].toLowerCase();
-      bytes=await limitedBytes(r,5*1024*1024);
-    }catch{bytes=null;}
-  }
-  const valid=(data,type)=>data?.length>16&&data.length<=5*1024*1024&&((type==="image/png"&&[137,80,78,71,13,10,26,10].every((b,i)=>data[i]===b))||(type==="image/jpeg"&&data[0]===255&&data[1]===216&&data[2]===255));
-  if(valid(bytes,mime)){
-    // Retain the approved banner if Meta rotates its temporary CDN URL.
-    try{await env.CLINICAL_LINKS_R2.put(key,bytes,{httpMetadata:{contentType:mime}});}catch{}
-    return {bytes,mime};
-  }
-  const cached=await env.CLINICAL_LINKS_R2.get(key);
-  if(cached&&cached.size<=5*1024*1024){
-    mime=cached.httpMetadata?.contentType;
-    bytes=new Uint8Array(await cached.arrayBuffer());
-    if(valid(bytes,mime))return {bytes,mime};
-  }
-  throw Error("approved header unavailable");
+// The operator explicitly confirmed the Meta template is Active on 2026-12-11.
+// The management scope is not required to SEND an approved template. Meta
+// enforces template status on the actual send. Never substitute another name.
+// The banner is the identical approved institutional PNG, bundled at deployment.
+const HEADER_SHA256="a517fd5c8bcebb2a13e72f3f0daa7b08f4eeb64333558abcc9f1f89afd0d5462";
+async function approvedHeader(asset){
+  const bytes=asset instanceof Uint8Array?asset:new Uint8Array(asset||0);
+  if(bytes.length!==1280130||![137,80,78,71,13,10,26,10].every((b,i)=>bytes[i]===b))throw Error("invalid institutional image");
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),b=>b.toString(16).padStart(2,"0")).join("");
+  if(hash!==HEADER_SHA256)throw Error("institutional image integrity");
+  return {bytes,mime:"image/png"};
 }
 async function uploadHeader(env,header,fetcher){
   const form=new FormData();
@@ -119,11 +67,9 @@ export async function serveStudyDispatch(request,env,deps){
   }catch{return unsent("permission_unavailable",503);}
   if(!claimed)return unsent("invalid_or_used_permission",403);
   const fetcher=deps.fetcher||fetch;
-  let template,header;
-  try{template=await approvedTemplate(env,fetcher);}catch{return unsent("template_query_unavailable",503);}
-  if(!template)return unsent("template_not_verified_approved");
-  try{header=await approvedHeader(env,template,fetcher);}catch{return unsent("approved_header_unavailable",503);}
-  if(operation==="check")return response({ok:true,approved:true,header_ready:true});
+  let header;
+  try{header=await approvedHeader(deps.headerAsset);}catch{return unsent("approved_header_unavailable",503);}
+  if(operation==="check")return response({ok:true,approved:true,approval_source:"operator_confirmed",header_ready:true});
   let record;
   try{
     const obj=await env.CLINICAL_LINKS_R2.get("clinical-temp/studies/"+slug+"/manifest.json");
@@ -155,10 +101,8 @@ export async function serveStudyPreflight(request,env,deps){
   if(request.method!=="GET"||!await deps.authorized(request))return response({ok:false,error:"not_found"},404);
   if(!studyEnabled(env))return response({ok:false,enabled:false,error:"study_delivery_disabled"},503);
   const fetcher=deps.fetcher||fetch;
-  let template,header;
-  try{template=await approvedTemplate(env,fetcher);}catch{return response({ok:false,enabled:true,error:"template_query_unavailable"},503);}
-  if(!template)return response({ok:false,enabled:true,error:"template_not_verified_approved"},409);
-  try{header=await approvedHeader(env,template,fetcher);}catch{return response({ok:false,enabled:true,approved:true,error:"approved_header_unavailable"},503);}
-  try{await uploadHeader(env,header,fetcher);}catch{return response({ok:false,enabled:true,approved:true,header_ready:true,error:"header_upload_failed"},503);}
-  return response({ok:true,enabled:true,approved:true,header_ready:true,media_upload_verified:true,template:TEMPLATE,language:"es_EC",sent_messages:0});
+  let header;
+  try{header=await approvedHeader(deps.headerAsset);}catch{return response({ok:false,enabled:true,error:"approved_header_unavailable"},503);}
+  try{await uploadHeader(env,header,fetcher);}catch{return response({ok:false,enabled:true,header_ready:true,error:"header_upload_failed"},503);}
+  return response({ok:true,enabled:true,approval_source:"operator_confirmed",header_ready:true,media_upload_verified:true,template:TEMPLATE,language:"es_EC",sent_messages:0});
 }

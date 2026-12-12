@@ -1,6 +1,7 @@
 import { serveClinicalStudyDemo } from "./clinical_study_demo.mjs";
 import { servePrivateClinicalStudy } from "./clinical_study_private.mjs";
 import { serveStudyDispatch, serveStudyPreflight } from "./clinical_study_dispatch.mjs";
+import clinicalStudyHeader from "./clinical_study_header.png";
 import { alarmAtLeastNow } from "./whatsapp_alarm_time.mjs";
 // Dr. Revelo WhatsApp Cloud Worker v2.6.25 — Neon optimized
 
@@ -7427,8 +7428,8 @@ var whatsapp_worker_v2_6_responses_default = {
     if (u.pathname === "/alarms/notify-web") return serveAdminAgendaAlarmHint(request, env);
     if (u.pathname === "/estudio/demo" || u.pathname.startsWith("/estudio/demo/")) return serveClinicalStudyDemo(request);
     if (u.pathname.startsWith("/estudio/")) return servePrivateClinicalStudy(request,env);
-    if (u.pathname === "/clinical/study/preflight") return serveStudyPreflight(request,env,{authorized:diagnosticInternalAuthorized});
-    if (u.pathname.startsWith("/clinical/study/")) return serveStudyDispatch(request,env,{sha256,withClient,rememberClinicalReceipt});
+    if (u.pathname === "/clinical/study/preflight") return serveStudyPreflight(request,env,{authorized:diagnosticInternalAuthorized,headerAsset:clinicalStudyHeader});
+    if (u.pathname.startsWith("/clinical/study/")) return serveStudyDispatch(request,env,{sha256,withClient,rememberClinicalReceipt,headerAsset:clinicalStudyHeader});
     if (u.pathname.startsWith("/d/")) return serveClinicalShortLink(request,env,u.pathname);
     if (u.pathname === "/clinical/dispatch") return serveClinicalDispatch(request,env);
     if (u.pathname === "/reception/gateway") return serveReceptionGateway(request,env);
