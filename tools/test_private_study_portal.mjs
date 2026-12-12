@@ -39,6 +39,14 @@ assert.match(await (await run("",{headers:directHeaders})).text(),/Video del pro
 assert.equal((await run("/archivo/"+id,{headers:directHeaders})).status,200);
 assert.equal((await run("/archivo/"+"z".repeat(43),{headers:directHeaders})).status,404);
 assert.equal((await run("",{method:"POST",headers:{Origin:"https://other.invalid","Content-Type":"application/x-www-form-urlencoded"},body:"direct=1"})).status,404);
+for(const origin of [null,"null"]){
+ const h={"Content-Type":"application/x-www-form-urlencoded"};
+ if(origin!==null)h.Origin=origin;
+ const safari=await run("",{method:"POST",headers:h,body:"direct=1"});
+ assert.equal(safari.status,303);
+ assert.match(safari.headers.get("Set-Cookie"),/Secure; HttpOnly; SameSite=Lax/);
+}
+assert.equal((await run("",{method:"POST",headers:{Origin:"null","Sec-Fetch-Site":"cross-site","Content-Type":"application/x-www-form-urlencoded"},body:"direct=1"})).status,404);
 manifest.revoked=true;assert.equal((await run("/archivo/"+id,{headers:directHeaders})).status,404);
 manifest.revoked=false;manifest.expires_epoch=1;assert.equal((await run("",{headers:directHeaders})).status,404);
 manifest.expires_epoch=Math.floor(Date.now()/1000)+3600;manifest.access_mode="invalid";assert.equal((await run("",{headers:directHeaders})).status,404);

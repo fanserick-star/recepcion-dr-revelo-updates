@@ -51,14 +51,21 @@ export async function servePrivateClinicalStudy(request,env){
  try{const obj=await bucket.get("clinical-temp/studies/"+slug+"/manifest.json");if(!obj||obj.size>65536)return deny();const raw=await obj.text();if(raw.length>65536)return deny();record=validated(JSON.parse(raw),slug,now);}catch{return deny();}
  if(!record)return deny();
  if(request.method==="POST"&&!fid){
-  if(request.headers.get("Origin")!==u.origin||!String(request.headers.get("Content-Type")||"").startsWith("application/x-www-form-urlencoded")||Number(request.headers.get("Content-Length")||0)>1024)return deny();
+  const origin=request.headers.get("Origin"),site=request.headers.get("Sec-Fetch-Site");
+  // Referrer-Policy: no-referrer can yield Origin:null for browser form POSTs.
+  // V2 already requires the unguessable bearer path; reject known cross-site
+  // requests, but allow privacy-suppressed Origin. Legacy PIN remains strict.
+  const originOK=record.version===2
+    ?(origin===u.origin||origin===null||origin==="null")&&(!site||site==="same-origin"||site==="none")
+    :origin===u.origin;
+  if(!originOK||!String(request.headers.get("Content-Type")||"").startsWith("application/x-www-form-urlencoded")||Number(request.headers.get("Content-Length")||0)>1024)return deny();
   // Read a bounded body; no unbounded formData parsing.
   let body="",reader=request.body?.getReader(),total=0,decoder=new TextDecoder();
   if(!reader)return deny();
   try{for(;;){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>1024){await reader.cancel();return deny();}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();}catch{return deny();}
   if(record.version===2){
    if(body!=="direct=1")return deny();
-   return reply(null,303,"text/plain",{"Location":path,"Set-Cookie":"study_direct="+await directSession(slug)+"; Path="+path+"; Secure; HttpOnly; SameSite=Strict; Max-Age="+Math.min(3600,record.expires_epoch-now)});
+   return reply(null,303,"text/plain",{"Location":path,"Set-Cookie":"study_direct="+await directSession(slug)+"; Path="+path+"; Secure; HttpOnly; SameSite=Lax; Max-Age="+Math.min(3600,record.expires_epoch-now)});
   }
   const code=new URLSearchParams(body).get("code")||"";
   if(!ID.test(code)||!equal(await digest(slug+"|"+code),record.access_digest))return reply(login(path,true),403);
