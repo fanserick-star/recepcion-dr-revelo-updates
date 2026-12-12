@@ -1,18 +1,21 @@
-"""Offline guard and inventory contract for study preparation."""
+"""Offline study inventory and manual dispatch contract."""
 import ast
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 runtime=(root/"recepcion/app/clinical_study_delivery.py").read_text(encoding="utf-8")
+sender=(root/"recepcion/app/clinical_study_delivery_send.py").read_text(encoding="utf-8")
 js=(root/"recepcion/app/static/clinical_delivery.js").read_text(encoding="utf-8")
-tree=ast.parse(runtime)
+ast.parse(runtime);ast.parse(sender)
 assert 'm.clinical_patient_id=?' in runtime and 'study_id=? AND clinical_patient_id=?' in runtime
 assert 'catalog.get((kind,did))' in runtime and 'delivery._documents(pid,refresh=True)' in runtime
-assert 'data["ready"]=False' in runtime
 assert 'known_minimum=2*total+images_bytes' in runtime
-assert 'raise core.HTTPException(503,' in runtime
-for prohibited in ('_upload_r2(', '_send_template(', '_issue_clinical_capability(', 'zipfile.ZipFile(', 'urlopen('):
-    assert prohibited not in runtime
-assert 'Enviar estudio al paciente' in js
-assert "addButton(footer,'Enviar por WhatsApp',()=>{},true)" in js
-assert 'study/'+ "'+safeId(study.id)+'" + '/prepare' in js
-print("STUDY_DELIVERY_PREPARE_READ_ONLY_AND_SEND_LOCKED_OK")
+assert '_entrega_estudio_clinico_v2' in runtime
+assert 'worker_ready(delivery)' in runtime and 'return deliver(delivery' in runtime
+assert 'identity_confirmed=payload.get("identity_confirmed") is True' in runtime
+assert 'consent_confirmed=payload.get("consent_confirmed") is True' in runtime
+assert 'check.get("approved") is True and check.get("header_ready") is True' in sender
+assert sender.index('check=worker_request')<sender.index('d._upload_r2(f["path"]')
+assert 'd._delete_benchmark_r2(key)' in sender and 'if not dispatch_started:' in sender
+assert 'previous_attempt(d,pid,sid)' in sender and 'access_code TEXT' in sender
+assert 'Enviar estudio al paciente' in js and 'selection_digest:data.selection_digest' in js
+print("STUDY_DELIVERY_MANUAL_VERIFIED_PATIENT_HEADER_CAPACITY_OK")

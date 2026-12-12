@@ -1,6 +1,4 @@
-"""Study delivery preparation. Read-only until explicitly activated and validated.
-No upload, Meta call, ZIP or patient send is performed by preparation.
-"""
+"""Prepare and manually deliver the verified complete study; no automatic sends."""
 from datetime import datetime
 from pathlib import Path
 import re
@@ -10,6 +8,7 @@ import time
 from fastapi import Request
 
 from clinical_study_delivery_plan import TYPES
+from clinical_study_delivery_send import worker_ready,selection_digest,deliver,previous_attempt
 MAX_FILE=2*1024**3
 MAX_FILES=125
 
@@ -80,17 +79,23 @@ def install(app, delivery):
         data=inventory(pid,sid)
         data["phone"]=delivery._phone(patient)
         data["name"]=" ".join(str(patient.nombre or "").split())
-        # Never claim approval from the existing individual-template switches.
-        data["ready"]=False
-        data["template"]="entrega_estudio_clinico"
+        data["previous_delivery"]=previous_attempt(delivery,pid,sid)
+        data["ready"]=worker_ready(delivery) and not data["problems"] and not data["previous_delivery"]
+        data["selection_digest"]=selection_digest(data)
+        data["template"]="_entrega_estudio_clinico_v2"
         data["language"]="es_EC"
-        data["activation_status"]="pending_meta_and_live_validation"
+        data["activation_status"]="ready_for_manual_send" if data["ready"] else "check_configuration_or_existing_delivery"
         data["r2_budget_bytes"]=delivery._R2_TOTAL_BUDGET
         data["r2_video_budget_bytes"]=delivery._R2_VIDEO_BUDGET
         return {"ok":True,**data}
 
     @app.post("/api/clinical-delivery/patients/{pid}/study/{sid}/send")
-    def blocked_study_send(pid:int,sid:str,request:Request,user=core.Depends(core.current_user)):
-        # Independent, fail-closed boundary: the private portal / dispatch must
-        # be integrated and validated after exact template approval.
-        raise core.HTTPException(503,"Entrega conjunta bloqueada hasta aprobación y validación de Meta")
+    def send_study(pid:int,sid:str,request:Request,payload:dict,db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
+        from clinical_video_library import _require_reception_loopback
+        _require_reception_loopback(request)
+        if not worker_ready(delivery):
+            raise core.HTTPException(503,"Comprueba conexión de WhatsApp, Cloudflare y Neón")
+        patient=delivery._patient(db,pid)
+        approval=delivery.DeliverDocument(document_id=sid,kind="study",confirmed_phone=str(payload.get("confirmed_phone") or ""),
+            identity_confirmed=payload.get("identity_confirmed") is True,consent_confirmed=payload.get("consent_confirmed") is True)
+        return deliver(delivery,pid,sid,patient,user,approval,inventory,str(payload.get("selection_digest") or ""))

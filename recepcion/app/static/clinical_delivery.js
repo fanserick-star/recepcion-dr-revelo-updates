@@ -494,11 +494,34 @@
       const files=data.files||[];
       for(const f of files){const row=cell('div','','rp-study-delivery-file');row.append(cell('strong',f.label),cell('small',f.size==null?'PDF: firma y tamaño pendientes de verificar':clinicalSize(f.size)));list.append(row);}
       const estimate=cell('p','Mínimo estimado con ZIP: '+clinicalSize(data.minimum_with_zips||0)+' · faltan tamaños de PDFs y sobrecarga de ZIP. Se verificará el cupo real antes de cualquier subida.','rp-study-confirm-note');
-      const status=cell('div','Pendiente de aprobación de Meta y validación del envío conjunto.','rp-study-delivery-pending');
+      const status=cell('div',data.ready?'Entrega manual disponible. Se verificará la plantilla y el encabezado antes de subir los archivos.':data.previous_delivery?'Este estudio ya tiene un intento de entrega vigente.':'Comprueba la conexión a WhatsApp, R2 y los archivos del estudio.','rp-study-delivery-pending');
       body.replaceChildren(patient,target,cell('strong',files.length+' archivos del estudio'),list,estimate,status);
       for(const problem of (data.problems||[]))body.append(cell('p',problem,'rp-clinical-warning'));
       const demo=cell('a','Ver portal de demostración (sin datos reales)','rp-clinical-preview');demo.href='https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/demo';demo.target='_blank';demo.rel='noopener noreferrer';body.append(demo);
-      const send=addButton(footer,'Enviar por WhatsApp',()=>{},true);send.className='rp-study-confirm-accept';
+      const showCode=result=>{
+        const code=document.createElement('input');code.readOnly=true;code.value=result.access_code||'';code.setAttribute('aria-label','Código privado de acceso');
+        const copy=addButton(body,'Copiar código privado',async()=>{try{await navigator.clipboard.writeText(code.value);notice('Código copiado','success');}catch{code.focus();code.select();}});
+        body.replaceChildren(cell('strong',result.accepted?'WhatsApp aceptó el mensaje':result.status==='accepted'?'Envío aceptado por WhatsApp':'Resultado no confirmado: verifica WhatsApp antes de repetir.'),
+          cell('p','Entrega este código por separado del enlace. Disponible hasta '+clinicalDate(result.expires_at)+'.'),code,copy);
+      };
+      if(data.previous_delivery){showCode(data.previous_delivery);return;}
+      const checks=[];
+      for(const text of ['Verifiqué la identidad y el número de WhatsApp del paciente.','El paciente autorizó el envío de todos los archivos y conoce la vigencia de 7 días. Le entregaré el código privado por separado.']){
+        const line=cell('label','','rp-video-confirm-checkbox'),check=document.createElement('input');check.type='checkbox';check.disabled=!data.ready;line.append(check,cell('span',text));body.append(line);checks.push(check);
+      }
+      const send=addButton(footer,'Enviar por WhatsApp',async()=>{
+        if(!data.ready||state.pid!==pid||state.sending||!checks.every(c=>c.checked))return;
+        state.sending=true;send.disabled=true;close.disabled=true;
+        status.textContent='Verificando plantilla, preparando ZIP y subiendo archivos. No cierres Recepción.';
+        const prevent=e=>e.preventDefault();dialog.addEventListener('cancel',prevent);
+        try{
+          const result=await api('/api/clinical-delivery/patients/'+pid+'/study/'+safeId(study.id)+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_phone:data.phone,identity_confirmed:true,consent_confirmed:true,selection_digest:data.selection_digest})});
+          if(state.pid!==pid||!dialog.open)return;
+          send.remove();showCode(result);
+        }catch(e){status.textContent=String(e.message||'No se confirmó la entrega. Verifica WhatsApp antes de repetir.');}
+        finally{state.sending=false;close.disabled=false;dialog.removeEventListener('cancel',prevent);}
+      },true);send.className='rp-study-confirm-accept';
+      for(const check of checks)check.onchange=()=>{send.disabled=!data.ready||!checks.every(c=>c.checked);};
     }catch(e){if(dialog.open)body.replaceChildren(cell('p',String(e.message||'No se pudo preparar el estudio'),'rp-clinical-error'));}
   }
   function confirmStudyArchive(snapshot){

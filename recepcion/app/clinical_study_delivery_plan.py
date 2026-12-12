@@ -37,12 +37,14 @@ def prepare_manifest(title, performed_at, files, now):
     return {"manifest":manifest,"manifest_key":"clinical-temp/studies/"+slug+"/manifest.json",
             "url":BASE+slug,"access_code":code}
 
-def template_components(name, expiry, slug):
-    """Matches submitted text-only Ecuador utility template; no send action."""
+def template_components(name, expiry, slug, media_id):
+    """Exact approved Ecuador image template; no send action."""
+    if not isinstance(media_id,str) or not re.fullmatch(r"\d{8,32}",media_id):
+        raise ValueError("ID de imagen inválido")
     if not isinstance(slug,str) or not _ID.fullmatch(slug):
         raise ValueError("Identificador inválido")
     if not all(isinstance(x,str) and 1<=len(x)<=180 for x in (name,expiry)):
         raise ValueError("Variables inválidas")
-    return {"name":"entrega_estudio_clinico","language":{"code":"es_EC"},
-            "components":[{"type":"body","parameters":[{"type":"text","text":name},{"type":"text","text":expiry}]},
+    return {"name":"_entrega_estudio_clinico_v2","language":{"code":"es_EC"},
+            "components":[{"type":"header","parameters":[{"type":"image","image":{"id":media_id}}]}, {"type":"body","parameters":[{"type":"text","text":name},{"type":"text","text":expiry}]},
                           {"type":"button","sub_type":"url","index":"0","parameters":[{"type":"text","text":slug}]}]}

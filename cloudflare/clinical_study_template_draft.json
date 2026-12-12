@@ -1,16 +1,15 @@
 {
-  "name": "entrega_estudio_clinico",
+  "name": "_entrega_estudio_clinico_v2",
   "category": "UTILITY",
-  "language": "es",
+  "language": "es_EC",
   "components": [
     {
       "type": "HEADER",
-      "format": "TEXT",
-      "text": "Resultados de su estudio"
+      "format": "IMAGE"
     },
     {
       "type": "BODY",
-      "text": "Estimado/a {{1}}:\n\nLos archivos de su atención médica ya están disponibles. Puede consultarlos y descargarlos mediante el botón de este mensaje.\n\nEl acceso estará disponible hasta el {{2}}.\n\nAtentamente,\nDr. Armando Revelo\nEspecialista en Urología",
+      "text": "Estimado/a {{1}}:\n\nLe informamos que los archivos correspondientes a su atención médica se encuentran disponibles en nuestro portal de resultados.\n\nPodrá visualizar y descargar los estudios, imágenes, videos y documentos médicos que le han sido entregados.\n\n📅 Disponible hasta: {{2}}.\n\n🔒 Por su privacidad, le recomendamos no compartir este enlace.\n\nAtentamente,\n\nDr. Armando Revelo\nCirujano Urólogo\nQuevedo, Ecuador",
       "example": {
         "body_text": [
           [
@@ -29,7 +28,7 @@
       "buttons": [
         {
           "type": "URL",
-          "text": "Ver mi estudio",
+          "text": "Consultar mis resultados",
           "url": "https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/{{1}}",
           "example": [
             "https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/demo"

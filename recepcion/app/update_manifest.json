@@ -1,8 +1,8 @@
 {
   "product": "recepcion-pacientes",
-  "version": "5.0.60",
-  "app_version": "5.0.60",
-  "runtime_version": "5.0.60",
+  "version": "5.0.61",
+  "app_version": "5.0.61",
+  "runtime_version": "5.0.61",
   "mandatory": true,
   "version_source": "recepcion-version.json",
   "compatibility_version_aliases": true,
@@ -120,7 +120,8 @@
     "dr-revelo-tv.apk",
     "clinical_study_index.py",
     "clinical_study_delivery.py",
-    "clinical_study_delivery_plan.py"
+    "clinical_study_delivery_plan.py",
+    "clinical_study_delivery_send.py"
   ],
   "installation_prerequisites": [],
   "copy": [
@@ -243,11 +244,12 @@
     "clinical_study_index.py",
     "clinical_study_delivery.py",
     "clinical_study_delivery_plan.py",
-    "clinical_vlc_player.py"
+    "clinical_vlc_player.py",
+    "clinical_study_delivery_send.py"
   ],
   "notes": {
-    "purpose": "VLC directo desde pantalla de preparación, sin cargar HTML5 hasta solicitarlo manualmente; superficie estable y cierre seguro.",
-    "previous_version": "5.0.59",
+    "purpose": "Entrega manual de estudios privados por WhatsApp con plantilla aprobada _entrega_estudio_clinico_v2, encabezado de imagen, ZIP, acceso separado y cupo R2.",
+    "previous_version": "5.0.60",
     "production_status": "stable",
     "consolidated_runtime": true,
     "external_patch_chain_required": false,
@@ -916,14 +918,16 @@
     "clinical_usb_finalized_mp4_check": true,
     "clinical_study_video_grouping": true,
     "clinical_study_images": true,
-    "clinical_study_patient_portal": false,
+    "clinical_study_patient_portal": true,
     "clinical_video_local_session": true,
     "clinical_video_original_preserved": true,
     "clinical_gallery": true,
     "clinical_gallery_thumbnail_regression": true,
     "clinical_study_documents": true,
     "clinical_study_documents_lan": true,
-    "clinical_study_delivery_prepare": true
+    "clinical_study_delivery_prepare": true,
+    "clinical_study_live_pipeline": true,
+    "clinical_study_exact_template": "_entrega_estudio_clinico_v2"
   },
   "channel": "launcher-v1-stable"
 }
