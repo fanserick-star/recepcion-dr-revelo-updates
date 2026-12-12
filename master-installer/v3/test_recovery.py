@@ -17,3 +17,27 @@ assert "/clinical/study/status" in src and "?fields=id" in src
 assert "/clinical/study/dispatch" not in src and "emit_invoice(" not in src
 assert "NoRedirect" in src
 print("RECOVERY_READONLY_DIAGNOSTIC_CONTRACT_OK")
+
+with tempfile.TemporaryDirectory() as t:
+    root=pathlib.Path(t)
+    source=root/"synthetic.env"
+    source.write_text("DATABASE_URL=postgresql://fake:dummy@ep-shiny-scene-a66ta52d.neon.tech/db\nHISTORIA_DATABASE_URL=postgresql://bridge:dummy@ep-sweet-mud-arlsk7qa.neon.tech/db\nAZUR_API_KEY=TEST_ONLY\nUNRELATED_SECRET=NOT_EXPORTED\n",encoding="utf-8")
+    assert m.private_config_for(("rec","hist"),root)=={"rec":{},"hist":{}}
+    target=m.create_private("rec",root,source)
+    cfg=m.read_private("rec",root)
+    assert cfg["AZUR_API_KEY"]=="TEST_ONLY" and "UNRELATED_SECRET" not in cfg
+    assert m.private_config_for(("rec",),root)["rec"]==cfg
+    assert 'AZUR_LIVE_EMISSION="0"' in m.install_env(cfg)
+    assert 'WHATSAPP_ENABLED="0"' in m.install_env(cfg)
+    try:m.private_config_for(("rec","hist"),root)
+    except m.Stop:pass
+    else:raise AssertionError("partial installation")
+    try:m.create_private("rec",root,source)
+    except m.Stop:pass
+    else:raise AssertionError("overwrite")
+    target.write_text("damaged",encoding="utf-8")
+    try:m.read_private("rec",root)
+    except m.Stop:pass
+    else:raise AssertionError("tamper/damage")
+assert "def fetch_config(" not in src and "/enroll" not in src and "/poll" not in src
+print("PRIVATE_PACKAGE_ROUNDTRIP_AND_NO_REMOTE_ACTIVATION_OK")

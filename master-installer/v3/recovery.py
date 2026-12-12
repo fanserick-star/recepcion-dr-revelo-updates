@@ -5,13 +5,17 @@ from tkinter import messagebox, filedialog
 ROOT=pathlib.Path(os.environ.get("ProgramData",r"C:\ProgramData"))/"DrReveloRuntime"
 RAW="https://raw.githubusercontent.com/fanserick-star/recepcion-dr-revelo-updates/main/"
 GITHUB="https://github.com/fanserick-star/recepcion-dr-revelo-updates/releases/download/"
-ENROLL="https://dr-revelo-enrollment.drrevelo.workers.dev"
 WA="https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev"
 PRODUCTS={
  "rec":(pathlib.Path(r"C:\Recepcion Dr Revelo"),"launcher-v1/","recepcion-dr-revelo","recepcion-launcher-dr-revelo","Recepción","RecepcionLauncher.exe"),
  "hist":(pathlib.Path(r"C:\Historia Clinica Dr Revelo"),"historia-clinica/launcher-v1/","historia-clinica-dr-revelo","historia-launcher-dr-revelo","Historia Clínica","HistoriaClinicaLauncher.exe")}
 PACKAGES={"rec":["fastapi>=0.110,<1","uvicorn>=0.30,<1","SQLAlchemy>=2,<2.1","python-dotenv>=1,<2","pg8000>=1.31,<2","python-multipart>=0.0.20,<1","pythonnet>=3,<4","pywebview>=5,<7"],"hist":["fastapi>=0.110,<1","uvicorn>=0.30,<1","pg8000>=1.31,<2","pywebview>=5,<7","python-dotenv>=1,<2","python-multipart>=0.0.20,<1","pythonnet>=3,<4"]}
 class Stop(Exception):pass
+# Possession grants access. Base64 + SHA256 detects damage, not malicious tampering.
+PRIVATE_FILES={"rec":"RECEPCION_PRIVADA.drrevelo","hist":"HISTORIA_PRIVADA.drrevelo"}
+PRIVATE_DIR=pathlib.Path(os.environ.get("DR_REVELO_PACKAGE_DIR",str(pathlib.Path(__file__).parent)))
+ALLOWED_PRIVATE={"rec":set("DATABASE_URL HISTORIA_DATABASE_URL HISTORIA_OFFICIAL_DATABASE_URL HISTORIA_EMERGENCY_DATABASE_URL HISTORIA_NEON_TARGET HISTORIA_LAN_HOST HISTORIA_LAN_SECRET CLINICAL_DELIVERY_LAN_SECRET AZUR_BASE_URL AZUR_API_KEY AZUR_READ_API_KEY AZUR_TIPO_IVA AZUR_FORMA_PAGO MOBILE_DOCTOR_TOKEN MOBILE_RECEPTION_TOKEN AGENDA_CLOUD_BASE_URL CLINICAL_R2_ACCOUNT_ID CLINICAL_R2_BUCKET CLINICAL_R2_ACCESS_KEY_ID CLINICAL_R2_SECRET_ACCESS_KEY CLINICAL_R2_7_DAY_LIFECYCLE_CONFIRMED CLINICAL_DELIVERY_LIVE_ENABLED WHATSAPP_GRAPH_VERSION WHATSAPP_PHONE_NUMBER_ID WHATSAPP_ACCESS_TOKEN WHATSAPP_CLINICAL_ACCESS_TOKEN WHATSAPP_TEST_PHONE WHATSAPP_CLINICAL_DOCUMENT_TEMPLATE WHATSAPP_CLINICAL_VIDEO_TEMPLATE WHATSAPP_CLINICAL_LANGUAGE WHATSAPP_CLINICAL_TEMPLATES_APPROVED WHATSAPP_TEMPLATE_LANGUAGE WHATSAPP_LANGUAGE_CITA_AGENDADA WHATSAPP_LANGUAGE_RECORDATORIO_CITA WHATSAPP_LANGUAGE_RECORDATORIO_HOY WHATSAPP_HEADER_IMAGE_ID WHATSAPP_TEMPLATE_CITA_AGENDADA WHATSAPP_TEMPLATE_RECORDATORIO_CITA WHATSAPP_TEMPLATE_RECORDATORIO_HOY WHATSAPP_TEMPLATE_RECORDATORIO_CITA_LOGO WHATSAPP_RECORDATORIO_CITA_LOGO_ENABLED WHATSAPP_PREVIOUS_DAY_TIME WHATSAPP_TODAY_HOURS_BEFORE WHATSAPP_POLL_SECONDS WHATSAPP_AUTO_CITA_AGENDADA WHATSAPP_AUTO_RECORDATORIO_CITA WHATSAPP_AUTO_RECORDATORIO_HOY WHATSAPP_APPROVED_CITA_AGENDADA WHATSAPP_APPROVED_RECORDATORIO_CITA WHATSAPP_APPROVED_RECORDATORIO_HOY WHATSAPP_CLOUD_MODE WHATSAPP_ENABLED".split()),"hist":set("HISTORIA_DATABASE_URL HISTORIA_OFFICIAL_DATABASE_URL HISTORIA_EMERGENCY_DATABASE_URL HISTORIA_NEON_TARGET HISTORIA_SYNC_ENABLED HISTORIA_LAN_SECRET CLINICAL_DELIVERY_LAN_SECRET".split())}
+
 def url_allowed(url, prefix):
     if not isinstance(url,str) or not url.startswith(prefix) or any(c in url for c in ("\r","\n","\\")):raise Stop("Origen de descarga no autorizado")
 def get(url, body=None, timeout=25):
@@ -50,44 +54,58 @@ def env_read(path):
 def run(args):
     result=subprocess.run([str(x) for x in args],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=900)
     if result.returncode not in (0,3010):raise Stop("Un instalador o dependencia devolvió un error")
-def fetch_config(role,log,approval):
-    # Require scoped protocol before requesting any private material.
-    health=get(ENROLL+"/health")
-    if health.get("role_scoped_version")!=3 or not health.get("configured"):raise Stop("Activación V3 aún no habilitada; no se descargaron credenciales")
-    from cryptography.hazmat.primitives.asymmetric import rsa,padding
-    from cryptography.hazmat.primitives import hashes,padding as pad
-    from cryptography.hazmat.primitives.ciphers import Cipher,algorithms,modes
-    key=rsa.generate_private_key(public_exponent=65537,key_size=2048)
-    pub=key.public_key().public_numbers()
-    enc=lambda n:base64.urlsafe_b64encode(n.to_bytes((n.bit_length()+7)//8,"big")).decode().rstrip("=")
-    ticket=get(ENROLL+"/enroll",{"pc":os.environ.get("COMPUTERNAME","PC"),"role":role,"public_key":{"n":enc(pub.n),"e":enc(pub.e)}})
-    if not re.fullmatch(r"[0-9a-f]{16}",ticket.get("ticket","")) or not re.fullmatch(r"\d{6}",ticket.get("code","")):raise Stop("Ticket inválido")
-    approval(ticket["ticket"],ticket["code"])
-    deadline=time.monotonic()+880
-    while time.monotonic()<deadline:
-        p=get(ENROLL+"/poll",{"ticket":ticket["ticket"],"token":ticket["token"]})
-        if p.get("status")=="approved":break
-        if p.get("status")!="pending":raise Stop("Activación no disponible")
-        time.sleep(3)
-    else:raise Stop("Autorización vencida")
-    if p.get("ticket")!=ticket["ticket"] or p.get("format")!="DRRV2-RSAOAEP256-AESCBC-HMAC256":raise Stop("Formato de autorización inválido")
-    dec=lambda s:base64.b64decode(s,validate=True)
-    material=key.decrypt(dec(p["wrapped_key"]),padding.OAEP(mgf=padding.MGF1(hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
-    signed="|".join(p[k] for k in ("ticket","wrapped_key","iv","ciphertext")).encode()
-    if len(material)!=64 or not hmac.compare_digest(hmac.digest(material[32:],signed,"sha256"),dec(p["mac"])):raise Stop("Autorización no íntegra")
-    decryptor=Cipher(algorithms.AES(material[:32]),modes.CBC(dec(p["iv"]))).decryptor()
-    unpad=pad.PKCS7(128).unpadder();plain=unpad.update(decryptor.update(dec(p["ciphertext"]))+decryptor.finalize())+unpad.finalize()
-    lines=plain.decode().splitlines()
-    if not lines or lines[0]!="DR_REVELO_CONFIG_V2":raise Stop("Configuración inválida")
-    result={"rec":{},"hist":{}};section=None
-    for line in lines[1:]:
-        if line in ("[RECEPTION]","[HISTORIA]"):section="rec" if line=="[RECEPTION]" else "hist"
-        elif line and section:
-            k,v=line.split("=",1)
-            if not re.fullmatch(r"[A-Z][A-Z0-9_]*",k) or not v or "\x00" in v:raise Stop("Configuración inválida")
-            result[section][k]=v
-    if role!="both" and result["hist" if role=="rec" else "rec"]:raise Stop("El servidor devolvió permisos de otra estación")
-    return result
+def destination(value, expected):
+    p=urllib.parse.urlsplit(value)
+    if p.scheme not in ("postgres","postgresql") or not p.hostname or not p.hostname.endswith(".neon.tech") or not p.username or not p.password or not p.path.strip("/"):raise Stop("Conexión Neon inválida")
+    if not any(p.hostname.split(".")[0] in (ep,ep+"-pooler") for ep in expected):raise Stop("Neon no corresponde al proyecto esperado")
+def validated_config(role,config):
+    if role not in ALLOWED_PRIVATE or not isinstance(config,dict) or not config or set(config)-ALLOWED_PRIVATE[role]:raise Stop("Configuración privada incompatible")
+    for k,v in config.items():
+        if not isinstance(v,str) or not v or len(v)>16000 or any(c in v for c in ("\x00","\r","\n")) or "\u0024{" in v:raise Stop("Valor privado incompatible")
+    history=("ep-sweet-mud-arlsk7qa","ep-noisy-paper-arf28291")
+    destination(config.get("HISTORIA_DATABASE_URL",""),history)
+    if role=="rec":destination(config.get("DATABASE_URL",""),("ep-shiny-scene-a66ta52d",))
+    if config.get("HISTORIA_OFFICIAL_DATABASE_URL"):destination(config["HISTORIA_OFFICIAL_DATABASE_URL"],history[:1])
+    if config.get("HISTORIA_EMERGENCY_DATABASE_URL"):destination(config["HISTORIA_EMERGENCY_DATABASE_URL"],history[1:])
+    return dict(config)
+def capture_config(role,source):
+    from dotenv import dotenv_values
+    if not source.is_file():raise Stop("No se encontró el .env local de "+PRODUCTS[role][4])
+    parsed=dotenv_values(source,interpolate=False,encoding="utf-8-sig")
+    config={k:v for k,v in parsed.items() if k in ALLOWED_PRIVATE[role] and v}
+    return validated_config(role,config)
+def create_private(role,folder,source=None):
+    source=source or PRODUCTS[role][0]/".env"
+    config=capture_config(role,source)
+    content=json.dumps({"schema":1,"product":"dr-revelo-private-config","role":role,"config":config},sort_keys=True,ensure_ascii=False,separators=(",",":")).encode("utf-8")
+    envelope=json.dumps({"payload":base64.b64encode(content).decode(),"sha256":hashlib.sha256(content).hexdigest()},separators=(",",":")).encode()
+    target=folder/PRIVATE_FILES[role]
+    if target.exists():raise Stop("Ya existe el paquete privado de esta estación; utiliza una carpeta nueva")
+    with target.open("xb") as f:f.write(envelope);f.flush();os.fsync(f.fileno())
+    return target
+def read_private(role,folder):
+    path=folder/PRIVATE_FILES[role]
+    if not path.is_file() or path.stat().st_size>512*1024:raise Stop("Paquete privado ausente o inválido")
+    try:
+        envelope=json.loads(path.read_bytes())
+        content=base64.b64decode(envelope["payload"],validate=True)
+        if not hmac.compare_digest(hashlib.sha256(content).hexdigest(),envelope["sha256"]):raise Stop("Paquete privado dañado")
+        obj=json.loads(content)
+        if obj.get("schema")!=1 or obj.get("role")!=role or obj.get("product")!="dr-revelo-private-config":raise Stop("Paquete privado de otra estación")
+        return validated_config(role,obj["config"])
+    except Stop:raise
+    except Exception:raise Stop("Paquete privado ilegible") from None
+def private_config_for(roles,folder):
+    present=[(folder/PRIVATE_FILES[r]).is_file() for r in roles]
+    if any(present) and not all(present):raise Stop("Falta el paquete privado de una estación. No se instaló nada.")
+    if not any(present):return {r:{} for r in roles}
+    return {r:read_private(r,folder) for r in roles}
+def install_env(config):
+    cfg=dict(config)
+    if "DATABASE_URL" in cfg:cfg.update(WHATSAPP_ENABLED="0",WHATSAPP_CLOUD_MODE="1",AZUR_LIVE_EMISSION="0")
+    if "DATABASE_URL" not in cfg and cfg:cfg["HISTORIA_SYNC_ENABLED"]="1"
+    def quote(v):return '"'+v.replace("\\","\\\\").replace('"','\\"')+'"'
+    return "".join(k+"="+quote(v)+"\n" for k,v in sorted(cfg.items()))
 def channels(role):
     root,folder,product,launcher_product,label,exe=PRODUCTS[role]
     app=get(RAW+folder+"app-channel.json");launcher=get(RAW+folder+"launcher-channel.json")
@@ -100,7 +118,8 @@ def setup(role,config,log):
     root,folder,product,lp,label,exe=PRODUCTS[role]
     if root.exists():raise Stop(label+": la carpeta ya existe. Usa Reparar; no se sobrescriben datos.")
     app,launcher=channels(role)
-    if not config.get("HISTORIA_DATABASE_URL") or (role=="rec" and not config.get("DATABASE_URL")):raise Stop("Faltan conexiones privadas")
+    if config:validated_config(role,config)
+    if not config:log(label+" · modalidad pública, sin conexión privada")
     log(label+" · descargando "+app["appVersion"])
     stage=pathlib.Path(tempfile.mkdtemp(prefix="DrRevelo-stage-",dir=root.parent))
     committed=False
@@ -116,7 +135,7 @@ def setup(role,config,log):
         with tempfile.TemporaryDirectory() as tmp:
             installer=pathlib.Path(tmp)/"launcher.exe"
             download(launcher["installerUrl"],installer,launcher["installerSha256"],GITHUB)
-            (stage/".env").write_text("".join(k+"="+v+"\n" for k,v in config.items()),encoding="utf-8")
+            if config:(stage/".env").write_text(install_env(config),encoding="utf-8")
             stage.rename(root);committed=True
             run([sys.executable,"-m","venv",root/".venv"])
             python=root/".venv/Scripts/python.exe"
@@ -139,7 +158,7 @@ def repair(role,log):
 def probe(role,log):
     root,_,_,_,label,_=PRODUCTS[role];cfg=env_read(root/".env")
     log("— "+label+" —")
-    if not cfg:log("PENDIENTE · configuración privada");return
+    if not cfg:log("PENDIENTE · configuración privada (no abrir para uso clínico)");return
     python=root/".venv/Scripts/python.exe"
     def check(name,fn):
         try:log(("OK" if fn() else "PENDIENTE")+" · "+name)
@@ -211,7 +230,7 @@ def verify_backup(path,log):
         log(("OK" if result==[("ok",)] else "REVISAR")+" · base "+str(i))
     log("Verificación sin restaurar: falta manifiesto cifrado y política de reconciliación para restauración automática.")
 def main():
-    win=tk.Tk();win.title("Consultorio Dr. Armando Revelo · Recuperación 3.0");win.geometry("820x710");win.minsize(700,620);win.configure(bg="#f0f5f8")
+    win=tk.Tk();win.title("Consultorio Dr. Armando Revelo · Recuperación 3.0");win.geometry("820x800");win.minsize(700,700);win.configure(bg="#f0f5f8")
     events=queue.Queue();busy=False
     tk.Label(win,text="CENTRO DE INSTALACIÓN Y RECUPERACIÓN",font=("Segoe UI",10,"bold"),fg="#247b83",bg="#f0f5f8").pack(pady=(18,2))
     tk.Label(win,text="Consultorio Dr. Armando Revelo",font=("Segoe UI",22,"bold"),fg="#173b54",bg="#f0f5f8").pack()
@@ -224,15 +243,20 @@ def main():
             logs=ROOT/"logs";logs.mkdir(parents=True,exist_ok=True)
             with (logs/"recovery-v3-status.log").open("a",encoding="utf-8") as f:f.write(datetime.now().isoformat(timespec="seconds")+" "+msg+"\n")
         except OSError:pass
-    def approve(ticket,code):events.put(("approve",(ticket,code)))
+    def package_state():return any((PRIVATE_DIR/f).exists() for f in PRIVATE_FILES.values())
     def start(mode):
         nonlocal busy
         if busy:return
         if mode=="backup":
             p=filedialog.askdirectory(title="Seleccionar carpeta de respaldo (solo lectura)")
             if not p:return
+        elif mode=="private":
+            if not messagebox.askokcancel("Preparar paquete privado","Copia las configuraciones locales al medio que elijas. Quien obtenga estos archivos podrá recuperar las credenciales sin contraseña. Usa un medio privado fuera de carpetas sincronizadas y no los compartas. No se copian pacientes ni estudios. ¿Continuar?"):return
+            p=filedialog.askdirectory(title="Seleccionar medio privado de recuperación")
+            if not p:return
         else:p=None
-        if mode in ("rec","hist","both") and not messagebox.askokcancel("Instalar","Solo se instalará en carpetas nuevas. La activación requiere autorización administrativa. ¿Continuar?"):return
+        if mode in ("rec","hist","both") and not package_state():
+            if not messagebox.askokcancel("Instalación pública","No hay paquetes privados junto al EXE. Se instalarán los programas sin credenciales; no quedarán listos para uso clínico. ¿Continuar?"):return
         if mode=="repair" and not messagebox.askokcancel("Reparar","Cierra ambos programas antes de reparar sus launchers. No se reemplazarán bases. ¿Continuar?"):return
         busy=True
         def job():
@@ -240,11 +264,20 @@ def main():
                 if mode in ("rec","hist","both"):
                     roles=("rec","hist") if mode=="both" else (mode,)
                     if any(PRODUCTS[r][0].exists() for r in roles):raise Stop("Ya hay una carpeta de instalación. Usa Reparar.")
-                    cfg=fetch_config(mode,log,approve)
+                    cfg=private_config_for(roles,PRIVATE_DIR)
+                    if not any(cfg.values()) and package_state():raise Stop("No se encontró el paquete de la estación elegida")
+                    log("Configuración privada local detectada; sin códigos ni activación remota." if any(cfg.values()) else "Instalación pública: sin credenciales.")
                     for r in roles:setup(r,cfg[r],log);probe(r,log)
                 elif mode=="repair":
                     for r in PRODUCTS:
                         if PRODUCTS[r][0].exists():repair(r,log);probe(r,log)
+                elif mode=="private":
+                    available=[r for r in PRODUCTS if (PRODUCTS[r][0]/".env").is_file()]
+                    if not available:raise Stop("No hay configuración local para preparar")
+                    for r in available:
+                        create_private(r,pathlib.Path(p))
+                        log("Paquete privado creado · "+PRODUCTS[r][4])
+                    log("Guarda los paquetes junto al EXE en tu medio privado. No se subieron a Internet.")
                 elif mode=="backup":verify_backup(pathlib.Path(p),log)
                 else:
                     for r in PRODUCTS:probe(r,log)
@@ -253,7 +286,7 @@ def main():
             except Exception as e:log("DETENIDO · "+type(e).__name__+" (detalle privado omitido)")
             finally:events.put(("done",None))
         threading.Thread(target=job,daemon=True).start()
-    options=[("Instalar Recepción","PC de secretaría","rec"),("Instalar Historia Clínica","PC del doctor","hist"),("Instalar ambos","Instalación completa","both"),("Reparar instalación","Conserva bases y configuración","repair"),("Verificar respaldo","Solo lectura · restauración pendiente","backup"),("Diagnóstico integral","Comprueba conexiones","diag")]
+    options=[("Instalar Recepción","PC de secretaría","rec"),("Instalar Historia Clínica","PC del doctor","hist"),("Instalar ambos","Instalación completa","both"),("Reparar instalación","Conserva bases y configuración","repair"),("Verificar respaldo","Solo lectura · restauración pendiente","backup"),("Diagnóstico integral","Comprueba conexiones","diag"),("Preparar paquete privado","Desde una PC autorizada · sin códigos","private")]
     buttons=[]
     for i,(title,desc,mode) in enumerate(options):
         b=tk.Button(cards,text=title+"\n"+desc,font=("Segoe UI",11),bg="white",fg="#173b54",activebackground="#d8eeef",relief="flat",bd=0,pady=12,command=lambda m=mode:start(m));b.grid(row=i//2,column=i%2,sticky="ew",padx=5,pady=5);buttons.append(b)
@@ -264,10 +297,6 @@ def main():
         while not events.empty():
             kind,data=events.get()
             if kind=="log":output.configure(state="normal");output.insert("end",data+"\n");output.see("end");output.configure(state="disabled")
-            elif kind=="approve":
-                import webbrowser
-                ticket,code=data;webbrowser.open(ENROLL+"/approve?ticket="+ticket)
-                messagebox.showinfo("Autorizar computadora","Código de autorización: "+code+"\nConfirma este código en la página administrativa.")
             elif kind=="done":busy=False
         for b in buttons:b.configure(state="disabled" if busy else "normal")
         win.after(150,poll)

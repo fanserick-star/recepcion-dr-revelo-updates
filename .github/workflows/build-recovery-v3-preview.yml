@@ -17,6 +17,7 @@ jobs:
       - name: Offline validation
         shell: pwsh
         run: |
+          python -m pip install 'python-dotenv>=1,<2'
           python -m py_compile master-installer/v3/recovery.py
           node installer-online/test_enrollment.mjs
           node installer-online/test_role_scoped.mjs

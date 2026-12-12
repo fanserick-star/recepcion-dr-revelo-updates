@@ -1,4 +1,6 @@
+param([Parameter(Mandatory=$true)][string]$PackageDir)
 $ErrorActionPreference='Stop'
+$env:DR_REVELO_PACKAGE_DIR=$PackageDir
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 $root=Join-Path $env:ProgramData 'DrReveloRuntime'
 $python=Join-Path $root 'Python312\python.exe'
@@ -18,7 +20,7 @@ try {
   $venv=Join-Path $root 'RecoveryV3'
   if (!(Test-Path (Join-Path $venv 'Scripts\python.exe'))) { & $python -m venv $venv; if($LASTEXITCODE){throw 'Entorno de recuperación no disponible'} }
   $vp=Join-Path $venv 'Scripts\python.exe'
-  & $vp -m pip install --disable-pip-version-check 'cryptography>=45,<47'
+  & $vp -m pip install --disable-pip-version-check 'python-dotenv>=1,<2'
   if($LASTEXITCODE){throw 'Dependencias de recuperación no disponibles'}
   # Python's venv pythonw is the GUI entry; wait before Inno deletes temporary scripts.
   $p=Start-Process (Join-Path $venv 'Scripts\pythonw.exe') -ArgumentList ('"'+(Join-Path $PSScriptRoot 'recovery.py')+'"') -Wait -PassThru

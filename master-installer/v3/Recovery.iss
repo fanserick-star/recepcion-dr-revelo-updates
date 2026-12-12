@@ -1,7 +1,7 @@
 [Setup]
 AppId=DrReveloRecoveryV3Preview
 AppName=Consultorio Dr. Armando Revelo - Recuperacion
-AppVersion=3.0.0-preview
+AppVersion=3.0.1-preview
 DefaultDirName={tmp}\DrReveloRecoveryV3
 DisableDirPage=yes
 DisableProgramGroupPage=yes
@@ -15,4 +15,4 @@ ArchitecturesAllowed=x64compatible
 Source: "recovery.py"; DestDir: "{tmp}\DrReveloRecoveryV3"; Flags: deleteafterinstall
 Source: "start.ps1"; DestDir: "{tmp}\DrReveloRecoveryV3"; Flags: deleteafterinstall
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{tmp}\DrReveloRecoveryV3\start.ps1"""; Flags: waituntilterminated; StatusMsg: "Preparando centro de recuperación..."
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{tmp}\DrReveloRecoveryV3\start.ps1"" -PackageDir ""{src}"""; Flags: waituntilterminated; StatusMsg: "Preparando centro de recuperación..."
