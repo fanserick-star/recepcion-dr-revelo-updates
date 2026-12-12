@@ -1,4 +1,4 @@
-source_sha=6dc24862e692cf72db76153fa4fe39aa6f0bd4d8
+source_sha=0ff2b0ae6aa67ff176c63792ee26cee3f4610110
 workflow=reception
-failed_command=python tools/test_clinical_study_prepare_5052.py
+failed_command=node --check recepcion/app/static/clinical_delivery.js
 
