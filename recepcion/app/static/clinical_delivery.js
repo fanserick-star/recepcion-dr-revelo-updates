@@ -1129,7 +1129,7 @@
     const changed=state.pid!==pid;
     if(changed){if(studyConfirmation)studyConfirmation();if(closeClinicalPreview)closeClinicalPreview();clinicalTab='studies';expandedStudies.clear();state.images=[];state.documents=[];state.videos=[];clinicalStatus=null;}
     state.pid=pid;state.phone=String(phone||'');state.name=String(name||'');
-    const keep=clinicalLoadedRoot===root&&clinicalLoadedPid===pid&&root.childElementCount>0;
+    const keep=!changed&&clinicalLoadedRoot===root&&clinicalLoadedPid===pid&&root.childElementCount>0;
     if(!refresh&&clinicalPending?.root===root&&clinicalPending?.pid===pid)return clinicalPending.promise;
     const serial=++clinicalLoadSerial;
     if(!keep)root.replaceChildren(cell('p','Consultando documentos de Historia Clínica...','rp-clinical-help'));
