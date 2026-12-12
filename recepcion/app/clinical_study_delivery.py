@@ -5,12 +5,52 @@ import re
 import shutil
 import sqlite3
 import time
+import threading
 from fastapi import Request
 
 from clinical_study_delivery_plan import TYPES
 from clinical_study_delivery_send import worker_ready,selection_digest,deliver,previous_attempt
 MAX_FILE=2*1024**3
 MAX_FILES=125
+
+# Local, ephemeral counters only: no clinical content, cloud polling or extra writes.
+_PROGRESS_LOCK=threading.Lock()
+_PROGRESS={}
+def _progress_start(key):
+    with _PROGRESS_LOCK:
+        now=time.monotonic()
+        for k,v in list(_PROGRESS.items()):
+            if v["done"] and now-v["updated"]>600:
+                _PROGRESS.pop(k,None)
+        if key in _PROGRESS or len(_PROGRESS)>=256:
+            return False
+        _PROGRESS[key]={"stage":"preparando","total_bytes":0,"sent_bytes":0,
+                        "verified_bytes":0,"file_index":0,"file_count":0,"file_label":"",
+                        "started":0.0,"updated":now,"done":False}
+        return True
+
+def _progress_update(key,**values):
+    with _PROGRESS_LOCK:
+        item=_PROGRESS.get(key)
+        if item and not item["done"]:
+            item.update(values,updated=time.monotonic())
+
+def _progress_read(key):
+    with _PROGRESS_LOCK:
+        item=_PROGRESS.get(key)
+        if item is None:return None
+        data=dict(item)
+    now=time.monotonic()
+    elapsed=max(0,(data["updated"] if data["done"] else now)-data["started"]) if data["started"] else 0
+    rate=data["sent_bytes"]/elapsed if elapsed>0 else 0
+    data["upload_mibps"]=round(rate/1048576,2)
+    data["eta_seconds"]=round(max(0,data["total_bytes"]-data["sent_bytes"])/rate) if rate>0 and data["stage"]=="subiendo" else None
+    data.pop("started");data.pop("updated")
+    return data
+
+def _progress_key(user,pid,sid,job):
+    # Same authenticated operator, patient and study, plus unpredictable request ID.
+    return (str(getattr(user,"id",None) or getattr(user,"username","")),pid,sid,job)
 
 def install(app, delivery):
     core=delivery.core
@@ -89,6 +129,17 @@ def install(app, delivery):
         data["r2_video_budget_bytes"]=delivery._R2_VIDEO_BUDGET
         return {"ok":True,**data}
 
+    @app.get("/api/clinical-delivery/patients/{pid}/study/{sid}/progress/{job}")
+    def study_progress(pid:int,sid:str,job:str,request:Request,user=core.Depends(core.current_user)):
+        from clinical_video_library import _require_reception_loopback
+        from fastapi.responses import JSONResponse
+        _require_reception_loopback(request)
+        if not re.fullmatch(r"[a-f0-9]{32}",job):
+            raise core.HTTPException(400,"Identificador de progreso inválido")
+        data=_progress_read(_progress_key(user,pid,sid,job))
+        if data is None:data={"stage":"preparando","total_bytes":0,"sent_bytes":0,"verified_bytes":0,"done":False}
+        return JSONResponse({"ok":True,**data},headers={"Cache-Control":"no-store"})
+
     @app.post("/api/clinical-delivery/patients/{pid}/study/{sid}/send")
     def send_study(pid:int,sid:str,request:Request,payload:dict,db=core.Depends(core.get_db),user=core.Depends(core.current_user)):
         from clinical_video_library import _require_reception_loopback
@@ -98,4 +149,19 @@ def install(app, delivery):
         patient=delivery._patient(db,pid)
         approval=delivery.DeliverDocument(document_id=sid,kind="study",confirmed_phone=str(payload.get("confirmed_phone") or ""),
             identity_confirmed=payload.get("identity_confirmed") is True,consent_confirmed=payload.get("consent_confirmed") is True)
-        return deliver(delivery,pid,sid,patient,user,approval,inventory,str(payload.get("selection_digest") or ""))
+        job=str(payload.get("progress_id") or "")
+        if not job:
+            return deliver(delivery,pid,sid,patient,user,approval,inventory,str(payload.get("selection_digest") or ""))
+        if not re.fullmatch(r"[a-f0-9]{32}",job):
+            raise core.HTTPException(400,"Identificador de progreso inválido")
+        key=_progress_key(user,pid,sid,job)
+        if not _progress_start(key):
+            raise core.HTTPException(409,"Esta solicitud de entrega ya existe")
+        def update(**values):_progress_update(key,**values)
+        try:
+            result=deliver(delivery,pid,sid,patient,user,approval,inventory,str(payload.get("selection_digest") or ""),progress=update)
+            update(stage="aceptado" if result.get("accepted") else "incierto",done=True)
+            return result
+        except Exception:
+            update(stage="error",done=True)
+            raise

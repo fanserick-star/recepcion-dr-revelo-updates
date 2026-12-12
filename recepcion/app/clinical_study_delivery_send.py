@@ -144,7 +144,9 @@ def add_zips(d,files,temp):
         result.append({"kind":kind,"size":size,"path":target,"name":kind+".zip"})
     return result
 
-def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest):
+def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest,progress=None):
+    progress=progress or (lambda **values:None)
+    progress(stage='preparando')
     if not worker_ready(d):
         raise d.core.HTTPException(503,"Entrega conjunta desactivada")
     phone=d._guard(patient,approval)
@@ -161,12 +163,16 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest):
     try:
         with tempfile.TemporaryDirectory(prefix="revelo_study_") as directory:
             temp=Path(directory)
-            files=add_zips(d,source_files(d,pid,snapshot,temp),temp)
+            progress(stage='originales')
+            originals=source_files(d,pid,snapshot,temp)
+            progress(stage='zip')
+            files=add_zips(d,originals,temp)
             date=datetime.fromisoformat(snapshot["performed_at"].replace("Z","+00:00")).astimezone(d.TZ).date().isoformat()
             title=snapshot["title"] if snapshot["title"] in ("Cistoscopia","Ecografía") else "Estudio clínico"
             plan=prepare_manifest(title,date,files,int(time.time()))
             manifest=plan["manifest"];slug=manifest["slug"];expiry=datetime.fromtimestamp(manifest["expires_epoch"],timezone.utc).isoformat()
             # Exact template check with no media upload until it is verified.
+            progress(stage='plantilla')
             try:check=worker_request(d,phone,slug,"check")
             except Exception:check={}
             if not (check.get("approved") is True and check.get("header_ready") is True):
@@ -174,6 +180,7 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest):
                 raise d.core.HTTPException(503,errors.get(check.get("error"),"No se pudo comprobar la preparación de WhatsApp"))
             target=temp/"manifest.json";target.write_text(json.dumps(manifest,separators=(",",":")),encoding="utf-8")
             sizes=sum(f["size"] for f in files)+target.stat().st_size
+            progress(stage='cupo',total_bytes=sizes,file_count=len(files)+1)
             try:used=d._r2_bucket_bytes()
             except Exception:raise d.core.HTTPException(503,"No se pudo verificar el espacio R2") from None
             if used+sizes>d._R2_TOTAL_BUDGET or used+sum(f["size"] for f in files if f["kind"]=="video")>d._R2_VIDEO_BUDGET:
@@ -181,18 +188,34 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest):
             # Individual guarded upload rechecks actual bucket use under the existing lock.
             paired=list(zip(files,manifest["files"]))
             paired.sort(key=lambda x:x[0]["kind"]!="video")
-            for f,record in paired:
+            sent=0
+            progress(stage="subiendo",started=time.monotonic(),sent_bytes=0,verified_bytes=0)
+            labels={"video":"Video original","jpg":"Fotografía","png":"Fotografía","bmp":"Fotografía",
+                    "receta":"Receta médica","informe":"Informe médico","certificado":"Certificado",
+                    "reposo":"Certificado de reposo","zip":"ZIP del estudio","fotos":"ZIP de fotografías"}
+            for index,(f,record) in enumerate(paired,1):
+                progress(stage="subiendo",file_index=index,file_label=labels.get(f["kind"],"Archivo"),
+                         sent_bytes=sent,verified_bytes=sent)
                 uploaded.append(record["key"])
-                d._upload_r2(f["path"],record["key"],record["mime"])
+                def transfer(written,total,base=sent):
+                    progress(stage="confirmando" if written>=total else "subiendo",sent_bytes=base+min(written,total))
+                d._upload_r2(f["path"],record["key"],record["mime"],progress_callback=transfer)
+                progress(stage="confirmando",sent_bytes=sent+f["size"])
                 d._verify_benchmark_r2(record["key"],f["size"])
+                sent+=f["size"]
+                progress(verified_bytes=sent,sent_bytes=sent)
+            progress(stage='validando')
             if selection_digest(inventory(pid,sid))!=expected_digest:
                 raise d.core.HTTPException(409,"El estudio cambió durante la preparación")
             with d.core.LocalSessionLocal() as local:
                 current=d._patient(local,pid)
                 if d._phone(current)!=phone:raise d.core.HTTPException(409,"El teléfono cambió")
             uploaded.append(plan["manifest_key"])
-            d._upload_r2(target,plan["manifest_key"],"application/json")
+            progress(stage="subiendo",file_index=len(files)+1,file_label="Índice del portal")
+            d._upload_r2(target,plan["manifest_key"],"application/json",progress_callback=lambda written,total:progress(stage="confirmando" if written>=total else "subiendo",sent_bytes=sent+min(written,total)))
+            progress(stage="confirmando",sent_bytes=sizes)
             d._verify_benchmark_r2(plan["manifest_key"],target.stat().st_size)
+            progress(stage="whatsapp",sent_bytes=sizes,verified_bytes=sizes)
             reserve(d,pid,sid,slug,expiry,plan["access_code"])
             dispatch_started=True
             name=" ".join(str(patient.nombre or "").split())[:180]
@@ -215,6 +238,7 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest):
             return {"ok":True,"accepted":True,"expires_at":expiry,"access_code":plan["access_code"]}
     finally:
         if not dispatch_started:
+            if uploaded:progress(stage="limpiando")
             for key in reversed(uploaded):
                 try:d._delete_benchmark_r2(key)
                 except Exception:pass # private lifecycle remains the fallback

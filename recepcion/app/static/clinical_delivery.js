@@ -512,14 +512,47 @@
       const send=addButton(footer,'Enviar por WhatsApp',async()=>{
         if(!data.ready||state.pid!==pid||state.sending||!checks.every(c=>c.checked))return;
         state.sending=true;send.disabled=true;close.disabled=true;
-        status.textContent='Verificando plantilla, preparando ZIP y subiendo archivos. No cierres Recepción.';
+        status.textContent='Preparando estudio… No cierres Recepción.';
+        const job=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+        const prefix='/api/clinical-delivery/patients/'+pid+'/study/'+safeId(study.id);
+        const panel=cell('div','','rp-study-upload-progress');
+        const headline=cell('div','','rp-study-upload-head'),phase=cell('strong','Preparando…'),percent=cell('strong','—');
+        headline.append(phase,percent);
+        const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Progreso de subida de archivos a Cloudflare');
+        const metrics=cell('div','Calculando tamaño total…','rp-study-upload-metrics');
+        const detail=cell('small','No cierres Recepción durante el envío.');
+        panel.append(headline,bar,metrics,detail);status.after(panel);
+        let polling=true,reading=false;
+        const labels={preparando:'Preparando estudio',originales:'Verificando originales y PDF firmado',zip:'Creando ZIP',plantilla:'Verificando plantilla',cupo:'Comprobando espacio disponible',subiendo:'Subiendo a Cloudflare',confirmando:'Confirmando archivo en Cloudflare',validando:'Verificando estudio',whatsapp:'Enviando mensaje por WhatsApp',limpiando:'Limpiando copias temporales',aceptado:'WhatsApp aceptó el mensaje',incierto:'Envío no confirmado',error:'No se completó la entrega'};
+        const poll=async()=>{
+          if(!polling||reading)return;reading=true;
+          try{
+            const x=await api(prefix+'/progress/'+job);
+            if(!polling||!dialog.open)return;
+            phase.textContent=labels[x.stage]||'Preparando estudio';
+            const total=Number(x.total_bytes)||0,sent=Number(x.sent_bytes)||0,verified=Number(x.verified_bytes)||0;
+            if(total>0){
+              const pct=Math.min(100,Math.floor(sent*100/total));
+              bar.value=pct;percent.textContent=pct+'%';
+              metrics.textContent=clinicalSize(sent)+' / '+clinicalSize(total)+' · '+clinicalSize(verified)+' confirmados';
+              if(x.stage==='subiendo'&&x.upload_mibps>0){
+                metrics.textContent+=' · '+Number(x.upload_mibps).toFixed(2)+' MiB/s';
+                if(Number.isFinite(x.eta_seconds))metrics.textContent+=' · aprox. '+Math.ceil(x.eta_seconds)+' s restantes';
+              }
+            }else{bar.removeAttribute('value');percent.textContent='—';metrics.textContent='Calculando tamaño total…';}
+            detail.textContent=x.file_label&&x.file_count?'Archivo '+x.file_index+' de '+x.file_count+': '+x.file_label+' · No cierres Recepción.':'No cierres Recepción.';
+            status.textContent=phase.textContent+'…';
+          }catch(_e){if(polling)detail.textContent='Consultando progreso local… No cierres Recepción.';}
+          finally{reading=false;}
+        };
+        const timer=window.setInterval(poll,700);
         const prevent=e=>e.preventDefault();dialog.addEventListener('cancel',prevent);
         try{
-          const result=await api('/api/clinical-delivery/patients/'+pid+'/study/'+safeId(study.id)+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_phone:data.phone,identity_confirmed:true,consent_confirmed:true,selection_digest:data.selection_digest})});
+          const result=await api('/api/clinical-delivery/patients/'+pid+'/study/'+safeId(study.id)+'/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_phone:data.phone,identity_confirmed:true,consent_confirmed:true,selection_digest:data.selection_digest,progress_id:job})});
           if(state.pid!==pid||!dialog.open)return;
           send.remove();showCode(result);
-        }catch(e){status.textContent=String(e.message||'No se confirmó la entrega. Verifica WhatsApp antes de repetir.');}
-        finally{state.sending=false;close.disabled=false;dialog.removeEventListener('cancel',prevent);}
+        }catch(e){status.textContent=String(e.message||'No se confirmó la entrega. Verifica WhatsApp antes de repetir.');phase.textContent='Entrega no completada';detail.textContent='Revisa el aviso antes de repetir el envío.';}
+        finally{polling=false;window.clearInterval(timer);state.sending=false;close.disabled=false;dialog.removeEventListener('cancel',prevent);}
       },true);send.className='rp-study-confirm-accept';
       for(const check of checks)check.onchange=()=>{send.disabled=!data.ready||!checks.every(c=>c.checked);};
     }catch(e){if(dialog.open)body.replaceChildren(cell('p',String(e.message||'No se pudo preparar el estudio'),'rp-clinical-error'));}
