@@ -49,6 +49,15 @@ for(const origin of [null,"null"]){
  assert.match(safari.headers.get("Set-Cookie"),/Secure; HttpOnly; SameSite=Lax/);
 }
 assert.equal((await run("",{method:"POST",headers:{Origin:"null","Sec-Fetch-Site":"cross-site","Content-Type":"application/x-www-form-urlencoded"},body:"direct=1"})).status,404);
+const previousFiles=manifest.files;
+manifest.files=["certificado","receta","zip"].map((kind,i)=>{
+ const fid=String(i+1).repeat(43);
+ return {kind,id:fid,size:100,mime:kind==="zip"?"application/zip":"application/pdf",key:"clinical-temp/studies/"+slug+"/"+fid};
+});
+const docsHtml=await (await run("",{headers:directHeaders})).text();
+assert.match(docsHtml,/Documentos médicos/);assert.match(docsHtml,/1 certificado</);assert.match(docsHtml,/1 receta</);
+assert.match(docsHtml,/Descargar documentos \(ZIP\)/);assert.doesNotMatch(docsHtml,/0 video|0 imágenes|0 informes|Video del procedimiento|Galería fotográfica/);
+manifest.files=previousFiles;
 manifest.revoked=true;assert.equal((await run("/archivo/"+id,{headers:directHeaders})).status,404);
 manifest.revoked=false;manifest.expires_epoch=1;assert.equal((await run("",{headers:directHeaders})).status,404);
 manifest.expires_epoch=Math.floor(Date.now()/1000)+3600;manifest.access_mode="invalid";assert.equal((await run("",{headers:directHeaders})).status,404);

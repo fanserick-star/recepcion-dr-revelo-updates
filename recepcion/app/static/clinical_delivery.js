@@ -556,12 +556,18 @@
       const target=cell('div','','rp-study-confirm-destination');target.append(cell('small','ESTUDIO'),cell('strong',data.title+' · '+clinicalDate(data.performed_at)));
       const list=cell('div','','rp-study-delivery-files');
       const files=data.files||[];
+      const pdfOnly=files.length>0&&files.every(f=>['informe','receta','certificado','reposo'].includes(f.kind));
+      if(pdfOnly){
+        title.querySelector('h2').textContent='Enviar documentos médicos';
+        target.querySelector('small').textContent='DOCUMENTOS';
+        target.querySelector('strong').textContent=clinicalDate(data.performed_at);
+      }
       for(const f of files){const row=cell('div','','rp-study-delivery-file');row.append(cell('strong',f.label),cell('small',f.size==null?'PDF: firma y tamaño pendientes de verificar':clinicalSize(f.size)));list.append(row);}
       const estimate=cell('p','Mínimo estimado con ZIP: '+clinicalSize(data.minimum_with_zips||0)+' · faltan tamaños de PDFs y sobrecarga de ZIP. Se verificará el cupo real antes de cualquier subida.','rp-study-confirm-note');
       const status=cell('div',data.ready?'Entrega manual disponible. Se verificará la plantilla y el encabezado antes de subir los archivos.':data.previous_delivery?'Este estudio ya tiene un intento de entrega vigente.':'Comprueba la conexión a WhatsApp, R2 y los archivos del estudio.','rp-study-delivery-pending');
-      body.replaceChildren(patient,target,cell('strong',files.length+' archivos del estudio'),list,estimate,status);
+      body.replaceChildren(patient,target,cell('strong',pdfOnly?files.length+' PDF en un enlace privado':files.length+' archivos del estudio'),list,estimate,status);
       for(const problem of (data.problems||[]))body.append(cell('p',problem,'rp-clinical-warning'));
-      const demo=cell('a','Ver portal de demostración (sin datos reales)','rp-clinical-preview');demo.href='https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/demo';demo.target='_blank';demo.rel='noopener noreferrer';body.append(demo);
+      const demo=cell('a','Ver portal de demostración (sin datos reales)','rp-clinical-preview');demo.href='https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/demo';demo.target='_blank';demo.rel='noopener noreferrer';if(!pdfOnly)body.append(demo);
       const showCode=result=>{
         const accepted=result.accepted===true||result.status==='accepted';
         const legacy=Boolean(result.access_code);
@@ -637,20 +643,31 @@
       dialog.setAttribute('aria-describedby','rpStudyConfirmDesc');
       const head=cell('div','','rp-study-confirm-head');
       const symbol=cell('span','＋','rp-study-confirm-symbol');symbol.setAttribute('aria-hidden','true');
-      const title=cell('div');const heading=cell('h2',snapshot.study_id?'Agregar archivos al estudio':'Crear estudio clínico');heading.id='rpStudyConfirmTitle';
+      const documentsOnly=!snapshot.study_id&&!snapshot.video_ids.length&&!snapshot.image_ids.length;
+      const title=cell('div');const heading=cell('h2',documentsOnly?'Agrupar documentos médicos':snapshot.study_id?'Agregar archivos al estudio':'Crear estudio clínico');heading.id='rpStudyConfirmTitle';
       title.append(cell('small','ARCHIVO CLÍNICO'),heading);head.append(symbol,title);
       const desc=cell('p','Revisa la ficha y los archivos seleccionados antes de guardar.');desc.id='rpStudyConfirmDesc';
       const patient=cell('div','','rp-study-confirm-patient');patient.append(cell('small','PACIENTE'),cell('strong',snapshot.name||'Paciente'));
-      const study=cell('div','','rp-study-confirm-destination');study.append(cell('small','ESTUDIO'),cell('strong',snapshot.studyLabel));
+      const study=cell('div','','rp-study-confirm-destination');study.append(cell('small',documentsOnly?'GRUPO':'ESTUDIO'),cell('strong',snapshot.studyLabel));
       if(!snapshot.study_id)study.append(cell('small',clinicalDate(snapshot.performed_at)));
       const stats=cell('div','','rp-study-confirm-stats');
       for(const [label,count] of [['Videos',snapshot.video_ids.length],['Imágenes',snapshot.image_ids.length],['Documentos',snapshot.documents.length]]){
+        if(!count)continue;
         const box=cell('div');box.append(cell('strong',String(count)),cell('small',label));stats.append(box);
+      }
+      stats.style.gridTemplateColumns='repeat('+stats.childElementCount+',1fr)';
+      if(documentsOnly){
+        const detail=cell('div','','rp-pdf-review');
+        for(const d of snapshot.documents){
+          const doc=state.documents.find(x=>x.kind===d.kind&&String(x.id)===d.id);
+          detail.append(cell('div',(doc?.label||d.kind)+' · '+(doc?.date||'PDF')));
+        }
+        study.append(detail);
       }
       const note=cell('p','Solo se agrupan archivos de esta ficha. No se envía WhatsApp ni se sube contenido a la nube.','rp-study-confirm-note');
       const actions=cell('div','','rp-study-confirm-actions');
       const cancel=addButton(actions,'Cancelar',()=>finish(false));
-      const accept=addButton(actions,snapshot.study_id?'Agregar archivos':'Crear estudio',()=>finish(true));
+      const accept=addButton(actions,documentsOnly?'Guardar grupo':snapshot.study_id?'Agregar archivos':'Crear estudio',()=>finish(true));
       cancel.className='rp-study-confirm-cancel';accept.className='rp-study-confirm-accept';
       let settled=false;
       function finish(ok){
@@ -883,12 +900,12 @@
     const panels={usb:cell('section','','rp-gallery-panel'),studies:cell('section','','rp-gallery-panel'),deliveries:cell('section','','rp-gallery-panel')};
     const tabButtons={};
     function showTab(key){clinicalTab=key;for(const [id,panel] of Object.entries(panels)){panel.hidden=id!==key;tabButtons[id].classList.toggle('is-active',id===key);tabButtons[id].setAttribute('aria-pressed',String(id===key));}}
-    for(const [key,label] of [['usb','USB detectado'],['studies','Estudios del paciente'],['deliveries','Entregas']])tabButtons[key]=addButton(tabs,label,()=>showTab(key));
+    for(const [key,label] of [['usb','USB detectado'],['studies','Estudios y documentos'],['deliveries','Entregas']])tabButtons[key]=addButton(tabs,label,()=>showTab(key));
     host.append(...Object.values(panels));
     const receiptRefresh=cell('div','','rp-clinical-actions');
     addButton(receiptRefresh,'Actualizar estados de WhatsApp',()=>load(state.pid,state.phone,state.name,true),state.sending||state.saving_video||state.benchmarking);
     panels.deliveries.append(receiptRefresh);
-    const docSection=clinicalSection('Documentos médicos',docs.length,'Recetas, informes y certificados guardados por el doctor');
+    const docSection=clinicalSection('Documentos sin agrupar',docs.filter(d=>!d.study).length,'Recetas, informes y certificados guardados por el doctor');
     if(!docs.length)docSection.append(cell('p','Todavía no hay documentos médicos en esta ficha.','rp-clinical-empty'));
     const docGrid=cell('div','','rp-gallery-grid rp-gallery-docs');docSection.append(docGrid);
     const docChecks=[],docCards=[];
@@ -910,7 +927,7 @@
       send.classList.add('rp-clinical-send-document');
       row.append(actions);docCards.push({doc,row});
     }
-    const studySection=clinicalSection('Estudios clínicos',new Set([...archived,...images,...docs].filter(x=>x.study).map(x=>x.study.id)).size,'Agrupados por fecha y estudio confirmado');
+    const studySection=clinicalSection('Estudios clínicos',new Set([...archived,...images,...docs].filter(x=>x.study).map(x=>x.study.id)).size,'Estudios y grupos de documentos guardados por fecha');
     const groups=new Map();
     async function addToStudy(study){
       const pid=Number(state.pid),phone=state.phone,name=state.name;
@@ -951,23 +968,25 @@
       if(groups.has(study.id))return groups.get(study.id);
       const block=cell('article','','rp-gallery-study rp-study-gallery-tile');
       const photos=images.filter(x=>x.study?.id===study.id),videos=archived.filter(x=>x.study?.id===study.id),documents=docs.filter(x=>x.study?.id===study.id);
-      const members=[videos.length,photos.length,documents.length];
+      const pdfOnly=!videos.length&&!photos.length&&documents.length>0;
+      if(pdfOnly){study={...study,title:'Documentos médicos'};block.classList.add('rp-pdf-group');}
+      const members=[[videos.length,'video','videos'],[photos.length,'imagen','imágenes'],[documents.length,'PDF','PDF']].filter(([n])=>n).map(([n,s,p])=>n+' '+(n===1?s:p)).join(' · ');
       const cover=cell('button','','rp-study-gallery-cover');cover.type='button';cover.setAttribute('aria-label','Abrir '+study.title+' · '+clinicalDate(study.performed_at));
       if(photos.length){
         const img=document.createElement('img');img.alt='Vista del estudio';img.loading='lazy';img.decoding='async';img.src='/api/clinical-videos/patients/'+Number(state.pid)+'/image/'+safeId(photos[0].id);img.onerror=()=>img.remove();cover.append(img);
       }
-      cover.append(cell('span',videos.length?'▶  Estudio con video':'▤  Estudio clínico','rp-study-gallery-cover-label'));
+      cover.append(cell('span',pdfOnly?'PDF   ·   '+documents.length+(documents.length===1?' documento':' documentos'):videos.length?'▶  Estudio con video':'▤  Estudio clínico','rp-study-gallery-cover-label'));
       const header=cell('div','','rp-gallery-study-head');
-      const title=cell('div','','rp-study-gallery-title');title.append(cell('strong',study.title),cell('small',clinicalDate(study.performed_at)),cell('small',members[0]+' videos · '+members[1]+' imágenes · '+members[2]+' documentos'));
+      const title=cell('div','','rp-study-gallery-title');title.append(cell('strong',study.title),cell('small',clinicalDate(study.performed_at)),cell('small',pdfOnly?[...new Set(documents.map(d=>({receta:'Receta',certificado:'Certificado',reposo:'Reposo',informe:'Informe'})[d.kind]||'PDF'))].join(' · '):members));
       const actions=cell('div','','rp-clinical-actions');
       header.append(title,actions);
       const grid=cell('div','','rp-gallery-grid rp-study-grid');
       const open=addButton(actions,'Ver archivos',()=>toggle(!expandedStudies.has(study.id)));
       function toggle(value){if(value)expandedStudies.add(study.id);else expandedStudies.delete(study.id);grid.hidden=!value;block.classList.toggle('is-expanded',value);open.textContent=value?'Ocultar archivos':'Ver archivos';open.setAttribute('aria-expanded',String(value));cover.setAttribute('aria-expanded',String(value));}
       cover.onclick=()=>toggle(!expandedStudies.has(study.id));
-      const deliveryButton=addButton(actions,'Enviar estudio al paciente / reenviar',()=>prepareStudyDelivery(study,Number(state.pid)));deliveryButton.classList.add('rp-study-delivery-button');
+      const deliveryButton=addButton(actions,pdfOnly?'Enviar documentos / reenviar':'Enviar estudio al paciente / reenviar',()=>prepareStudyDelivery(study,Number(state.pid)));deliveryButton.classList.add('rp-study-delivery-button');
       addButton(actions,'Agregar archivos',()=>addToStudy(study));
-      const trash=addButton(actions,'Eliminar estudio',async()=>{const pid=Number(state.pid),phone=state.phone,name=state.name;if(await manageStudy(study,pid,'delete')&&state.pid===pid){expandedStudies.delete(study.id);await load(pid,phone,name,true);}});trash.classList.add('rp-study-gallery-delete');
+      const trash=addButton(actions,pdfOnly?'Eliminar grupo':'Eliminar estudio',async()=>{const pid=Number(state.pid),phone=state.phone,name=state.name;if(await manageStudy(study,pid,'delete')&&state.pid===pid){expandedStudies.delete(study.id);await load(pid,phone,name,true);}});trash.classList.add('rp-study-gallery-delete');
       block.append(cover,header,grid);studyGallery.append(block);groups.set(study.id,grid);toggle(expandedStudies.has(study.id));return grid;
     };
     for(const s of [...new Map([...archived,...images,...docs].filter(x=>x.study).map(x=>[x.study.id,x.study])).values()].sort((a,b)=>String(b.performed_at).localeCompare(String(a.performed_at))))groupGrid(s);
@@ -1016,7 +1035,8 @@
       row.append(info,actions);(image.study?groupGrid(image.study):imageGrid).append(row);
     }
     for(const {doc,row} of docCards)(doc.study?groupGrid(doc.study):docGrid).append(row);
-    if(!groups.size)studySection.append(cell('p','Todavía no hay estudios agrupados. Selecciona archivos guardados para crear uno.','rp-clinical-help'));
+    if(!groups.size&&(docs.length||archived.length||images.length))studySection.classList.add('rp-group-hidden');
+    if(!groups.size&&!docs.length&&!archived.length&&!images.length)studySection.append(cell('p','Todavía no hay estudios agrupados. Selecciona archivos guardados para crear uno.','rp-clinical-help'));
     panels.studies.append(videoSection,imageSection,docSection);
     const trashed=Array.isArray(data.trashed_media)?data.trashed_media:[];
     if(trashed.length){
@@ -1038,7 +1058,36 @@
       const found=new Map();
       for(const item of [...archived,...images,...docs])if(item.study)found.set(item.study.id,item.study);
       for(const [sid,s] of found){const o=cell('option',s.title+' · '+String(s.performed_at).slice(0,16));o.value=sid;existing.append(o);}
-      studyControls.append(existing,kind,date);
+      let pdfMode=false;
+      const builder=cell('div','','rp-delivery-builder'),modes=cell('div','','rp-delivery-modes');
+      const summary=cell('span');summary.setAttribute('aria-live','polite');
+      const mediaMode=addButton(modes,'Estudio clínico',()=>choose(false));
+      const docsMode=addButton(modes,'Documentos clínicos',()=>choose(true));
+      mediaMode.append(cell('small','Fotos o videos con PDF opcionales'));
+      docsMode.append(cell('small','Solo recetas, certificados e informes'));
+      existing.setAttribute('aria-label','Destino de archivos');kind.setAttribute('aria-label','Tipo de estudio');
+      studyControls.append(existing,kind,date,summary);
+      builder.append(modes,studyControls);
+      const mediaChecks=[...studyChecks,...imageChecks];
+      function choose(pdf){
+        pdfMode=pdf;
+        if(pdf){existing.value='';for(const {check} of mediaChecks)check.checked=false;}
+        mediaMode.setAttribute('aria-pressed',String(!pdf));docsMode.setAttribute('aria-pressed',String(pdf));
+        for(const section of [videoSection,imageSection])section.classList.toggle('rp-group-hidden',pdf);
+        docSection.classList.toggle('rp-group-hidden',false);
+        if(pdf&&!docChecks.length)summary.textContent='No hay PDF disponibles para agrupar';
+        refreshSelection();
+      }
+      function refreshSelection(){
+        const media=mediaChecks.filter(x=>x.check.checked).length,pdfs=docChecks.filter(x=>x.check.checked).length;
+        const count=media+pdfs;
+        for(const {check} of [...mediaChecks,...docChecks])check.closest('.rp-gallery-card')?.classList.toggle('rp-picked',check.checked);
+        existing.hidden=pdfMode;kind.hidden=pdfMode||!!existing.value;date.hidden=!!existing.value;
+        summary.textContent=pdfMode&&!docChecks.length?'No hay PDF sin agrupar':count?count+(count===1?' seleccionado':' seleccionados'):'Selecciona archivos';
+        group.disabled=!count||pdfs>40||media>120;
+        group.textContent=existing.value?'Agregar al estudio':pdfMode||(!media&&pdfs)?'Agrupar documentos':'Crear estudio';
+        if(pdfs>40)summary.textContent='Máximo 40 PDF por grupo';
+      }
       const group=addButton(studyControls,'Guardar archivos seleccionados en estudio',async()=>{
         if(state.pid!==studyPid||state.sending||state.saving_video||state.benchmarking)return;
         const pid=studyPid,name=state.name,phone=state.phone;
@@ -1046,8 +1095,8 @@
         const imageIds=imageChecks.filter(x=>x.check.checked).map(x=>x.id);
         const documents=docChecks.filter(x=>x.check.checked).map(x=>({kind:x.kind,id:x.id}));
         if((!ids.length&&!imageIds.length&&!documents.length)||!date.value){notice('Selecciona archivos y fecha del estudio.','error');return;}
-        if(!existing.value&&!ids.length&&!imageIds.length){notice('Para añadir solo documentos, selecciona un estudio existente.','error');return;}
-        const snapshot={pid,name,type:kind.value,performed_at:new Date(date.value).toISOString(),video_ids:ids,image_ids:imageIds,documents,study_id:existing.value||null,studyLabel:existing.value?existing.selectedOptions[0].textContent:kind.selectedOptions[0].textContent};
+        const documentsOnly=!existing.value&&!ids.length&&!imageIds.length;
+        const snapshot={pid,name,type:documentsOnly?'otro':kind.value,performed_at:new Date(date.value).toISOString(),video_ids:ids,image_ids:imageIds,documents,study_id:existing.value||null,studyLabel:documentsOnly?'Documentos médicos':existing.value?existing.selectedOptions[0].textContent:kind.selectedOptions[0].textContent};
         if(!await confirmStudyArchive(snapshot))return;
         if(state.pid!==pid||state.sending||state.saving_video||state.benchmarking||!group.isConnected||group.disabled)return;
         group.disabled=true;
@@ -1055,11 +1104,23 @@
         try{
           const {pid:_,name:__,studyLabel:___,...payload}=snapshot;
           await api('/api/clinical-videos/patients/'+pid+'/studies',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-          if(state.pid===pid){await load(pid,phone,name,true);notice('Estudio creado. Disponible en el historial de Historia.','success');}
+          if(state.pid===pid){await load(pid,phone,name,true);notice(documentsOnly?'Documentos agrupados. Ya puedes enviarlos juntos.':snapshot.study_id?'Archivos agregados.':'Estudio creado.','success');}
         }catch(e){notice(String(e.message||'No se pudo crear el estudio'),'error');}
         finally{state.saving_video=false;group.disabled=false;}
       });
-      studyControls.classList.add('rp-gallery-toolbar');studySection.after(studyControls);
+      studyControls.classList.add('rp-gallery-toolbar');
+      for(const {check} of [...mediaChecks,...docChecks])check.addEventListener('change',refreshSelection);
+      existing.addEventListener('change',refreshSelection);
+      panels.studies.prepend(builder);
+      group.classList.add('rp-group-save');
+      const saved=addButton(studyControls,'Ver guardados',()=>{builder.after(studySection);studySection.scrollIntoView({block:'nearest'});});
+      saved.hidden=!groups.size;
+      if(groups.size){
+        const prepare=()=>{builder.after(videoSection,imageSection,docSection);};
+        for(const button of [mediaMode,docsMode])button.addEventListener('click',prepare);
+
+      }
+      choose(!mediaChecks.length&&!!docChecks.length);
     }
     const upload=document.createElement('details');upload.className='rp-clinical-tools';
     upload.append(cell('summary','＋ Agregar videos e imágenes desde USB'));

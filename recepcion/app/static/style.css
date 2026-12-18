@@ -1683,3 +1683,22 @@ button{border:1px solid transparent}.primary{background:linear-gradient(135deg,#
 .rp-archive-action-dialog .rp-archive-action-message{white-space:pre-line;margin-top:13px}
 .rp-archive-action-dialog .rp-archive-danger{background:#b6372d;border-color:#b6372d}
 .rp-clinical-refresh-warning{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;margin-bottom:8px;border-radius:7px;background:#eef5fa;color:#456174;font-size:12px}
+
+/* Selector de estudios y documentos */
+.rp-delivery-builder{margin:12px 0;background:#f3f8fc;border:1px solid #cee1eb;border-radius:15px;padding:12px}
+.rp-delivery-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rp-clinical-gallery .rp-delivery-modes button{display:block;white-space:normal;text-align:left;padding:13px 16px;border-radius:11px;background:white;border:1px solid #c9dbe7;color:#284860;font-size:16px;font-weight:750;cursor:pointer}
+.rp-delivery-modes button small{display:block;font-size:12px;margin-top:4px;opacity:.9;font-weight:500;color:inherit}
+.rp-clinical-gallery .rp-delivery-modes button[aria-pressed=true]{background:linear-gradient(110deg,#063f58,#006d76);color:white;border-color:#075468;box-shadow:0 3px 8px #00536c22}
+.rp-delivery-modes button[aria-pressed=true]::before{content:"✓  "}
+.rp-clinical-gallery .rp-delivery-builder .rp-gallery-toolbar{margin:10px 0 0;padding:0;border:0;background:none;justify-content:flex-start}
+.rp-delivery-builder .rp-gallery-toolbar span{font-weight:650;color:#22586c;font-size:13px}
+.rp-delivery-builder select,.rp-delivery-builder input{max-width:100%;padding:8px;border:1px solid #bfd5df;border-radius:8px;background:white;color:#17455e}
+.rp-clinical-gallery .rp-group-hidden,.rp-delivery-builder [hidden]{display:none!important}
+.rp-clinical-gallery .rp-picked{outline:2px solid #098a80;outline-offset:-2px;background:#edfcf8!important}
+.rp-clinical-gallery .rp-gallery-card input[type=checkbox]{accent-color:#007d76;flex:none;width:20px;height:20px;cursor:pointer}
+.rp-clinical-gallery .rp-pdf-group .rp-study-gallery-cover{background:linear-gradient(130deg,#104061,#09827c);min-height:75px;height:82px}
+.rp-pdf-review{max-height:160px;overflow:auto;font-size:13px;margin-top:8px;line-height:1.75}
+@media(max-width:580px){.rp-delivery-modes{grid-template-columns:1fr}}
+.rp-clinical-gallery .rp-delivery-builder .rp-group-save:not(:disabled){background:#00736b!important;color:#fff!important;border:1px solid #00695e;cursor:pointer}
+.rp-clinical-gallery .rp-delivery-builder .rp-group-save:disabled{opacity:.58}

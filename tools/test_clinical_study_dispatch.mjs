@@ -31,4 +31,12 @@ const preflight=new Request(base+"preflight");assert.equal((await serveStudyPref
 const check=await serveStudyPreflight(preflight,env,{...deps,authorized:async()=>true});assert.equal(check.status,200);assert.equal((await check.json()).header_url,headerUrl);assert.equal(sends,2);
 const banner=await serveStudyHeader(new Request(headerUrl),bytes);assert.equal(banner.status,200);assert.equal(banner.headers.get("Content-Type"),"image/png");assert.equal(createHash("sha256").update(Buffer.from(await banner.arrayBuffer())).digest("hex"),hash);
 assert.equal((await serveStudyHeader(new Request(headerUrl,{method:"POST"}),bytes)).status,405);
+manifest.files=[{kind:"receta"},{kind:"certificado"},{kind:"zip"}];metaReject=false;
+let captured;
+const synthetic={...deps,fetcher:async(u,o)=>{captured=JSON.parse(o.body);return Response.json({messages:[{id:"demo"}]});}};
+await serveStudyDispatch(req("dispatch"),env,synthetic);
+assert.match(captured.template.components[1].parameters[1].text,/Solo documentos PDF/);
+manifest.files.push({kind:"video"});
+await serveStudyDispatch(req("dispatch"),env,synthetic);
+assert.doesNotMatch(captured.template.components[1].parameters[1].text,/Solo documentos PDF/);
 console.log("STUDY_EXACT_APPROVED_PNG_PUBLIC_HEADER_LINK_SYNTHETIC_DISPATCH_OK");

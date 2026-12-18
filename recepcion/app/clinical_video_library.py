@@ -401,7 +401,7 @@ def video_list(pid: int, db=core.Depends(core.get_db), user=core.Depends(core.cu
 @app.post("/api/clinical-videos/patients/{pid}/studies")
 def create_video_study(pid: int, payload: dict, request: Request,
                        db=core.Depends(core.get_db), user=core.Depends(core.current_user)):
-    """Group already archived videos only after explicit patient confirmation."""
+    """Group verified documents and archived media after explicit patient confirmation."""
     _require_reception_loopback(request)
     from clinical_delivery import _linked_patient, _patient
     _patient(db, pid)
@@ -426,11 +426,9 @@ def create_video_study(pid: int, payload: dict, request: Request,
         verified_docs={(d["kind"],str(d["id"])) for d in available}
         if not set(doc_refs).issubset(verified_docs):
             raise core.HTTPException(409,"Documento ajeno a la ficha")
-        if not (ids or image_ids or payload.get("study_id")):
-            raise core.HTTPException(400,"Selecciona un estudio existente o añade un video o una imagen")
     if not isinstance(ids,list) or not isinstance(image_ids,list) or len(ids)>20 or len(image_ids)>100 or not (ids or image_ids or doc_refs) or any(
             not isinstance(v, str) or not _UUID.fullmatch(v) for v in ids+image_ids):
-        raise core.HTTPException(400, "Selecciona entre 1 y 20 videos de esta ficha")
+        raise core.HTTPException(400, "Selecciona documentos, imágenes o videos válidos de esta ficha")
     if len(set(ids)) != len(ids) or len(set(image_ids)) != len(image_ids):
         raise core.HTTPException(400, "Selección repetida")
     try:
@@ -441,7 +439,8 @@ def create_video_study(pid: int, payload: dict, request: Request,
                 if not isinstance(sid,str) or not _UUID.fullmatch(sid) or not index.execute("SELECT 1 FROM clinical_studies WHERE id=? AND clinical_patient_id=?",(sid,clinical_id)).fetchone():
                     raise ValueError("Estudio ajeno")
             else:
-                sid = studies.create_study(index, clinical_id, payload.get("type"),payload.get("performed_at"))
+                kind = payload.get("type") if ids or image_ids else "otro"
+                sid = studies.create_study(index, clinical_id, kind,payload.get("performed_at"))
             for vid in ids:
                 studies.attach_video(index, clinical_id, sid, vid)
             for image_id in image_ids:
@@ -472,7 +471,19 @@ def create_video_study(pid: int, payload: dict, request: Request,
             elif photo:
                 row=_image_row(photo[0],clinical_id)
                 backup=_backup_copy(row,_image_file(row)[0])
-    except (OSError, ValueError, core.HTTPException):
+            else:
+                target = _backup_path({"stored_name": "library.sqlite3"})
+                if target is not None:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = target.with_name("library.sqlite3." + secrets.token_hex(5) + ".part")
+                    try:
+                        with closing(sqlite3.connect(str(INDEX),timeout=20)) as src, closing(sqlite3.connect(str(tmp))) as dest:
+                            src.backup(dest)
+                        os.replace(tmp,target)
+                        backup=True
+                    finally:
+                        tmp.unlink(missing_ok=True)
+    except (OSError, ValueError, sqlite3.Error, core.HTTPException):
         pass
     return {"ok": True, "study_id": sid, "backup": backup}
 

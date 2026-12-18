@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.60: preparación visual limpia y VLC directo; HTML5 solo como respaldo manual."
+  "notes": "Recepción 5.0.67 · Crea grupos de documentos sin video ni fotos, revisa la selección y comparte los PDF mediante un enlace privado."
 }
