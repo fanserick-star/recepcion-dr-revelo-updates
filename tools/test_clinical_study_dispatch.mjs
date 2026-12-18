@@ -35,8 +35,15 @@ manifest.files=[{kind:"receta"},{kind:"certificado"},{kind:"zip"}];metaReject=fa
 let captured;
 const synthetic={...deps,fetcher:async(u,o)=>{captured=JSON.parse(o.body);return Response.json({messages:[{id:"demo"}]});}};
 await serveStudyDispatch(req("dispatch"),env,synthetic);
-assert.match(captured.template.components[1].parameters[1].text,/Solo documentos PDF/);
+assert.equal(captured.template.name,"entrega_documento_clinico");
+assert.equal(captured.template.components.length,1);
+const params=captured.template.components[0].parameters.map(p=>p.text);
+assert.equal(params.length,4);assert.equal(params[0],payload.name);
+assert.equal(params[1],"DOCUMENTOS MÉDICOS (2 PDF)");
+assert.equal(params[3],"https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/"+slug);
+assert.doesNotMatch(JSON.stringify(captured),/video|certificado|receta/i);
 manifest.files.push({kind:"video"});
 await serveStudyDispatch(req("dispatch"),env,synthetic);
-assert.doesNotMatch(captured.template.components[1].parameters[1].text,/Solo documentos PDF/);
+assert.equal(captured.template.name,template.name);
+assert.equal(captured.template.components[2].parameters[0].text,slug);
 console.log("STUDY_EXACT_APPROVED_PNG_PUBLIC_HEADER_LINK_SYNTHETIC_DISPATCH_OK");

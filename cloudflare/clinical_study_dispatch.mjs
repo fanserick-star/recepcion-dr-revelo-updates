@@ -79,13 +79,19 @@ export async function serveStudyDispatch(request,env,deps){
     if(record.slug!==slug||record.revoked!==false||!Number.isSafeInteger(record.expires_epoch)||record.expires_epoch<=now||record.expires_epoch>now+604800||!Array.isArray(record.files)||!record.files.length)return unsent("manifest_invalid");
   }catch{return unsent("manifest_unavailable");}
   const expiry=new Date(record.expires_epoch*1000).toLocaleString("es-EC",{timeZone:"America/Guayaquil",dateStyle:"short",timeStyle:"short"});
-  // Keep the approved two variables and one private link. Specify the scope beside the deadline.
+  // Select from the verified manifest only. Reuse Reception's four-field document
+  // template and the private portal URL, never an individual storage link.
   const docsOnly=record.files.some(f=>["receta","informe","certificado","reposo"].includes(f.kind))&&
     record.files.every(f=>["receta","informe","certificado","reposo","zip"].includes(f.kind));
-  const deadline=docsOnly?expiry+" · Solo documentos PDF":expiry;
-  const message={messaging_product:"whatsapp",recipient_type:"individual",to:phone,type:"template",template:{name:TEMPLATE,language:{code:"es_EC"},components:[
+  const count=record.files.filter(f=>f.kind!=="zip").length;
+  const docLabel=count===1?"DOCUMENTO MÉDICO (1 PDF)":"DOCUMENTOS MÉDICOS ("+count+" PDF)";
+  const message={messaging_product:"whatsapp",recipient_type:"individual",to:phone,type:"template",template:docsOnly?{
+    name:"entrega_documento_clinico",language:{code:"es_EC"},components:[
+      {type:"body",parameters:[name,docLabel,expiry,ORIGIN+"/estudio/"+slug].map(text=>({type:"text",text}))}
+    ]
+  }:{name:TEMPLATE,language:{code:"es_EC"},components:[
     {type:"header",parameters:[{type:"image",image:{link:HEADER_URL}}]},
-    {type:"body",parameters:[{type:"text",text:name},{type:"text",text:deadline}]},
+    {type:"body",parameters:[{type:"text",text:name},{type:"text",text:expiry}]},
     {type:"button",sub_type:"url",index:"0",parameters:[{type:"text",text:slug}]}
   ]}};
   try{
