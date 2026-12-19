@@ -8,7 +8,8 @@ js=(root/"recepcion/app/static/clinical_delivery.js").read_text(encoding="utf-8"
 ast.parse(runtime);ast.parse(sender)
 assert 'm.clinical_patient_id=?' in runtime and 'study_id=? AND clinical_patient_id=?' in runtime
 assert 'catalog.get((kind,did))' in runtime and 'delivery._documents(pid,refresh=True)' in runtime
-assert 'known_minimum=2*total+images_bytes' in runtime
+assert '"known_bytes":total' in runtime and 'data.known_bytes' in js
+assert 'minimum_with_zips' not in runtime+js and 'add_zips' not in sender
 assert '_entrega_estudio_clinico_v2' in runtime
 assert 'worker_ready(delivery)' in runtime and 'return deliver(delivery' in runtime
 assert 'identity_confirmed=payload.get("identity_confirmed") is True' in runtime
