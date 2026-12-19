@@ -1,4 +1,4 @@
-source_sha=0ff2b0ae6aa67ff176c63792ee26cee3f4610110
+source_sha=e3fdff50356a1c2a4b30ddcbcfd891fa9f5b3294
 workflow=reception
-failed_command=node --check recepcion/app/static/clinical_delivery.js
+failed_command=python tools/test_reception_sidebar_fiscal_settings_4895.py
 
