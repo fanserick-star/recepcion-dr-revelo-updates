@@ -7,8 +7,6 @@ import tempfile
 import time
 import urllib.request
 import urllib.error
-import zipfile
-import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -191,25 +189,6 @@ def source_files(d,pid,inventory,temp):
         result.append({"kind":kind,"size":size,"path":source,"name":f"{kind}-{i}.{ext}"})
     return result
 
-def add_zips(d,files,temp):
-    total=sum(f["size"] for f in files)
-    photos=[f for f in files if f["kind"] in ("jpg","png","bmp")]
-    if total>=MAX or len(files)+1+bool(photos)>125:
-        raise d.core.HTTPException(413,"Estudio demasiado grande para descarga conjunta")
-    required=total+sum(f["size"] for f in photos)+128*1024**2
-    if shutil.disk_usage(temp).free<required:
-        raise d.core.HTTPException(507,"No hay espacio local para preparar el ZIP")
-    result=list(files)
-    for kind,members in [("zip",files),("fotos",photos)]:
-        if not members:continue
-        target=temp/(kind+".zip")
-        with zipfile.ZipFile(target,"w",compression=zipfile.ZIP_STORED,allowZip64=True) as z:
-            for f in members:z.write(f["path"],f["name"])
-        size=target.stat().st_size
-        if not 1<=size<=MAX:raise d.core.HTTPException(413,"ZIP demasiado grande")
-        result.append({"kind":kind,"size":size,"path":target,"name":kind+".zip"})
-    return result
-
 def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest,progress=None):
     progress=progress or (lambda **values:None)
     progress(stage='preparando')
@@ -230,9 +209,9 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest,progress=N
         with tempfile.TemporaryDirectory(prefix="revelo_study_") as directory:
             temp=Path(directory)
             progress(stage='originales')
-            originals=source_files(d,pid,snapshot,temp)
-            progress(stage='zip')
-            files=add_zips(d,originals,temp)
+            files=source_files(d,pid,snapshot,temp)
+            if len(files)>125 or sum(f["size"] for f in files)>=MAX:
+                raise d.core.HTTPException(413,"El estudio completo excede el límite del portal")
             date=datetime.fromisoformat(snapshot["performed_at"].replace("Z","+00:00")).astimezone(d.TZ).date().isoformat()
             title=snapshot["title"] if snapshot["title"] in ("Cistoscopia","Ecografía") else "Estudio clínico"
             plan=prepare_manifest(title,date,files,int(time.time()),direct=True)
@@ -250,7 +229,7 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest,progress=N
             try:used=d._r2_bucket_bytes()
             except Exception:raise d.core.HTTPException(503,"No se pudo verificar el espacio R2") from None
             if used+sizes>d._R2_TOTAL_BUDGET or used+sum(f["size"] for f in files if f["kind"]=="video")>d._R2_VIDEO_BUDGET:
-                raise d.core.HTTPException(507,"El estudio completo y sus ZIP exceden el cupo preventivo de R2")
+                raise d.core.HTTPException(507,"Los archivos del estudio exceden el cupo preventivo de R2")
             # Individual guarded upload rechecks actual bucket use under the existing lock.
             paired=list(zip(files,manifest["files"]))
             paired.sort(key=lambda x:x[0]["kind"]!="video")
@@ -258,7 +237,7 @@ def deliver(d,pid,sid,patient,user,approval,inventory,expected_digest,progress=N
             progress(stage="subiendo",started=time.monotonic(),sent_bytes=0,verified_bytes=0)
             labels={"video":"Video original","jpg":"Fotografía","png":"Fotografía","bmp":"Fotografía",
                     "receta":"Receta médica","informe":"Informe médico","certificado":"Certificado",
-                    "reposo":"Certificado de reposo","zip":"ZIP del estudio","fotos":"ZIP de fotografías"}
+                    "reposo":"Certificado de reposo"}
             for index,(f,record) in enumerate(paired,1):
                 progress(stage="subiendo",file_index=index,file_label=labels.get(f["kind"],"Archivo"),
                          sent_bytes=sent,verified_bytes=sent)

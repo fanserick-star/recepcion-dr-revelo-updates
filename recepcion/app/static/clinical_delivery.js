@@ -563,7 +563,7 @@
         target.querySelector('strong').textContent=clinicalDate(data.performed_at);
       }
       for(const f of files){const row=cell('div','','rp-study-delivery-file');row.append(cell('strong',f.label),cell('small',f.size==null?'PDF: firma y tamaño pendientes de verificar':clinicalSize(f.size)));list.append(row);}
-      const estimate=cell('p','Mínimo estimado con ZIP: '+clinicalSize(data.minimum_with_zips||0)+' · faltan tamaños de PDFs y sobrecarga de ZIP. Se verificará el cupo real antes de cualquier subida.','rp-study-confirm-note');
+      const estimate=cell('p',(data.known_bytes?'Archivos originales: '+clinicalSize(data.known_bytes)+'. ':'')+(data.pdf_sizes_pending?'Falta calcular el tamaño de los PDF. ':'')+'Se comprobará el espacio antes de subir cada archivo una sola vez.','rp-study-confirm-note');
       const status=cell('div',data.ready?'Entrega manual disponible. Se verificará la plantilla y el encabezado antes de subir los archivos.':data.previous_delivery?'Este estudio ya tiene un intento de entrega vigente.':'Comprueba la conexión a WhatsApp, R2 y los archivos del estudio.','rp-study-delivery-pending');
       body.replaceChildren(patient,target,cell('strong',pdfOnly?files.length+' PDF en un enlace privado':files.length+' archivos del estudio'),list,estimate,status);
       for(const problem of (data.problems||[]))body.append(cell('p',problem,'rp-clinical-warning'));
@@ -602,7 +602,7 @@
         const {phase,percent,bar,metrics,detail}=corner;
         dialog.close();
         let polling=true,reading=false;
-        const labels={preparando:'Preparando estudio',originales:'Verificando originales y PDF firmado',zip:'Creando ZIP',plantilla:'Verificando plantilla',cupo:'Comprobando espacio disponible',subiendo:'Subiendo a Cloudflare',confirmando:'Confirmando archivo en Cloudflare',validando:'Verificando estudio',whatsapp:'Enviando mensaje por WhatsApp',limpiando:'Limpiando copias temporales',aceptado:'WhatsApp aceptó el mensaje',incierto:'Envío no confirmado',error:'No se completó la entrega'};
+        const labels={preparando:'Preparando estudio',originales:'Verificando originales y PDF firmado',plantilla:'Verificando plantilla',cupo:'Comprobando espacio disponible',subiendo:'Subiendo a Cloudflare',confirmando:'Confirmando archivo en Cloudflare',validando:'Verificando estudio',whatsapp:'Enviando mensaje por WhatsApp',limpiando:'Limpiando copias temporales',aceptado:'WhatsApp aceptó el mensaje',incierto:'Envío no confirmado',error:'No se completó la entrega'};
         const poll=async()=>{
           if(!polling||reading)return;reading=true;
           try{

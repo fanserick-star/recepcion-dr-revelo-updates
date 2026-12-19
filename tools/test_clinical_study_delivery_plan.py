@@ -20,3 +20,10 @@ assert direct["manifest"]["version"]==2 and direct["manifest"]["access_mode"]=="
 assert "access_digest" not in direct["manifest"] and direct["access_code"]==""
 assert len(direct["manifest"]["slug"])==43 and direct["manifest"]["slug"]!=m["slug"]
 print("STUDY MANIFEST AND META TEMPLATE CONTRACT OK")
+for archive in ("zip","fotos"):
+    try:
+        prepare_manifest("Cistoscopia","2026-12-10",[{"kind":archive,"size":100}],1800000000)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("No se permiten paquetes en entregas nuevas")

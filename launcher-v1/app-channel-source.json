@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.67 · Crea grupos de documentos sin video ni fotos, revisa la selección y comparte los PDF mediante un enlace privado."
+  "notes": "Recepción 5.0.68 · Sube cada archivo una sola vez. El portal permite descargar todos los originales por separado, sin ZIP."
 }

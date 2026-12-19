@@ -56,7 +56,14 @@ manifest.files=["certificado","receta","zip"].map((kind,i)=>{
 });
 const docsHtml=await (await run("",{headers:directHeaders})).text();
 assert.match(docsHtml,/Documentos médicos/);assert.match(docsHtml,/1 certificado</);assert.match(docsHtml,/1 receta</);
-assert.match(docsHtml,/Descargar documentos \(ZIP\)/);assert.doesNotMatch(docsHtml,/0 video|0 imágenes|0 informes|Video del procedimiento|Galería fotográfica/);
+assert.match(docsHtml,/Descargar todos \(2\)/);
+assert.doesNotMatch(docsHtml,/ZIP/i);
+assert.ok(!docsHtml.includes(manifest.files[2].id));
+assert.equal((docsHtml.match(/<a download /g)||[]).length,2);
+assert.doesNotMatch(pageHtml,/Descargar todos/);
+manifest.files.pop();
+assert.equal(await (await run("",{headers:directHeaders})).text(),docsHtml);
+assert.doesNotMatch(docsHtml,/0 video|0 imágenes|0 informes|Video del procedimiento|Galería fotográfica/);
 manifest.files=previousFiles;
 manifest.revoked=true;assert.equal((await run("/archivo/"+id,{headers:directHeaders})).status,404);
 manifest.revoked=false;manifest.expires_epoch=1;assert.equal((await run("",{headers:directHeaders})).status,404);

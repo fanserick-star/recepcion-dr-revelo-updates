@@ -31,18 +31,58 @@ function directEntry(path){
  return document('<h1>Portal privado de resultados</h1><section class="card"><h2>Abriendo tus resultados…</h2><p>Acceso privado mediante enlace temporal.</p><form id="direct-entry" method="post" action="'+path+'"><input type="hidden" name="direct" value="1"><button class="btn primary">Consultar mis resultados</button></form></section><script>document.getElementById("direct-entry").submit()</script>');
 }
 const directSession=slug=>digest("clinical-study-direct-v2|"+slug);
+function downloads(files,url){
+ if(files.length<2)return "";
+ const names={video:"Video",jpg:"Fotografía",bmp:"Fotografía",png:"Fotografía",receta:"Receta",informe:"Informe",certificado:"Certificado",reposo:"Reposo"};
+ const counts={};
+ const links=files.map(f=>{
+   const name=names[f.kind];
+   counts[name]=(counts[name]||0)+1;
+   return '<li><a download class="btn outline" href="'+url(f)+'?descargar=1">'+name+' '+counts[name]+'</a></li>';
+ }).join("");
+ return `<section class="card" id="downloads">
+ <button type="button" class="all" style="width:100%;border:0;cursor:pointer;margin-top:0" id="batch"><strong>Descargar todos (${files.length})</strong></button>
+ <p class="tip">Cada archivo se guarda por separado. Si el navegador pide permiso para descargar varios archivos, elige «Permitir».</p>
+ <p role="status" id="batch-status"></p>
+ <details><summary style="cursor:pointer">Descargar uno por uno</summary><ul style="list-style:none;padding:0;display:grid;gap:8px">${links}</ul></details>
+ </section><script>
+ (()=>{
+   const box=document.getElementById("downloads"),button=box.querySelector("button"),status=box.querySelector("[role=status]");
+   const links=box.querySelectorAll("a[download]");
+   let timer=null,index=0;
+   function next(){
+     links[index++].click();
+     status.textContent="Solicitando archivo "+index+" de "+links.length;
+     if(index<links.length){timer=setTimeout(next,1000);return;}
+     timer=null; index=0;
+     button.firstElementChild.textContent="Volver a solicitar todos";
+     status.textContent="Revisa las descargas de tu navegador. Si falta algún archivo, descárgalo abajo.";
+   }
+   button.onclick=()=>{
+     if(timer!==null){
+       clearTimeout(timer); timer=null;
+       button.firstElementChild.textContent="Continuar descargas";
+       status.textContent="En pausa. Se solicitaron "+index+" de "+links.length+" archivos.";
+       return;
+     }
+     button.firstElementChild.textContent="Pausar solicitudes";
+     next();
+   };
+ })();
+ </script>`;
+}
 function render(record,path){
- const files=record.files,by=k=>files.filter(f=>f.kind===k),images=files.filter(f=>["jpg","png","bmp"].includes(f.kind)),url=f=>path+"/archivo/"+f.id;
+ const files=record.files.filter(f=>f.kind!=="zip"&&f.kind!=="fotos"),by=k=>files.filter(f=>f.kind===k),images=files.filter(f=>["jpg","png","bmp"].includes(f.kind)),url=f=>path+"/archivo/"+f.id;
  const button=(f,label)=>'<a class="btn outline" href="'+url(f)+'?descargar=1">'+label+'</a>';
  const onlyDocs=files.some(f=>["informe","receta","certificado","reposo"].includes(f.kind))&&!by("video").length&&!images.length;
  const counts=[[by("video").length,"video","videos"],[images.length,"imagen","imágenes"],[by("informe").length,"informe","informes"],[by("receta").length,"receta","recetas"],[by("certificado").length,"certificado","certificados"],[by("reposo").length,"reposo","reposos"]];
  const stats=counts.filter(([n])=>n).map(([n,s,p])=>"<span>"+n+" "+(n===1?s:p)+"</span>").join("");
  const videos=by("video").map(f=>'<section class="card"><h2>Video del procedimiento</h2><p class="muted">Archivo MP4 original · '+(f.size>=1000000000?(f.size/1000000000).toFixed(2)+" GB":f.size>=1000000?(f.size/1000000).toFixed(1)+" MB":Math.max(1,Math.ceil(f.size/1000))+" KB")+'</p><div class="side"><a class="btn primary" href="'+url(f)+'?descargar=1">Descargar video original</a></div><p class="tip">Guárdalo en tu dispositivo. Si no se reproduce, utiliza VLC u otro reproductor compatible.</p></section>').join("");
- const gallery=images.length?'<section class="card"><h2>Galería fotográfica</h2><div class="media"><div class="photos">'+images.map((f,i)=>'<a class="photo" href="'+url(f)+'" data-photo="'+(i+1)+'"><img loading="lazy" src="'+url(f)+'" alt="Imagen '+(i+1)+'"></a>').join("")+'</div><div class="side">'+by("fotos").map(f=>button(f,"Descargar todas las imágenes")).join("")+'</div></div><p class="tip">Toca cualquier fotografía para ampliarla.</p></section>':'';
+ const gallery=images.length?'<section class="card"><h2>Galería fotográfica</h2><div class="media" style="grid-template-columns:1fr"><div class="photos">'+images.map((f,i)=>'<a class="photo" href="'+url(f)+'" data-photo="'+(i+1)+'"><img loading="lazy" src="'+url(f)+'" alt="Imagen '+(i+1)+'"></a>').join("")+'</div></div><p class="tip">Toca cualquier fotografía para ampliarla.</p></section>':'';
  const docs=files.filter(f=>["informe","receta","certificado","reposo"].includes(f.kind)).map(f=>'<article class="document"><div class="fileicon '+f.kind+'">PDF</div><div class="filetext"><strong>'+({receta:"Receta médica",informe:"Informe médico",certificado:"Certificado médico",reposo:"Certificado de reposo"}[f.kind])+'</strong><span>Documento PDF</span></div><div class="actions"><a class="btn outline" href="'+url(f)+'" target="_blank" rel="noopener">Ver</a>'+button(f,"Descargar")+'</div></article>').join("");
- const all=by("zip").map(f=>'<a class="all" href="'+url(f)+'?descargar=1"><strong>'+(onlyDocs?'Descargar documentos (ZIP)':'Descargar estudio completo (ZIP)')+'</strong></a>').join("");
+ const all=downloads(files,url);
  const date=new Date(record.expires_epoch*1000).toLocaleString("es-EC",{timeZone:"America/Guayaquil",dateStyle:"short",timeStyle:"short"});
- return document('<div class="secure">Portal privado de resultados</div><h1>Mis resultados médicos</h1><section class="card study"><h2>'+(onlyDocs?'Documentos médicos':esc(record.title))+'</h2><p>'+esc(record.date)+'</p><div class="stats" style="display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:9px">'+stats+'</div></section>'+videos+gallery+docs+all+'<div class="expiry"><strong>Disponible hasta '+esc(date)+'</strong>'+(record.version===2?"No comparta este enlace privado.":"No comparta su código ni enlace.")+'</div><p class="footer">Información médica confidencial · Quevedo, Ecuador</p><dialog id="viewer"><div class="bar"><strong>Imagen</strong><button class="close" id="close">Cerrar ×</button></div><img id="large" alt="Imagen ampliada"><a class="btn outline" id="save">Descargar imagen</a></dialog><script>const d=document.getElementById("viewer");document.querySelectorAll("[data-photo]").forEach(a=>a.addEventListener("click",e=>{if(!d.showModal)return;e.preventDefault();document.getElementById("large").src=a.href;document.getElementById("save").href=a.href+"?descargar=1";d.showModal()}));document.getElementById("close").onclick=()=>d.close();d.addEventListener("close",()=>document.getElementById("large").removeAttribute("src"));</script>');
+ return document('<div class="secure">Portal privado de resultados</div><h1>Mis resultados médicos</h1><section class="card study"><h2>'+(onlyDocs?'Documentos médicos':esc(record.title))+'</h2><p>'+esc(record.date)+'</p><div class="stats" style="display:flex;flex-wrap:wrap;justify-content:space-evenly;gap:9px">'+stats+'</div></section>'+all+videos+gallery+docs+'<div class="expiry"><strong>Disponible hasta '+esc(date)+'</strong>'+(record.version===2?"No comparta este enlace privado.":"No comparta su código ni enlace.")+'</div><p class="footer">Información médica confidencial · Quevedo, Ecuador</p><dialog id="viewer"><div class="bar"><strong>Imagen</strong><button class="close" id="close">Cerrar ×</button></div><img id="large" alt="Imagen ampliada"><a class="btn outline" id="save">Descargar imagen</a></dialog><script>const d=document.getElementById("viewer");document.querySelectorAll("[data-photo]").forEach(a=>a.addEventListener("click",e=>{if(!d.showModal)return;e.preventDefault();document.getElementById("large").src=a.href;document.getElementById("save").href=a.href+"?descargar=1";d.showModal()}));document.getElementById("close").onclick=()=>d.close();d.addEventListener("close",()=>document.getElementById("large").removeAttribute("src"));</script>');
 }
 export async function servePrivateClinicalStudy(request,env){
  // Active portal; version 1 requires code; version 2 uses an opaque bearer link.

@@ -98,16 +98,13 @@ def install(app, delivery):
                 continue
             files.append({"kind":kind,"id":did,"size":None,"label":str(d.get("label") or kind)[:100]})
         total=sum(f["size"] or 0 for f in files)
-        images_bytes=sum(f["size"] or 0 for f in files if f["kind"] in ("jpg","png","bmp"))
-        # ZIP del estudio + ZIP de fotos: conservatively count duplicated bytes.
-        known_minimum=2*total+images_bytes
-        if len(files)+1+bool(images)>MAX_FILES or any((f["size"] or 0)>MAX_FILE for f in files) or total>=MAX_FILE:
+        if len(files)>MAX_FILES or any((f["size"] or 0)>MAX_FILE for f in files) or total>=MAX_FILE:
             problems.append("El estudio completo excede el tamaño o cantidad admitidos por el portal")
         if not files:
             problems.append("No hay archivos disponibles para entregar")
         return {"study_id":sid,"title":studies.STUDY_TYPES[study["study_type"]],
                 "performed_at":study["performed_at"],"files":files,
-                "known_bytes":total,"minimum_with_zips":known_minimum,
+                "known_bytes":total,
                 "pdf_sizes_pending":sum(f["size"] is None for f in files),
                 "problems":problems}
 

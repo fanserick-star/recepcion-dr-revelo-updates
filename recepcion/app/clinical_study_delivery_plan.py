@@ -5,7 +5,7 @@ import secrets
 from datetime import date
 
 TYPES={"video":"video/mp4","jpg":"image/jpeg","png":"image/png","bmp":"image/bmp",
-       "informe":"application/pdf","receta":"application/pdf","certificado":"application/pdf","reposo":"application/pdf","zip":"application/zip","fotos":"application/zip"}
+       "informe":"application/pdf","receta":"application/pdf","certificado":"application/pdf","reposo":"application/pdf"}
 BASE="https://dr-revelo-whatsapp-cloud.drrevelo.workers.dev/estudio/"
 _ID=re.compile(r"[A-Za-z0-9_-]{32,64}")
 
