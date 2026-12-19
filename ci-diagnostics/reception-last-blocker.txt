@@ -1,4 +1,4 @@
-source_sha=e3fdff50356a1c2a4b30ddcbcfd891fa9f5b3294
+source_sha=01746a0fe46ee0f6e8341716d3bee288e7222774
 workflow=reception
-failed_command=python tools/test_reception_sidebar_fiscal_settings_4895.py
+failed_command=python tools/test_clinical_study_prepare_5052.py
 
