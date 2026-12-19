@@ -4,5 +4,5 @@
   "status": "stable",
   "mandatory": true,
   "sourceRoot": "recepcion/app",
-  "notes": "Recepción 5.0.68 · Sube cada archivo una sola vez. El portal permite descargar todos los originales por separado, sin ZIP."
+  "notes": "Recepción 5.0.68 · Cada video, foto y PDF se sube una sola vez. «Descargar todos» guarda los originales por separado. Si el navegador bloquea las descargas múltiples, usa la lista individual."
 }
